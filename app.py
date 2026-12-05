@@ -8,6 +8,22 @@ from decimal import Decimal, ROUND_HALF_UP, ROUND_DOWN
 
 st.set_page_config(page_title="장기요양 기관 수익·인력 통합 관리", page_icon="🏥", layout="wide")
 
+st.markdown(
+    """
+    <style>
+    .block-container { padding-top: 1rem !important; padding-bottom: 1rem !important; }
+    h1 { font-size: 24px !important; padding: 0.25rem 0 !important; }
+    h2, h3 { font-size: 18px !important; padding: 0.25rem 0 !important; }
+    [data-testid="stMetricValue"] { font-size: 26px !important; }
+    [data-testid="stMetricLabel"] { font-size: 13px !important; }
+    [data-testid="stMetric"] { padding: 0 !important; }
+    [data-testid="stVerticalBlock"] { gap: 0.5rem !important; }
+    hr { margin: 0.5rem 0 !important; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 def round_half_up(value, digits=0):
     d = Decimal(str(value))
     fmt = '1' if digits == 0 else '0.' + '0' * digits
@@ -425,6 +441,7 @@ with tab1:
         x=alt.X("항목:N", sort=None, axis=alt.Axis(labelAngle=0, title=None)),
         y=alt.Y("금액(원):Q", axis=alt.Axis(format=",.0f")),
     )
+    base_chart = base_chart.properties(height=290)
     bars = base_chart.mark_bar()
     labels = base_chart.mark_text(dy=-8, fontSize=12).encode(text=alt.Text("금액(원):Q", format=",.0f"))
     st.altair_chart(bars + labels, use_container_width=True)
