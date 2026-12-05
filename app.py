@@ -4,6 +4,8 @@ import pandas as pd
 import altair as alt
 import math
 import json
+import re
+import html
 import requests
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP, ROUND_DOWN
@@ -261,6 +263,67 @@ st.markdown(
         font-weight: 600;
         color: #93C5FD;
         letter-spacing: -0.01em;
+    }
+    .hero-header {
+        position: relative;
+        padding: 18px 20px 30px 20px;
+    }
+    .hero-title { margin: 0 0 12px 0; }
+    .hero-facility {
+        display: inline-block;
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #FFFFFF;
+        padding: 9px 30px;
+        border-radius: 9999px;
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        box-shadow: 0 6px 22px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+        text-shadow: 0 1px 2px rgba(2, 6, 23, 0.35);
+    }
+    .hero-facility-label {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        color: #94A3B8;
+        margin-bottom: 6px;
+    }
+    .hero-mode {
+        position: absolute;
+        right: 16px;
+        bottom: 9px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #94A3B8;
+        padding: 2px 10px;
+        border-radius: 9999px;
+        background: rgba(15, 23, 42, 0.6);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .hero-mode-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #10B981;
+        display: inline-block;
+    }
+    .section-title-flat {
+        font-size: 16.5px;
+        font-weight: 700;
+        color: #F8FAFC;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 6px 0 0 0;
+    }
+    .section-divider {
+        height: 1px;
+        background: rgba(148, 163, 184, 0.14);
+        margin: 2px 0 10px 0;
     }
     </style>
     """,
@@ -589,6 +652,241 @@ def render_a4_report(
             <div class="footer-note">※ 본 리포트는 입력된 수급자 현원 및 2026년 기준정보를 바탕으로 산출된 결과입니다.</div>
         </div></body></html>"""
 
+BASIC_LAWS = ["노인장기요양보험법", "노인장기요양보험법 시행규칙", "노인복지법", "노인복지법 시행규칙", "사회복지사업법"]
+COMMON_LAWS = ["근로기준법", "건축법", "소방시설 설치 및 관리에 관한 법률", "식품위생법"]
+COMMON_PREC_KEYWORDS = ["장기요양 환수", "현지조사 업무정지", "인력배치기준 위반", "요양보호사 퇴직금"]
+LAW_API_BASE = "https://www.law.go.kr/DRF"
+
+def get_law_oc():
+    try:
+        value = str(st.secrets.get("LAW_API_OC", "sdgpks21")).strip()
+    except Exception:
+        value = ""
+    return value or "sdgpks21"
+
+def _aslist(value):
+    if value is None or value == "":
+        return []
+    return value if isinstance(value, list) else [value]
+
+def clean_html_text(value):
+    text = str(value or "")
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.I)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = html.unescape(text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+def _collect_texts(value, out):
+    if isinstance(value, str):
+        cleaned = clean_html_text(value)
+        if cleaned:
+            out.append(cleaned)
+    elif isinstance(value, list):
+        for v in value:
+            _collect_texts(v, out)
+    elif isinstance(value, dict):
+        for key in ("조문내용", "항내용", "호내용", "목내용"):
+            if key in value:
+                _collect_texts(value[key], out)
+        for key in ("항", "호", "목"):
+            if key in value:
+                _collect_texts(value[key], out)
+
+def article_to_text(article):
+    lines = []
+    _collect_texts(article, lines)
+    return "\n\n".join(lines)
+
+def fmt_ymd(value):
+    s = str(value or "").replace(".", "").replace("-", "")
+    return f"{s[:4]}-{s[4:6]}-{s[6:8]}" if len(s) == 8 else str(value or "-")
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def law_api_request(endpoint, params_items):
+    params = dict(params_items)
+    params["OC"] = get_law_oc()
+    params["type"] = "JSON"
+    resp = requests.get(f"{LAW_API_BASE}/{endpoint}", params=params, timeout=5)
+    resp.raise_for_status()
+    data = resp.json()
+    if isinstance(data, dict) and "result" in data and len(data) <= 3 and not any(k in data for k in ("LawSearch", "PrecSearch", "법령", "PrecService")):
+        raise RuntimeError(str(data.get("result")) + " " + str(data.get("msg", "")))
+    return data
+
+def search_laws(query):
+    data = law_api_request("lawSearch.do", (("target", "law"), ("query", query), ("display", "30")))
+    return _aslist(data.get("LawSearch", {}).get("law"))
+
+def get_law_detail(mst):
+    data = law_api_request("lawService.do", (("target", "law"), ("MST", str(mst))))
+    return data.get("법령", {})
+
+def search_precedents(query):
+    compact = query.replace(" ", "")
+    if re.fullmatch(r"\d{2,4}[가-힣]{1,3}\d+", compact):
+        params = (("target", "prec"), ("nb", compact), ("display", "20"))
+    else:
+        params = (("target", "prec"), ("query", query), ("display", "20"))
+    data = law_api_request("lawSearch.do", params)
+    items = _aslist(data.get("PrecSearch", {}).get("prec"))
+    if not items and not re.fullmatch(r"\d{2,4}[가-힣]{1,3}\d+", compact):
+        data = law_api_request("lawSearch.do", (("target", "prec"), ("query", query), ("search", "2"), ("display", "20")))
+        items = _aslist(data.get("PrecSearch", {}).get("prec"))
+    return items
+
+def get_precedent_detail(prec_id):
+    data = law_api_request("lawService.do", (("target", "prec"), ("ID", str(prec_id))))
+    return data.get("PrecService", {})
+
+def law_error_box(err, fallback_url):
+    st.warning(f"법령정보센터 API 응답을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요. ({type(err).__name__})")
+    st.link_button("🔗 국가법령정보센터에서 직접 보기", fallback_url)
+
+@st.dialog("📜 법령 조회", width="large")
+def law_dialog(query, exact=False):
+    fallback = f"https://www.law.go.kr/lsSc.do?query={requests.utils.quote(query)}"
+    try:
+        results = search_laws(query)
+    except Exception as e:
+        law_error_box(e, fallback)
+        return
+    if not results:
+        st.info(f"'{query}'에 해당하는 법령을 찾지 못했습니다.")
+        st.link_button("🔗 국가법령정보센터에서 직접 검색", fallback)
+        return
+    if exact:
+        results = sorted(results, key=lambda r: 0 if str(r.get("법령명한글", "")).strip() == query else 1)
+    idx = 0
+    if len(results) > 1:
+        labels = [f"{n + 1}. {r.get('법령명한글', '')} · {r.get('법령구분명', '')} · 시행 {fmt_ymd(r.get('시행일자'))}" for n, r in enumerate(results)]
+        idx = labels.index(st.selectbox("법령 선택", labels, key=f"law_sel_{query}"))
+    chosen = results[idx]
+    mst = chosen.get("법령일련번호")
+    law_name = chosen.get("법령명한글", query)
+    html_link = f"{LAW_API_BASE}/lawService.do?OC={get_law_oc()}&target=law&MST={mst}&type=HTML"
+    try:
+        detail = get_law_detail(mst)
+    except Exception as e:
+        law_error_box(e, html_link)
+        return
+    basic = detail.get("기본정보", {})
+    st.subheader(law_name)
+    st.caption(f"소관부처 {chosen.get('소관부처명', '-')} · 시행 {fmt_ymd(basic.get('시행일자') or chosen.get('시행일자'))} · 공포 {fmt_ymd(basic.get('공포일자') or chosen.get('공포일자'))} · {chosen.get('제개정구분명', '')}")
+    lc1, lc2 = st.columns(2)
+    with lc1:
+        st.link_button("🔗 원문 보기 (법령정보센터)", html_link, use_container_width=True)
+    with lc2:
+        st.link_button("🔗 법령 페이지 열기", f"https://www.law.go.kr/법령/{requests.utils.quote(law_name)}", use_container_width=True)
+    articles = [a for a in _aslist(detail.get("조문", {}).get("조문단위")) if a.get("조문여부") == "조문"]
+    kw = st.text_input("🔎 조문 필터 (키워드·조 번호)", placeholder="예: 인력, 제31조, 환수", key=f"law_filter_{mst}").strip()
+    rows = []
+    for a in articles:
+        no = str(a.get("조문번호", "")).strip()
+        title = str(a.get("조문제목", "")).strip()
+        body = article_to_text(a)
+        label_match = re.match(r"^\s*(제\d+조(?:의\d+)?)", body)
+        art_label = label_match.group(1) if label_match else f"제{no}조"
+        if kw:
+            kw_compact = kw.replace(" ", "")
+            hit = kw in title or kw in body or (kw_compact.startswith("제") and art_label.startswith(kw_compact) and (len(art_label) == len(kw_compact) or not art_label[len(kw_compact)].isdigit()))
+            if not hit:
+                continue
+        rows.append((art_label, title, body))
+    st.caption(f"조문 {len(rows)}건 / 전체 {len(articles)}건" + (" · 상위 40건 표시" if len(rows) > 40 else ""))
+    for art_label, title, body in rows[:40]:
+        with st.expander(f"{art_label} {('(' + title + ')') if title else ''}", expanded=bool(kw) and len(rows) <= 3):
+            st.markdown(body.replace("\n", "  \n"))
+
+@st.dialog("⚖️ 판례 조회", width="large")
+def prec_dialog(query):
+    fallback = f"https://www.law.go.kr/precSc.do?query={requests.utils.quote(query)}"
+    try:
+        results = search_precedents(query)
+    except Exception as e:
+        law_error_box(e, fallback)
+        return
+    if not results:
+        st.info(f"'{query}'에 해당하는 판례를 찾지 못했습니다.")
+        st.link_button("🔗 국가법령정보센터에서 직접 검색", fallback)
+        return
+    st.caption(f"검색 결과 {len(results)}건 (최대 20건 표시)")
+    table = pd.DataFrame([{
+        "사건명": clean_html_text(r.get("사건명", "")),
+        "사건번호": r.get("사건번호", ""),
+        "선고일자": r.get("선고일자", ""),
+        "법원명": r.get("법원명", ""),
+    } for r in results])
+    st.dataframe(table, hide_index=True, use_container_width=True, height=min(300, 38 + 35 * len(table)))
+    labels = [f"{n + 1}. {r.get('사건번호', '')} · {r.get('법원명', '')} · {r.get('선고일자', '')} · {clean_html_text(r.get('사건명', ''))[:40]}" for n, r in enumerate(results)]
+    picked_label = st.selectbox("상세 보기할 판례 선택", labels, index=None, placeholder="판례를 선택하세요", key=f"prec_sel_{query}")
+    pick = labels.index(picked_label) if picked_label in labels else None
+    if pick is None:
+        return
+    chosen = results[pick]
+    prec_id = chosen.get("판례일련번호")
+    html_link = f"{LAW_API_BASE}/lawService.do?OC={get_law_oc()}&target=prec&ID={prec_id}&type=HTML"
+    try:
+        detail = get_precedent_detail(prec_id)
+    except Exception as e:
+        law_error_box(e, html_link)
+        return
+    st.markdown("---")
+    st.subheader(clean_html_text(detail.get("사건명") or chosen.get("사건명", ""))[:120])
+    st.caption(f"{detail.get('법원명') or chosen.get('법원명', '')} · {detail.get('사건번호') or chosen.get('사건번호', '')} · 선고 {detail.get('선고일자') or chosen.get('선고일자', '')} · {detail.get('판결유형') or chosen.get('판결유형', '')}")
+    st.link_button("🔗 판례 원문 보기 (국가법령정보센터)", html_link)
+    summary = clean_html_text(detail.get("판시사항", ""))
+    gist = clean_html_text(detail.get("판결요지", ""))
+    st.markdown("**📌 판시사항**")
+    st.markdown((summary or "등록된 판시사항이 없습니다.").replace("\n", "  \n"))
+    st.markdown("**📝 판결요지**")
+    st.markdown((gist or "등록된 판결요지가 없습니다.").replace("\n", "  \n"))
+    refs = clean_html_text(detail.get("참조조문", ""))
+    if refs:
+        with st.expander("참조조문"):
+            st.markdown(refs.replace("\n", "  \n"))
+
+def render_law_popover():
+    with st.popover("📜 법령·판례 조회", use_container_width=True):
+        st.markdown("**📚 기본 관계법령**")
+        for i in range(0, len(BASIC_LAWS), 2):
+            cols = st.columns(2)
+            for j, name in enumerate(BASIC_LAWS[i:i + 2]):
+                with cols[j]:
+                    if st.button(name, key=f"law_basic_{name}", use_container_width=True):
+                        law_dialog(name, True)
+        st.markdown("---")
+        st.markdown("**🏛️ 일반 법령**")
+        for i in range(0, len(COMMON_LAWS), 2):
+            cols = st.columns(2)
+            for j, name in enumerate(COMMON_LAWS[i:i + 2]):
+                with cols[j]:
+                    if st.button(name, key=f"law_common_{name}", use_container_width=True):
+                        law_dialog(name, True)
+        with st.form("law_keyword_form", border=False):
+            law_kw = st.text_input("🔍 일반법령 키워드 검색", placeholder="법령명 또는 키워드")
+            law_submit = st.form_submit_button("법령 검색", use_container_width=True)
+        if law_submit:
+            if law_kw.strip():
+                law_dialog(law_kw.strip(), False)
+            else:
+                st.warning("검색어를 입력해 주세요.")
+        st.markdown("---")
+        st.markdown("**⚖️ 판례 검색**")
+        for i in range(0, len(COMMON_PREC_KEYWORDS), 2):
+            cols = st.columns(2)
+            for j, name in enumerate(COMMON_PREC_KEYWORDS[i:i + 2]):
+                with cols[j]:
+                    if st.button(name, key=f"prec_kw_{name}", use_container_width=True):
+                        prec_dialog(name)
+        with st.form("prec_keyword_form", border=False):
+            prec_kw = st.text_input("⚖️ 판례 키워드 검색", placeholder="키워드 또는 사건번호 (예: 2024두55723)")
+            prec_submit = st.form_submit_button("판례 검색", use_container_width=True)
+        if prec_submit:
+            if prec_kw.strip():
+                prec_dialog(prec_kw.strip())
+            else:
+                st.warning("검색어를 입력해 주세요.")
+
 df_fees, rates, df_clients, df_staff, df_costs, df_closing, gsheets_connected = load_all_data()
 
 st.sidebar.header("⚙️ 실행 모드 및 기관 설정")
@@ -665,14 +963,21 @@ else:
     legal_staff = calc_legal_staff(facility_type, current_n)
     actual_staff, total_labor_cost = {}, 0
 
+FACILITY_GRADIENTS = {
+    "노인요양공동생활가정": "linear-gradient(135deg, #0EA5E9 0%, #10B981 100%)",
+    "요양원": "linear-gradient(135deg, #3B82F6 0%, #6366F1 100%)",
+    "주간보호": "linear-gradient(135deg, #F59E0B 0%, #F43F5E 100%)",
+    "방문요양": "linear-gradient(135deg, #14B8A6 0%, #3B82F6 100%)",
+}
+hero_mode_label = "실제 운영 모드" if app_mode.startswith("실제") else "시뮬레이션 모드"
+hero_mode_dot = "#10B981" if app_mode.startswith("실제") else "#F59E0B"
 st.markdown(
     f"""
     <div class="hero-header">
         <div class="hero-title">🏥 장기요양기관 수익·인력 통합 관리</div>
-        <div class="hero-badges">
-            <span class="hero-badge badge-facility">기관 유형 · {facility_type}</span>
-            <span class="hero-badge badge-mode">실행 모드 · {app_mode}</span>
-        </div>
+        <span class="hero-facility-label">SELECTED FACILITY</span>
+        <div class="hero-facility" style="background: {FACILITY_GRADIENTS.get(facility_type, FACILITY_GRADIENTS['요양원'])};">{facility_type}</div>
+        <div class="hero-mode"><span class="hero-mode-dot" style="background: {hero_mode_dot};"></span>{hero_mode_label}</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -681,7 +986,12 @@ tab1, tab2, tab3, tab4 = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지
 
 with tab1:
     with st.container(border=True):
-        st.markdown('<div class="section-title"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
+        sec1_left, sec1_right = st.columns([0.72, 0.28], vertical_alignment="center")
+        with sec1_left:
+            st.markdown('<div class="section-title-flat"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
+        with sec1_right:
+            render_law_popover()
+        st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
         if app_mode == "시뮬레이션 모드":
             ins_rate = float(rates.get("employer_ins_rate", 0.105))
             sev_rate = float(rates.get("severance_rate", 0.0833))
