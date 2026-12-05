@@ -292,9 +292,9 @@ def generate_next_id(df, id_col, prefix):
     return f"{year_prefix}{next_num:03d}"
 
 DEFAULT_SALARIES = {
-    "시설장": 3800000, "사무국장": 3200000, "사회복지사": 2500000,
-    "간호(조무)사": 2600000, "간호/물리치료사": 2600000, "물리치료사": 2700000,
-    "요양보호사": 2450000, "영양사": 2500000, "조리원": 2200000,
+    "시설장": 3500000, "사무국장": 3200000, "사회복지사": 2500000,
+    "간호(조무)사": 2500000, "간호/물리치료사": 2500000, "물리치료사": 2500000,
+    "요양보호사": 2300000, "영양사": 2500000, "조리원": 2200000,
 }
 
 CLOSING_COLUMNS = [
@@ -605,6 +605,10 @@ if st.sidebar.button("🔄 구글 시트 최신 데이터 새로고침", use_con
 fac_fees = df_fees[df_fees["facility_type"] == facility_type]
 nhis_rate = float(fac_fees["nhis_rate"].iloc[0]) if not fac_fees.empty else 0.80
 
+active_salaries = dict(DEFAULT_SALARIES)
+owner_concurrent = False
+hourly_ratio_pct = int(round(float(rates.get("hourly_caregiver_ratio", 0.75)) * 100))
+
 if app_mode == "실제 운영 모드 (구글 시트)":
     res = calc_operating_mode(facility_type, df_fees, rates, df_clients, df_staff, df_costs)
     current_n, avg_days = res["current_n"], res["avg_days"]
@@ -615,20 +619,44 @@ if app_mode == "실제 운영 모드 (구글 시트)":
 else:
     st.sidebar.markdown("---")
     st.sidebar.subheader("🎛️ 시뮬레이션 조건")
-    if facility_type == "노인요양공동생활가정":
-        default_min, default_max, default_val = 1, 9, 9
-    else:
-        default_min = 5
-        default_max = 100 if facility_type == "요양원" else (60 if facility_type == "주간보호" else 100)
-        default_val = 29 if facility_type == "요양원" else (25 if facility_type == "주간보호" else 20)
-    current_n = st.sidebar.slider("현재 수급자 수 (현원)", default_min, default_max, default_val, 1)
-    avg_days = st.sidebar.number_input("월 평균 이용일수", 1, 31, 30 if facility_type in ["요양원", "노인요양공동생활가정"] else (22 if facility_type == "주간보호" else 20))
-    fixed_rent = st.sidebar.number_input("임대료 / 대출이자 (원)", min_value=0, value=5000000, step=500000)
+    sim_defaults = {
+        "노인요양공동생활가정": {"min": 1, "max": 9, "n": 9, "days": 30, "rent": 2000000, "util": 1000000, "var": 220000},
+        "요양원": {"min": 5, "max": 100, "n": 29, "days": 30, "rent": 5000000, "util": 2500000, "var": 250000},
+        "주간보호": {"min": 5, "max": 60, "n": 25, "days": 22, "rent": 5000000, "util": 2500000, "var": 120000},
+        "방문요양": {"min": 5, "max": 100, "n": 22, "days": 22, "rent": 1000000, "util": 500000, "var": 20000},
+    }
+    dcfg = sim_defaults[facility_type]
+    owner_concurrent = st.sidebar.checkbox(
+        "대표자 시설장 겸직 (시설장 급여 제외)",
+        value=(facility_type in ["방문요양", "노인요양공동생활가정"]),
+        key=f"sim_owner_concurrent_{facility_type}",
+    )
+    current_n = st.sidebar.slider("현재 수급자 수 (현원)", dcfg["min"], dcfg["max"], dcfg["n"], 1, key=f"sim_n_{facility_type}")
+    avg_days = st.sidebar.number_input("월 평균 이용일수", 1, 31, dcfg["days"], key=f"sim_days_{facility_type}")
+    fixed_rent = st.sidebar.number_input("임대료 / 대출이자 (원)", min_value=0, value=dcfg["rent"], step=500000, key=f"sim_rent_{facility_type}")
     st.sidebar.markdown(f'<div class="sidebar-amt">{fixed_rent:,} 원</div>', unsafe_allow_html=True)
-    fixed_util = st.sidebar.number_input("공과금 / 차량 / 기타고정비 (원)", min_value=0, value=2500000, step=100000)
+    fixed_util = st.sidebar.number_input("공과금 / 차량 / 기타고정비 (원)", min_value=0, value=dcfg["util"], step=100000, key=f"sim_util_{facility_type}")
     st.sidebar.markdown(f'<div class="sidebar-amt">{fixed_util:,} 원</div>', unsafe_allow_html=True)
-    var_cost_per_n = st.sidebar.number_input("수급자 1인당 변동비 (원)", min_value=0, value=250000 if facility_type in ["요양원", "노인요양공동생활가정"] else (120000 if facility_type == "주간보호" else 20000), step=10000)
+    var_cost_per_n = st.sidebar.number_input("수급자 1인당 변동비 (원)", min_value=0, value=dcfg["var"], step=10000, key=f"sim_var_{facility_type}")
     st.sidebar.markdown(f'<div class="sidebar-amt">{var_cost_per_n:,} 원</div>', unsafe_allow_html=True)
+    if facility_type == "방문요양":
+        hourly_ratio_pct = st.sidebar.slider("시급제 요양보호사 인건비 비율 (%)", 60, 80, 68, 1, key="sim_hourly_ratio_pct")
+    with st.sidebar.expander("💰 직종별 월 급여 단가 설정", expanded=False):
+        st.caption("※ 입력한 월 기본급에 4대보험·퇴직금(18.83%)이 자동 가산됩니다.")
+        sal_director = st.number_input("시설장 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["시설장"], step=100000, key="sal_director")
+        st.markdown(f'<div class="sidebar-amt">{sal_director:,} 원</div>', unsafe_allow_html=True)
+        sal_sw = st.number_input("사회복지사 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["사회복지사"], step=100000, key="sal_sw")
+        st.markdown(f'<div class="sidebar-amt">{sal_sw:,} 원</div>', unsafe_allow_html=True)
+        sal_nurse = st.number_input("간호/물리치료사 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["간호/물리치료사"], step=100000, key="sal_nurse")
+        st.markdown(f'<div class="sidebar-amt">{sal_nurse:,} 원</div>', unsafe_allow_html=True)
+        sal_cg = st.number_input("요양보호사 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["요양보호사"], step=100000, key="sal_cg")
+        st.markdown(f'<div class="sidebar-amt">{sal_cg:,} 원</div>', unsafe_allow_html=True)
+        active_salaries["시설장"] = sal_director
+        active_salaries["사회복지사"] = sal_sw
+        active_salaries["간호/물리치료사"] = sal_nurse
+        active_salaries["간호(조무)사"] = sal_nurse
+        active_salaries["물리치료사"] = sal_nurse
+        active_salaries["요양보호사"] = sal_cg
     total_var_cost = current_n * var_cost_per_n
     avg_unit_fee = fac_fees["unit_fee"].mean() if not fac_fees.empty else 70000
     avg_non_covered_daily = (fac_fees["meal_fee"].iloc[0] + fac_fees["snack_fee"].iloc[0]) if not fac_fees.empty else 0
@@ -668,12 +696,14 @@ with tab1:
                     elif act_cnt > req_cnt:
                         st.markdown(f'<div class="staff-status status-extra">+{act_cnt - req_cnt}명 추가</div>', unsafe_allow_html=True)
                     else:
-                        st.markdown('<div class="staff-status status-ok">법정 적정</div>', unsafe_allow_html=True)
-                    total_labor_cost += int(act_cnt * DEFAULT_SALARIES.get(role, 2500000) * (1 + ins_rate + sev_rate))
+                        badge_txt = "법정 적정 · 겸직(급여 제외)" if (role == "시설장" and owner_concurrent) else "법정 적정"
+                        st.markdown(f'<div class="staff-status status-ok">{badge_txt}</div>', unsafe_allow_html=True)
+                    role_sal = 0 if (role == "시설장" and owner_concurrent) else active_salaries.get(role, 2500000)
+                    total_labor_cost += int(act_cnt * role_sal * (1 + ins_rate + sev_rate))
             if facility_type == "방문요양":
-                hourly_cost = int(total_care_revenue * float(rates.get("hourly_caregiver_ratio", 0.75)))
+                hourly_cost = int(total_care_revenue * (hourly_ratio_pct / 100.0))
                 total_labor_cost += hourly_cost
-                st.caption(f"※ 방문요양 시급제 요양보호사 인건비(급여매출의 75%): **{hourly_cost:,}원** 자동 합산")
+                st.caption(f"※ 방문요양 시급제 요양보호사 인건비(급여매출의 {hourly_ratio_pct}%): **{hourly_cost:,}원** 자동 합산")
         else:
             st.caption(f"구글 시트 연동 현원 **{current_n}명** | 공단부담금 **{res['total_nhis_rev']:,}원** + 본인부담금 **{res['total_copay_rev']:,}원**")
             for idx, (role, req_cnt) in enumerate(legal_staff.items()):
@@ -763,8 +793,10 @@ with tab2:
         facility_name = st.text_input("리포트 상단 기관명", value=f"행복 {facility_type}")
     with c2:
         bw_mode = st.checkbox("흑백 인쇄 모드", value=False)
+    report_salaries = {**active_salaries, "시설장": 0} if (app_mode == "시뮬레이션 모드" and owner_concurrent) else active_salaries
+    report_rates = {**rates, "hourly_caregiver_ratio": hourly_ratio_pct / 100.0} if (app_mode == "시뮬레이션 모드" and facility_type == "방문요양") else rates
     components.html(render_a4_report(
-        facility_name, facility_type, current_n, avg_days, legal_staff, actual_staff, DEFAULT_SALARIES, rates,
+        facility_name, facility_type, current_n, avg_days, legal_staff, actual_staff, report_salaries, report_rates,
         total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
         total_labor_cost, fixed_rent, fixed_util, total_var_cost, total_expense, net_profit, labor_ratio, bw_mode
     ), height=1120, scrolling=True)
