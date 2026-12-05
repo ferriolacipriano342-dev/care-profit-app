@@ -3,6 +3,8 @@ import streamlit.components.v1 as components
 import pandas as pd
 import altair as alt
 import math
+import json
+import requests
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP, ROUND_DOWN
 
@@ -104,34 +106,60 @@ def get_sample_data():
     df_closing = pd.DataFrame(columns=CLOSING_COLUMNS)
     return df_fees, rates, df_clients, df_staff, df_costs, df_closing
 
-def is_gsheets_configured():
-    try:
-        return "connections" in st.secrets and "gsheets" in st.secrets["connections"]
-    except Exception:
-        return False
+SHEET_NAMES = ["기준정보_수가", "기준정보_요율", "수급자", "종사자", "고정비", "월별마감"]
 
-def get_gsheets_conn():
-    from streamlit_gsheets import GSheetsConnection
-    return st.connection("gsheets", type=GSheetsConnection)
+def get_apps_script_url():
+    try:
+        return str(st.secrets.get("APPS_SCRIPT_URL", "")).strip()
+    except Exception:
+        return ""
+
+def is_gsheets_configured():
+    return bool(get_apps_script_url())
+
+@st.cache_data(ttl=30, show_spinner=False)
+def fetch_all_sheets(url):
+    resp = requests.get(url, params={"action": "all"}, timeout=30)
+    resp.raise_for_status()
+    data = resp.json()
+    if not isinstance(data, dict):
+        raise RuntimeError("Apps Script 응답 형식 오류")
+    if data.get("error"):
+        raise RuntimeError(data["error"])
+    return data
+
+def post_to_apps_script(payload):
+    url = get_apps_script_url()
+    if not url:
+        raise RuntimeError("APPS_SCRIPT_URL이 설정되지 않았습니다.")
+    resp = requests.post(url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers={"Content-Type": "text/plain;charset=utf-8"}, timeout=30)
+    resp.raise_for_status()
+    result = resp.json()
+    if not result.get("ok"):
+        raise RuntimeError(result.get("error", "Apps Script 저장 실패"))
+    return result
+
+def rows_to_df(rows, columns):
+    if rows:
+        return pd.DataFrame(rows).dropna(how="all")
+    return pd.DataFrame(columns=columns)
 
 def load_all_data():
     if not is_gsheets_configured():
         return (*get_sample_data(), False)
     try:
-        conn = get_gsheets_conn()
-        df_fees = conn.read(worksheet="기준정보_수가", ttl=0).dropna(how="all")
-        df_rates_raw = conn.read(worksheet="기준정보_요율", ttl=0).dropna(how="all")
-        df_clients = conn.read(worksheet="수급자", ttl=0).dropna(how="all")
-        df_staff = conn.read(worksheet="종사자", ttl=0).dropna(how="all")
-        df_costs = conn.read(worksheet="고정비", ttl=0).dropna(how="all")
-        try:
-            df_closing = conn.read(worksheet="월별마감", ttl=0).dropna(how="all")
-            if df_closing.empty:
-                df_closing = pd.DataFrame(columns=CLOSING_COLUMNS)
-            else:
-                df_closing["close_ym"] = df_closing["close_ym"].astype(str)
-        except Exception:
-            df_closing = pd.DataFrame(columns=CLOSING_COLUMNS)
+        data = fetch_all_sheets(get_apps_script_url())
+        s_fees, _, s_clients, s_staff, s_costs, _ = get_sample_data()
+        df_fees = rows_to_df(data.get("기준정보_수가"), s_fees.columns)
+        df_rates_raw = rows_to_df(data.get("기준정보_요율"), ["item_key", "value"])
+        df_clients = rows_to_df(data.get("수급자"), s_clients.columns)
+        df_staff = rows_to_df(data.get("종사자"), s_staff.columns)
+        df_costs = rows_to_df(data.get("고정비"), s_costs.columns)
+        df_closing = rows_to_df(data.get("월별마감"), CLOSING_COLUMNS)
+        if df_fees.empty or df_rates_raw.empty:
+            raise ValueError("기준정보_수가 / 기준정보_요율 시트가 비어 있습니다.")
+        if not df_closing.empty:
+            df_closing["close_ym"] = df_closing["close_ym"].astype(str)
         rates = dict(zip(df_rates_raw["item_key"], df_rates_raw["value"]))
         return df_fees, rates, df_clients, df_staff, df_costs, df_closing, True
     except Exception as e:
@@ -139,21 +167,11 @@ def load_all_data():
         return (*get_sample_data(), False)
 
 def append_row_to_sheet(worksheet_name, new_row_dict):
-    conn = get_gsheets_conn()
-    existing_df = conn.read(worksheet=worksheet_name, ttl=0).dropna(how="all")
-    updated_df = pd.concat([existing_df, pd.DataFrame([new_row_dict])], ignore_index=True)
-    conn.update(worksheet=worksheet_name, data=updated_df)
+    post_to_apps_script({"action": "append", "sheet": worksheet_name, "row": new_row_dict})
     st.cache_data.clear()
 
 def save_monthly_closing(record_dict, existing_closing_df):
-    conn = get_gsheets_conn()
-    df = existing_closing_df.copy()
-    if not df.empty:
-        mask = ~((df["close_ym"].astype(str) == record_dict["close_ym"]) & (df["facility_type"] == record_dict["facility_type"]))
-        df = df[mask]
-    updated_df = pd.concat([df, pd.DataFrame([record_dict])], ignore_index=True)
-    updated_df = updated_df.sort_values(by=["close_ym", "facility_type"]).reset_index(drop=True)
-    conn.update(worksheet="월별마감", data=updated_df)
+    post_to_apps_script({"action": "upsert", "sheet": "월별마감", "keys": ["close_ym", "facility_type"], "row": record_dict})
     st.cache_data.clear()
 
 def calc_legal_staff(facility_type, n):
