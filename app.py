@@ -13,14 +13,215 @@ st.set_page_config(page_title="장기요양 기관 수익·인력 통합 관리"
 st.markdown(
     """
     <style>
-    .block-container { padding-top: 1rem !important; padding-bottom: 1rem !important; }
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap');
+
+    html, body, [class*="css"], .stApp {
+        font-family: 'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    }
+
+    .stApp {
+        background: linear-gradient(180deg, #0B1120 0%, #0F172A 100%);
+        color: #F1F5F9;
+    }
+
+    [data-testid="stSidebar"] {
+        background: #0D1526;
+        border-right: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    .block-container {
+        padding-top: 1.2rem !important;
+        padding-bottom: 1.5rem !important;
+        max-width: 1280px;
+    }
+
     h1 { font-size: 24px !important; padding: 0.25rem 0 !important; }
-    h2, h3 { font-size: 18px !important; padding: 0.25rem 0 !important; }
-    [data-testid="stMetricValue"] { font-size: 26px !important; }
+    h2, h3 { font-size: 17px !important; padding: 0.2rem 0 !important; color: #F8FAFC !important; font-weight: 600 !important; }
+    [data-testid="stMetricValue"] { font-size: 24px !important; }
     [data-testid="stMetricLabel"] { font-size: 13px !important; }
     [data-testid="stMetric"] { padding: 0 !important; }
-    [data-testid="stVerticalBlock"] { gap: 0.5rem !important; }
-    hr { margin: 0.5rem 0 !important; }
+    [data-testid="stVerticalBlock"] { gap: 0.65rem !important; }
+    hr { margin: 0.6rem 0 !important; border-color: rgba(148, 163, 184, 0.16) !important; }
+
+    /* 중앙 메인 헤더 */
+    .hero-header {
+        text-align: center;
+        padding: 14px 20px 18px 20px;
+        margin-bottom: 10px;
+        border-radius: 16px;
+        background: linear-gradient(135deg, rgba(30, 41, 59, 0.72) 0%, rgba(15, 23, 42, 0.85) 100%);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        box-shadow: 0 8px 24px rgba(2, 6, 23, 0.35);
+    }
+    .hero-title {
+        font-size: 25px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: #F8FAFC;
+        margin: 0 0 10px 0;
+    }
+    .hero-badges {
+        display: inline-flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+    }
+    .hero-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 12px;
+        border-radius: 9999px;
+        font-size: 12.5px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+    }
+    .badge-facility {
+        background: rgba(59, 130, 246, 0.18);
+        color: #93C5FD;
+        border: 1px solid rgba(59, 130, 246, 0.38);
+    }
+    .badge-mode {
+        background: rgba(16, 185, 129, 0.15);
+        color: #6EE7B7;
+        border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    /* 모던 필(Pill) 탭 바 */
+    [data-testid="stTabs"] [role="tablist"] {
+        justify-content: center;
+        gap: 10px;
+        border-bottom: none !important;
+        padding: 6px 0 14px 0;
+        flex-wrap: wrap;
+    }
+    [data-testid="stTabs"] [role="tab"] {
+        background: rgba(30, 41, 59, 0.72) !important;
+        color: #CBD5E1 !important;
+        border: 1px solid rgba(148, 163, 184, 0.2) !important;
+        border-radius: 9999px !important;
+        padding: 8px 20px !important;
+        height: auto !important;
+        font-size: 13.5px !important;
+        font-weight: 600 !important;
+        transition: all 0.2s ease !important;
+    }
+    [data-testid="stTabs"] [role="tab"]:hover {
+        background: rgba(51, 65, 85, 0.88) !important;
+        color: #F8FAFC !important;
+        border-color: rgba(96, 165, 250, 0.45) !important;
+    }
+    [data-testid="stTabs"] [role="tab"][aria-selected="true"] {
+        background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%) !important;
+        color: #FFFFFF !important;
+        border-color: rgba(96, 165, 250, 0.7) !important;
+        box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35) !important;
+    }
+    [data-testid="stTabs"] [data-baseweb="tab-highlight"],
+    [data-testid="stTabs"] [data-baseweb="tab-border"] {
+        display: none !important;
+    }
+
+    /* 섹션 카드 컨테이너 */
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        background: rgba(30, 41, 59, 0.46) !important;
+        border: 1px solid rgba(148, 163, 184, 0.18) !important;
+        border-radius: 16px !important;
+        padding: 18px 20px !important;
+        box-shadow: 0 6px 20px rgba(2, 6, 23, 0.28) !important;
+        margin-bottom: 12px !important;
+    }
+    .section-title {
+        font-size: 16.5px;
+        font-weight: 700;
+        color: #F8FAFC;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 12px 0;
+        padding-bottom: 10px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .section-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 7px;
+        background: rgba(59, 130, 246, 0.2);
+        color: #60A5FA;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    /* 4열 손익 KPI 카드 그리드 */
+    .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-top: 4px;
+    }
+    @media (max-width: 960px) {
+        .kpi-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    .kpi-card {
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        border-top: 3px solid #3B82F6;
+        border-radius: 12px;
+        padding: 14px 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 98px;
+    }
+    .kpi-card.kpi-revenue { border-top-color: #3B82F6; }
+    .kpi-card.kpi-expense { border-top-color: #94A3B8; }
+    .kpi-card.kpi-profit-pos {
+        border-top-color: #10B981;
+        background: linear-gradient(180deg, rgba(16, 185, 129, 0.12) 0%, rgba(15, 23, 42, 0.78) 100%);
+        border-color: rgba(16, 185, 129, 0.35);
+    }
+    .kpi-card.kpi-profit-neg {
+        border-top-color: #FB7185;
+        background: linear-gradient(180deg, rgba(244, 63, 94, 0.13) 0%, rgba(15, 23, 42, 0.78) 100%);
+        border-color: rgba(251, 113, 133, 0.38);
+    }
+    .kpi-card.kpi-ratio { border-top-color: #38BDF8; }
+    .kpi-label {
+        font-size: 12.5px;
+        font-weight: 500;
+        color: #94A3B8;
+        margin-bottom: 6px;
+    }
+    .kpi-value {
+        font-size: 22px;
+        font-weight: 700;
+        color: #F8FAFC;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+    }
+    .kpi-profit-pos .kpi-value { color: #34D399; }
+    .kpi-profit-neg .kpi-value { color: #FB7185; }
+    .kpi-sub {
+        margin-top: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #94A3B8;
+    }
+    .kpi-profit-pos .kpi-sub { color: #6EE7B7; }
+    .kpi-profit-neg .kpi-sub { color: #FDA4AF; }
+    .chart-spacer {
+        margin-top: 28px;
+        margin-bottom: 6px;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: #CBD5E1;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -393,76 +594,125 @@ else:
     legal_staff = calc_legal_staff(facility_type, current_n)
     actual_staff, total_labor_cost = {}, 0
 
-st.title(f"🏥 {facility_type} 종사자 정원 및 수익 관리 ({app_mode})")
+st.markdown(
+    f"""
+    <div class="hero-header">
+        <div class="hero-title">🏥 장기요양기관 수익·인력 통합 관리</div>
+        <div class="hero-badges">
+            <span class="hero-badge badge-facility">기관 유형 · {facility_type}</span>
+            <span class="hero-badge badge-mode">실행 모드 · {app_mode}</span>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 tab1, tab2, tab3, tab4 = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이"])
 
 with tab1:
-    st.subheader("1️⃣ 규모 연동 종사자 배치 및 인건비")
-    if app_mode == "시뮬레이션 모드":
-        ins_rate = float(rates.get("employer_ins_rate", 0.105))
-        sev_rate = float(rates.get("severance_rate", 0.0833))
-        for idx, (role, req_cnt) in enumerate(legal_staff.items()):
-            if idx % 4 == 0:
-                cols = st.columns(4)
-            with cols[idx % 4]:
-                act_cnt = st.number_input(f"{role}\n(법정 {req_cnt}명)", 0, 50, req_cnt, key=f"sim_{facility_type}_{role}")
-                actual_staff[role] = act_cnt
-                if act_cnt < req_cnt:
-                    st.error(f"결원 {req_cnt - act_cnt}명")
-                elif act_cnt > req_cnt:
-                    st.success(f"+{act_cnt - req_cnt}명 추가")
-                else:
-                    st.info("법정 적정")
-                total_labor_cost += int(act_cnt * DEFAULT_SALARIES.get(role, 2500000) * (1 + ins_rate + sev_rate))
-        if facility_type == "방문요양":
-            hourly_cost = int(total_care_revenue * float(rates.get("hourly_caregiver_ratio", 0.75)))
-            total_labor_cost += hourly_cost
-            st.caption(f"※ 방문요양 시급제 요양보호사 인건비(급여매출의 75%): **{hourly_cost:,}원** 자동 합산")
-    else:
-        st.caption(f"구글 시트 연동 현원 **{current_n}명** | 공단부담금 **{res['total_nhis_rev']:,}원** + 본인부담금 **{res['total_copay_rev']:,}원**")
-        for idx, (role, req_cnt) in enumerate(legal_staff.items()):
-            if idx % 4 == 0:
-                cols = st.columns(4)
-            with cols[idx % 4]:
-                act_cnt = actual_staff.get(role, 0)
-                st.metric(f"{role} (법정 {req_cnt}명)", f"{act_cnt}명", delta=f"{round(act_cnt - req_cnt, 2):+g}명")
-
-    shortage_alert, bonus_revenue, penalty_amount, status_msg = calc_bonus_penalty(facility_type, current_n, legal_staff, actual_staff, total_care_revenue, nhis_rate)
-    if status_msg:
-        if shortage_alert:
-            st.error(status_msg)
+    with st.container(border=True):
+        st.markdown('<div class="section-title"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
+        if app_mode == "시뮬레이션 모드":
+            ins_rate = float(rates.get("employer_ins_rate", 0.105))
+            sev_rate = float(rates.get("severance_rate", 0.0833))
+            for idx, (role, req_cnt) in enumerate(legal_staff.items()):
+                if idx % 4 == 0:
+                    cols = st.columns(4)
+                with cols[idx % 4]:
+                    act_cnt = st.number_input(f"{role}\n(법정 {req_cnt}명)", 0, 50, req_cnt, key=f"sim_{facility_type}_{role}")
+                    actual_staff[role] = act_cnt
+                    if act_cnt < req_cnt:
+                        st.error(f"결원 {req_cnt - act_cnt}명")
+                    elif act_cnt > req_cnt:
+                        st.success(f"+{act_cnt - req_cnt}명 추가")
+                    else:
+                        st.info("법정 적정")
+                    total_labor_cost += int(act_cnt * DEFAULT_SALARIES.get(role, 2500000) * (1 + ins_rate + sev_rate))
+            if facility_type == "방문요양":
+                hourly_cost = int(total_care_revenue * float(rates.get("hourly_caregiver_ratio", 0.75)))
+                total_labor_cost += hourly_cost
+                st.caption(f"※ 방문요양 시급제 요양보호사 인건비(급여매출의 75%): **{hourly_cost:,}원** 자동 합산")
         else:
-            st.success(status_msg)
+            st.caption(f"구글 시트 연동 현원 **{current_n}명** | 공단부담금 **{res['total_nhis_rev']:,}원** + 본인부담금 **{res['total_copay_rev']:,}원**")
+            for idx, (role, req_cnt) in enumerate(legal_staff.items()):
+                if idx % 4 == 0:
+                    cols = st.columns(4)
+                with cols[idx % 4]:
+                    act_cnt = actual_staff.get(role, 0)
+                    st.metric(f"{role} (법정 {req_cnt}명)", f"{act_cnt}명", delta=f"{round(act_cnt - req_cnt, 2):+g}명")
+
+        shortage_alert, bonus_revenue, penalty_amount, status_msg = calc_bonus_penalty(facility_type, current_n, legal_staff, actual_staff, total_care_revenue, nhis_rate)
+        if status_msg:
+            if shortage_alert:
+                st.error(status_msg)
+            else:
+                st.success(status_msg)
 
     total_revenue = total_care_revenue + non_covered_revenue + bonus_revenue - penalty_amount
     total_expense = total_labor_cost + fixed_rent + fixed_util + total_var_cost
     net_profit = total_revenue - total_expense
     labor_ratio = (total_labor_cost / total_revenue * 100) if total_revenue > 0 else 0
+    profit_rate = (net_profit / total_revenue * 100) if total_revenue > 0 else 0.0
+    profit_cls = "kpi-profit-pos" if net_profit >= 0 else "kpi-profit-neg"
+    profit_tag = "흑자" if net_profit >= 0 else "적자"
 
-    st.markdown("---")
-    st.subheader("2️⃣ 월간 예상 손익(P&L) 요약")
-    kpi_row1 = st.columns(2)
-    kpi_row2 = st.columns(2)
-    k1, k2 = kpi_row1
-    k3, k4 = kpi_row2
-    k1.metric("월 총매출 (비급여·가산 포함)", f"{total_revenue:,.0f} 원")
-    k2.metric("월 총지출", f"{total_expense:,.0f} 원")
-    k3.metric("월 예상 순수익", f"{net_profit:,.0f} 원", delta=f"수익률 {(net_profit/total_revenue*100):.1f}%" if total_revenue else "0%")
-    k4.metric("매출 대비 인건비 비중", f"{labor_ratio:.1f} %")
+    with st.container(border=True):
+        st.markdown('<div class="section-title"><span class="section-num">2</span> 월간 예상 손익(P&amp;L) 요약</div>', unsafe_allow_html=True)
+        st.markdown(
+            f"""
+            <div class="kpi-grid">
+                <div class="kpi-card kpi-revenue">
+                    <div class="kpi-label">월 총매출 (비급여·가산 포함)</div>
+                    <div class="kpi-value">{total_revenue:,.0f} 원</div>
+                    <div class="kpi-sub">급여 {total_care_revenue:,.0f}원 · 비급여 {non_covered_revenue:,.0f}원</div>
+                </div>
+                <div class="kpi-card kpi-expense">
+                    <div class="kpi-label">월 총지출</div>
+                    <div class="kpi-value">{total_expense:,.0f} 원</div>
+                    <div class="kpi-sub">인건비 {total_labor_cost:,.0f}원</div>
+                </div>
+                <div class="kpi-card {profit_cls}">
+                    <div class="kpi-label">월 예상 순수익 ({profit_tag})</div>
+                    <div class="kpi-value">{net_profit:,.0f} 원</div>
+                    <div class="kpi-sub">수익률 {profit_rate:+.1f}%</div>
+                </div>
+                <div class="kpi-card kpi-ratio">
+                    <div class="kpi-label">매출 대비 인건비 비중</div>
+                    <div class="kpi-value">{labor_ratio:.1f} %</div>
+                    <div class="kpi-sub">현원 {current_n}명 · 평균 {avg_days}일 기준</div>
+                </div>
+            </div>
+            <div class="chart-spacer">항목별 월간 매출·지출 구성 (단위: 원)</div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-    chart_df = pd.DataFrame({
-        "항목": ["급여매출", "비급여·가산", "종사자 인건비", "임대·고정비", "변동비"],
-        "금액(원)": [total_care_revenue - penalty_amount, non_covered_revenue + bonus_revenue, total_labor_cost, fixed_rent + fixed_util, total_var_cost]
-    }).set_index("항목")
-    chart_plot_df = chart_df.reset_index()
-    base_chart = alt.Chart(chart_plot_df).encode(
-        x=alt.X("항목:N", sort=None, axis=alt.Axis(labelAngle=0, title=None)),
-        y=alt.Y("금액(원):Q", axis=alt.Axis(format=",.0f")),
-    )
-    base_chart = base_chart.properties(height=290)
-    bars = base_chart.mark_bar()
-    labels = base_chart.mark_text(dy=-8, fontSize=12).encode(text=alt.Text("금액(원):Q", format=",.0f"))
-    st.altair_chart(bars + labels, use_container_width=True)
+        chart_plot_df = pd.DataFrame({
+            "항목": ["급여매출", "비급여·가산", "종사자 인건비", "임대·고정비", "변동비"],
+            "금액(원)": [total_care_revenue - penalty_amount, non_covered_revenue + bonus_revenue, total_labor_cost, fixed_rent + fixed_util, total_var_cost],
+            "색상": ["#3B82F6", "#10B981", "#FB7185", "#64748B", "#94A3B8"],
+        })
+        max_val = max(chart_plot_df["금액(원)"].max(), 1)
+        base_chart = alt.Chart(chart_plot_df).encode(
+            x=alt.X(
+                "항목:N",
+                sort=None,
+                axis=alt.Axis(labelAngle=0, title=None, labelColor="#E2E8F0", labelFontSize=12.5, labelPadding=8, domainColor="rgba(148,163,184,0.25)", tickColor="rgba(148,163,184,0.25)"),
+            ),
+            y=alt.Y(
+                "금액(원):Q",
+                scale=alt.Scale(domain=[0, max_val * 1.16]),
+                axis=alt.Axis(format=",.0f", title=None, labelColor="#94A3B8", labelFontSize=11, gridColor="rgba(148,163,184,0.12)", domain=False, tickSize=0),
+            ),
+        ).properties(height=295)
+        bars = base_chart.mark_bar(cornerRadiusTopLeft=7, cornerRadiusTopRight=7, size=48).encode(
+            color=alt.Color("색상:N", scale=None, legend=None),
+            tooltip=[alt.Tooltip("항목:N", title="항목"), alt.Tooltip("금액(원):Q", title="금액(원)", format=",.0f")],
+        )
+        labels = base_chart.mark_text(dy=-10, fontSize=12.5, fontWeight="bold", color="#F8FAFC").encode(
+            text=alt.Text("금액(원):Q", format=",.0f")
+        )
+        final_chart = (bars + labels).configure_view(strokeWidth=0).configure(background="transparent")
+        st.altair_chart(final_chart, use_container_width=True)
 
 with tab2:
     c1, c2 = st.columns([3, 1])
