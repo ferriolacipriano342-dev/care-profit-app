@@ -1,0 +1,519 @@
+import streamlit as st
+import streamlit.components.v1 as components
+import pandas as pd
+import altair as alt
+import math
+from datetime import date, datetime
+from decimal import Decimal, ROUND_HALF_UP, ROUND_DOWN
+
+st.set_page_config(page_title="장기요양 기관 수익·인력 통합 관리", page_icon="🏥", layout="wide")
+
+def round_half_up(value, digits=0):
+    d = Decimal(str(value))
+    fmt = '1' if digits == 0 else '0.' + '0' * digits
+    return d.quantize(Decimal(fmt), rounding=ROUND_HALF_UP)
+
+def truncate_2(value):
+    d = Decimal(str(value))
+    return d.quantize(Decimal('0.01'), rounding=ROUND_DOWN)
+
+def generate_next_id(df, id_col, prefix):
+    year_prefix = f"{prefix}{date.today().year}-"
+    if df.empty or id_col not in df.columns:
+        return f"{year_prefix}001"
+    valid_ids = df[id_col].dropna().astype(str)
+    nums = []
+    for item in valid_ids:
+        if item.startswith(year_prefix):
+            try:
+                nums.append(int(item.split("-")[-1]))
+            except ValueError:
+                pass
+    next_num = max(nums) + 1 if nums else 1
+    return f"{year_prefix}{next_num:03d}"
+
+DEFAULT_SALARIES = {
+    "시설장": 3800000, "사무국장": 3200000, "사회복지사": 2500000,
+    "간호(조무)사": 2600000, "간호/물리치료사": 2600000, "물리치료사": 2700000,
+    "요양보호사": 2450000, "영양사": 2500000, "조리원": 2200000,
+}
+
+CLOSING_COLUMNS = [
+    "close_ym", "facility_type", "client_cnt", "total_revenue",
+    "care_revenue", "non_covered_revenue", "bonus_revenue", "penalty_amount",
+    "labor_cost", "fixed_cost", "var_cost", "total_expense",
+    "net_profit", "labor_ratio", "saved_at", "memo"
+]
+
+def get_sample_data():
+    df_fees = pd.DataFrame([
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "1등급", "service_unit": "1일", "unit_fee": 88000, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "2등급", "service_unit": "1일", "unit_fee": 81500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "3등급", "service_unit": "1일", "unit_fee": 75500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "4등급", "service_unit": "1일", "unit_fee": 75500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "1등급", "service_unit": "1일", "unit_fee": 91000, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "2등급", "service_unit": "1일", "unit_fee": 84500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "3등급", "service_unit": "1일", "unit_fee": 78500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "4등급", "service_unit": "1일", "unit_fee": 78500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "주간보호", "grade": "1등급", "service_unit": "8~10시간", "unit_fee": 68000, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
+        {"year": 2026, "facility_type": "주간보호", "grade": "2등급", "service_unit": "8~10시간", "unit_fee": 63000, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
+        {"year": 2026, "facility_type": "주간보호", "grade": "3등급", "service_unit": "8~10시간", "unit_fee": 58000, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
+        {"year": 2026, "facility_type": "주간보호", "grade": "4등급", "service_unit": "8~10시간", "unit_fee": 55000, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
+        {"year": 2026, "facility_type": "방문요양", "grade": "1등급", "service_unit": "180분", "unit_fee": 64000, "nhis_rate": 0.85, "meal_fee": 0, "snack_fee": 0},
+        {"year": 2026, "facility_type": "방문요양", "grade": "2등급", "service_unit": "180분", "unit_fee": 64000, "nhis_rate": 0.85, "meal_fee": 0, "snack_fee": 0},
+        {"year": 2026, "facility_type": "방문요양", "grade": "3등급", "service_unit": "180분", "unit_fee": 64000, "nhis_rate": 0.85, "meal_fee": 0, "snack_fee": 0},
+        {"year": 2026, "facility_type": "방문요양", "grade": "4등급", "service_unit": "180분", "unit_fee": 64000, "nhis_rate": 0.85, "meal_fee": 0, "snack_fee": 0},
+    ])
+    rates = {"employer_ins_rate": 0.105, "severance_rate": 0.0833, "night_rate": 1.5, "hourly_caregiver_ratio": 0.75}
+    df_clients = pd.DataFrame([
+        {"client_id": "C2026-001", "facility_type": "요양원", "name": "김*수", "grade": "1등급", "copay_rate": 0.20, "status": "이용중", "start_date": "2026-01-05", "end_date": "", "monthly_days": 30, "overnight_days": 0, "service_unit": "1일", "room_extra_fee": 300000},
+        {"client_id": "C2026-002", "facility_type": "요양원", "name": "이*자", "grade": "2등급", "copay_rate": 0.12, "status": "이용중", "start_date": "2026-02-10", "end_date": "", "monthly_days": 30, "overnight_days": 2, "service_unit": "1일", "room_extra_fee": 0},
+        {"client_id": "C2026-003", "facility_type": "주간보호", "name": "박*철", "grade": "3등급", "copay_rate": 0.15, "status": "이용중", "start_date": "2026-03-01", "end_date": "", "monthly_days": 22, "overnight_days": 0, "service_unit": "8~10시간", "room_extra_fee": 0},
+        {"client_id": "C2026-004", "facility_type": "방문요양", "name": "최*순", "grade": "4등급", "copay_rate": 0.09, "status": "이용중", "start_date": "2026-03-15", "end_date": "", "monthly_days": 20, "overnight_days": 0, "service_unit": "180분", "room_extra_fee": 0},
+    ])
+    df_staff = pd.DataFrame([
+        {"staff_id": "S2026-001", "facility_type": "요양원", "name": "홍길동", "role": "시설장", "emp_type": "정규직", "status": "재직", "hire_date": "2025-01-01", "work_hours": 160, "base_salary": 3800000, "fixed_allowance": 200000, "night_shifts": 0},
+        {"staff_id": "S2026-002", "facility_type": "요양원", "name": "김영희", "role": "사회복지사", "emp_type": "정규직", "status": "재직", "hire_date": "2025-03-01", "work_hours": 160, "base_salary": 2500000, "fixed_allowance": 100000, "night_shifts": 0},
+        {"staff_id": "S2026-003", "facility_type": "요양원", "name": "이민수", "role": "요양보호사", "emp_type": "정규직", "status": "재직", "hire_date": "2025-06-01", "work_hours": 160, "base_salary": 2300000, "fixed_allowance": 150000, "night_shifts": 6},
+        {"staff_id": "S2026-004", "facility_type": "주간보호", "name": "박지은", "role": "간호조무사", "emp_type": "정규직", "status": "재직", "hire_date": "2026-01-02", "work_hours": 160, "base_salary": 2600000, "fixed_allowance": 100000, "night_shifts": 0},
+        {"staff_id": "S2026-005", "facility_type": "방문요양", "name": "정수진", "role": "사회복지사", "emp_type": "정규직", "status": "재직", "hire_date": "2026-02-01", "work_hours": 160, "base_salary": 2500000, "fixed_allowance": 100000, "night_shifts": 0},
+    ])
+    df_costs = pd.DataFrame([
+        {"cost_id": "F-001", "facility_type": "요양원", "category": "임대·금융", "item_name": "월 임대료", "cost_type": "고정비", "amount": 5000000, "payment_day": 25, "note": ""},
+        {"cost_id": "F-002", "facility_type": "요양원", "category": "공과금", "item_name": "전기·수도·가스", "cost_type": "고정비", "amount": 1800000, "payment_day": 15, "note": ""},
+        {"cost_id": "F-003", "facility_type": "요양원", "category": "식자재", "item_name": "1인 식자재비", "cost_type": "변동비", "amount": 250000, "payment_day": 10, "note": ""},
+        {"cost_id": "F-004", "facility_type": "주간보호", "category": "차량·송영", "item_name": "송영차량 리스", "cost_type": "고정비", "amount": 1200000, "payment_day": 20, "note": ""},
+        {"cost_id": "F-005", "facility_type": "방문요양", "category": "임대·금융", "item_name": "사무실 월세", "cost_type": "고정비", "amount": 800000, "payment_day": 25, "note": ""},
+    ])
+    df_closing = pd.DataFrame(columns=CLOSING_COLUMNS)
+    return df_fees, rates, df_clients, df_staff, df_costs, df_closing
+
+def is_gsheets_configured():
+    try:
+        return "connections" in st.secrets and "gsheets" in st.secrets["connections"]
+    except Exception:
+        return False
+
+def get_gsheets_conn():
+    from streamlit_gsheets import GSheetsConnection
+    return st.connection("gsheets", type=GSheetsConnection)
+
+def load_all_data():
+    if not is_gsheets_configured():
+        return (*get_sample_data(), False)
+    try:
+        conn = get_gsheets_conn()
+        df_fees = conn.read(worksheet="기준정보_수가", ttl=0).dropna(how="all")
+        df_rates_raw = conn.read(worksheet="기준정보_요율", ttl=0).dropna(how="all")
+        df_clients = conn.read(worksheet="수급자", ttl=0).dropna(how="all")
+        df_staff = conn.read(worksheet="종사자", ttl=0).dropna(how="all")
+        df_costs = conn.read(worksheet="고정비", ttl=0).dropna(how="all")
+        try:
+            df_closing = conn.read(worksheet="월별마감", ttl=0).dropna(how="all")
+            if df_closing.empty:
+                df_closing = pd.DataFrame(columns=CLOSING_COLUMNS)
+            else:
+                df_closing["close_ym"] = df_closing["close_ym"].astype(str)
+        except Exception:
+            df_closing = pd.DataFrame(columns=CLOSING_COLUMNS)
+        rates = dict(zip(df_rates_raw["item_key"], df_rates_raw["value"]))
+        return df_fees, rates, df_clients, df_staff, df_costs, df_closing, True
+    except Exception as e:
+        st.sidebar.warning(f"구글 시트 연결 실패(샘플 모드 전환): {e}")
+        return (*get_sample_data(), False)
+
+def append_row_to_sheet(worksheet_name, new_row_dict):
+    conn = get_gsheets_conn()
+    existing_df = conn.read(worksheet=worksheet_name, ttl=0).dropna(how="all")
+    updated_df = pd.concat([existing_df, pd.DataFrame([new_row_dict])], ignore_index=True)
+    conn.update(worksheet=worksheet_name, data=updated_df)
+    st.cache_data.clear()
+
+def save_monthly_closing(record_dict, existing_closing_df):
+    conn = get_gsheets_conn()
+    df = existing_closing_df.copy()
+    if not df.empty:
+        mask = ~((df["close_ym"].astype(str) == record_dict["close_ym"]) & (df["facility_type"] == record_dict["facility_type"]))
+        df = df[mask]
+    updated_df = pd.concat([df, pd.DataFrame([record_dict])], ignore_index=True)
+    updated_df = updated_df.sort_values(by=["close_ym", "facility_type"]).reset_index(drop=True)
+    conn.update(worksheet="월별마감", data=updated_df)
+    st.cache_data.clear()
+
+def calc_legal_staff(facility_type, n):
+    staff = {}
+    if facility_type == "노인요양공동생활가정":
+        staff["시설장"] = 1
+        staff["간호/물리치료사"] = 1
+        staff["요양보호사"] = max(1, int(round_half_up(n / 3))) if n > 0 else 0
+    elif facility_type == "요양원":
+        staff["시설장"] = 1
+        staff["사무국장"] = 1 if n >= 50 else 0
+        staff["사회복지사"] = 1 + math.floor((max(n, 1) - 1) / 100) if n >= 10 else 0
+        staff["간호(조무)사"] = max(1, int(round_half_up(n / 25))) if n >= 10 else 0
+        staff["물리치료사"] = (1 + math.floor((n - 30) / 100)) if n >= 30 else 0
+        staff["요양보호사"] = int(round_half_up(n / 2.1)) if n > 0 else 0
+        staff["영양사"] = 1 if n >= 50 else 0
+        staff["조리원"] = max(1, math.ceil(n / 30)) if n > 0 else 0
+    elif facility_type == "주간보호":
+        staff["시설장"] = 1
+        staff["사회복지사"] = 1 if n >= 10 else 0
+        staff["간호/물리치료사"] = 1 if n >= 10 else 0
+        staff["요양보호사"] = max(1, int(round_half_up(n / 7))) if n > 0 else 0
+        staff["조리원"] = 1 if n >= 15 else 0
+    elif facility_type == "방문요양":
+        staff["시설장"] = 1
+        staff["사회복지사"] = 1 if n >= 15 else 0
+    return staff
+
+def calc_bonus_penalty(facility_type, current_n, legal_staff, actual_staff, total_care_revenue, nhis_rate):
+    shortage_alert = any(actual_staff.get(role, 0) < req for role, req in legal_staff.items())
+    bonus_revenue = 0
+    penalty_amount = 0
+    status_msg = ""
+    if current_n <= 0:
+        return False, 0, 0, ""
+    if shortage_alert:
+        if facility_type in ["요양원", "주간보호", "노인요양공동생활가정"]:
+            penalty_amount = int(round_half_up(total_care_revenue * 0.10, -1))
+            status_msg = f"⚠️ 법정 인력 미달로 인한 예상 감산액 (10% 가정): -{penalty_amount:,}원"
+        else:
+            status_msg = "⚠️ 사회복지사 배치 미달 시 가산금 미지급 및 환수 리스크가 발생합니다."
+    else:
+        if facility_type == "주간보호" and actual_staff.get("요양보호사", 0) > legal_staff.get("요양보호사", 0):
+            act_cg = actual_staff["요양보호사"]
+            ratio = truncate_2(current_n / act_cg)
+            if ratio < Decimal("6.40"):
+                extra_cnt = act_cg - legal_staff["요양보호사"]
+                score = min(extra_cnt * 1.2, 4.0)
+                bonus_revenue = int(round_half_up(total_care_revenue * nhis_rate * (score / current_n) * 1.5, -1))
+                status_msg = f"✅ 요양보호사 추가배치 가산 충족 (1인당 {ratio}명 < 6.40명) → 예상 가산금: +{bonus_revenue:,}원"
+    return shortage_alert, bonus_revenue, penalty_amount, status_msg
+
+def calc_operating_mode(facility_type, df_fees, rates, df_clients, df_staff, df_costs):
+    c_df = df_clients[(df_clients["facility_type"] == facility_type) & (df_clients["status"].isin(["이용중", "입원중"]))].copy()
+    current_n = len(c_df)
+    avg_days = int(c_df["monthly_days"].mean()) if current_n > 0 else 0
+    if current_n > 0:
+        f_df = df_fees[df_fees["facility_type"] == facility_type]
+        merged = c_df.merge(f_df, on=["facility_type", "grade", "service_unit"], how="left").fillna(0)
+        merged["normal_days"] = (merged["monthly_days"] - merged["overnight_days"]).clip(lower=0)
+        if facility_type in ["요양원", "노인요양공동생활가정"]:
+            merged["care_rev"] = merged["normal_days"] * merged["unit_fee"] + merged["overnight_days"] * merged["unit_fee"] * 0.5
+        else:
+            merged["care_rev"] = merged["normal_days"] * merged["unit_fee"]
+        merged["copay_amt"] = merged["care_rev"] * merged["copay_rate"]
+        merged["nhis_amt"] = merged["care_rev"] - merged["copay_amt"]
+        merged["non_covered"] = merged["normal_days"] * (merged["meal_fee"] + merged["snack_fee"]) + merged["room_extra_fee"]
+        total_care_revenue = int(round_half_up(merged["care_rev"].sum(), -1))
+        total_nhis_rev = int(round_half_up(merged["nhis_amt"].sum(), -1))
+        total_copay_rev = int(round_half_up(merged["copay_amt"].sum(), -1))
+        non_covered_revenue = int(merged["non_covered"].sum())
+    else:
+        merged = pd.DataFrame()
+        total_care_revenue = total_nhis_rev = total_copay_rev = non_covered_revenue = 0
+
+    s_df = df_staff[(df_staff["facility_type"] == facility_type) & (df_staff["status"] == "재직")].copy()
+    ins_rate = float(rates.get("employer_ins_rate", 0.105))
+    sev_rate = float(rates.get("severance_rate", 0.0833))
+    actual_staff = {}
+    total_labor_cost = 0
+    if len(s_df) > 0:
+        s_df["fte"] = (s_df["work_hours"] / 160.0).clip(upper=1.0)
+        actual_staff = s_df.groupby("role")["fte"].sum().round(2).to_dict()
+        if facility_type in ["주간보호", "노인요양공동생활가정"]:
+            actual_staff["간호/물리치료사"] = round(actual_staff.get("간호사", 0) + actual_staff.get("간호조무사", 0) + actual_staff.get("물리치료사", 0), 2)
+        elif facility_type == "요양원":
+            actual_staff["간호(조무)사"] = round(actual_staff.get("간호사", 0) + actual_staff.get("간호조무사", 0), 2)
+        s_df["night_pay"] = s_df["night_shifts"] * (s_df["base_salary"] / 209.0) * 8 * 0.5
+        s_df["gross_pay"] = s_df["base_salary"] + s_df["fixed_allowance"] + s_df["night_pay"]
+        s_df["total_cost"] = s_df["gross_pay"] * (1 + ins_rate + sev_rate)
+        total_labor_cost = int(s_df["total_cost"].sum())
+
+    if facility_type == "방문요양" and len(s_df[s_df["emp_type"] == "시급제"]) == 0:
+        total_labor_cost += int(total_care_revenue * float(rates.get("hourly_caregiver_ratio", 0.75)))
+
+    cost_df = df_costs[df_costs["facility_type"] == facility_type].copy()
+    fixed_rent = int(cost_df[(cost_df["cost_type"] == "고정비") & (cost_df["category"] == "임대·금융")]["amount"].sum())
+    fixed_util = int(cost_df[(cost_df["cost_type"] == "고정비") & (cost_df["category"] != "임대·금융")]["amount"].sum())
+    total_var_cost = int(cost_df[cost_df["cost_type"] == "변동비"]["amount"].sum()) * current_n
+
+    return {
+        "current_n": current_n, "avg_days": avg_days, "total_care_revenue": total_care_revenue,
+        "total_nhis_rev": total_nhis_rev, "total_copay_rev": total_copay_rev,
+        "non_covered_revenue": non_covered_revenue, "actual_staff": actual_staff,
+        "total_labor_cost": total_labor_cost, "fixed_rent": fixed_rent, "fixed_util": fixed_util,
+        "total_var_cost": total_var_cost, "client_detail_df": merged, "staff_detail_df": s_df,
+    }
+
+def render_a4_report(
+    facility_name, facility_type, current_n, avg_days, legal_staff, actual_staff, salaries, rates,
+    total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
+    total_labor_cost, fixed_rent, fixed_util, total_var_cost, total_expense, net_profit, labor_ratio, bw_mode=False
+):
+    today_str = date.today().strftime("%Y년 %m월 %d일")
+    accent = "#222222" if bw_mode else "#1F4E78"
+    sub_bg = "#F2F2F2" if bw_mode else "#EDF4FA"
+    profit_color = "#000000" if bw_mode else ("#0B6E4F" if net_profit >= 0 else "#C0392B")
+    profit_rate = (net_profit / total_revenue * 100) if total_revenue > 0 else 0
+    ins_rate = float(rates.get("employer_ins_rate", 0.105))
+    sev_rate = float(rates.get("severance_rate", 0.0833))
+
+    staff_rows = ""
+    for role, req_cnt in legal_staff.items():
+        act_cnt = actual_staff.get(role, 0)
+        status_txt = f"결원 (-{round(req_cnt - act_cnt, 2)})" if act_cnt < req_cnt else (f"추가 (+{round(act_cnt - req_cnt, 2)})" if act_cnt > req_cnt else "적정")
+        role_total = int(act_cnt * salaries.get(role, 2500000) * (1 + ins_rate + sev_rate))
+        staff_rows += f"<tr><td>{role}</td><td class='num'>{req_cnt}명</td><td class='num'>{act_cnt}명</td><td class='center'>{status_txt}</td><td class='num'>{role_total:,}원</td></tr>"
+    if facility_type == "방문요양":
+        hourly_cost = int(total_care_revenue * float(rates.get("hourly_caregiver_ratio", 0.75)))
+        staff_rows += f"<tr><td>요양보호사 (시급제)</td><td class='num'>수급자 비례</td><td class='num'>매칭 운영</td><td class='center'>적정</td><td class='num'>{hourly_cost:,}원</td></tr>"
+
+    return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>
+        @page {{ size: A4 portrait; margin: 12mm; }}
+        body {{ font-family: 'Malgun Gothic', sans-serif; margin: 0; padding: 10px; background: #F5F6F8; color: #222; }}
+        .no-print {{ text-align: right; max-width: 210mm; margin: 0 auto 12px auto; }}
+        .print-btn {{ background: {accent}; color: #fff; border: none; padding: 10px 20px; font-size: 14px; font-weight: bold; border-radius: 6px; cursor: pointer; }}
+        .a4-sheet {{ width: 190mm; min-height: 265mm; margin: 0 auto; background: #fff; padding: 14mm 12mm; box-sizing: border-box; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }}
+        .doc-header {{ border-bottom: 2.5px solid {accent}; padding-bottom: 8px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }}
+        .doc-title {{ font-size: 20px; font-weight: bold; color: {accent}; margin: 0; }}
+        .doc-meta {{ font-size: 11px; color: #555; text-align: right; }}
+        h3 {{ font-size: 13px; color: {accent}; margin: 14px 0 6px 0; border-left: 4px solid {accent}; padding-left: 6px; }}
+        table {{ width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 8px; }}
+        th, td {{ border: 1px solid #CCC; padding: 5px 8px; }}
+        th {{ background: {sub_bg}; font-weight: bold; text-align: center; }}
+        .num {{ text-align: right; }} .center {{ text-align: center; }} .total-row {{ background: {sub_bg}; font-weight: bold; }}
+        .profit-box {{ margin-top: 12px; border: 2px solid {accent}; border-radius: 6px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; background: {sub_bg}; }}
+        .profit-label {{ font-size: 13px; font-weight: bold; }} .profit-val {{ font-size: 18px; font-weight: bold; color: {profit_color}; }}
+        .footer-note {{ margin-top: 14px; font-size: 10px; color: #666; line-height: 1.5; }}
+        @media print {{ body {{ background: #fff; padding: 0; }} .no-print {{ display: none; }} .a4-sheet {{ width: 100%; min-height: auto; padding: 0; box-shadow: none; }} }}
+    </style></head><body>
+        <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
+        <div class="a4-sheet">
+            <div class="doc-header"><h1 class="doc-title">{facility_name} 월간 수지분석 리포트</h1><div class="doc-meta">작성일: {today_str}<br>적용기준: 2026년 장기요양급여 고시</div></div>
+            <h3>1. 기관 개요 및 운영 기준</h3>
+            <table><tr><th style="width:20%;">기관 유형</th><td class="center" style="width:30%;">{facility_type}</td><th style="width:20%;">기준 수급자(현원)</th><td class="center" style="width:30%;"><strong>{current_n}명</strong></td></tr>
+            <tr><th>월 평균 이용일수</th><td class="center">{avg_days}일</td><th>인건비 비중</th><td class="center"><strong>{labor_ratio:.1f}%</strong> (총매출 대비)</td></tr></table>
+            <h3>2. 종사자 배치 및 인건비 산출표</h3>
+            <table><thead><tr><th>직종</th><th>법정 최소</th><th>실제 배치</th><th>충족 여부</th><th>월 예상 인건비</th></tr></thead>
+            <tbody>{staff_rows}<tr class="total-row"><td colspan="4" class="center">종사자 총 인건비 합계</td><td class="num">{total_labor_cost:,}원</td></tr></tbody></table>
+            <h3>3. 월간 예상 손익계산서 (P&amp;L)</h3>
+            <table><thead><tr><th style="width:18%;">구분</th><th style="width:42%;">세부 항목</th><th style="width:25%;">금액 (원)</th><th style="width:15%;">비중 (%)</th></tr></thead><tbody>
+                <tr><td rowspan="4" class="center"><strong>매출</strong></td><td>장기요양 급여매출</td><td class="num">{total_care_revenue:,}</td><td class="num">{(total_care_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+                <tr><td>비급여 매출</td><td class="num">{non_covered_revenue:,}</td><td class="num">{(non_covered_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+                <tr><td>인력 추가배치 가산금</td><td class="num">+{bonus_revenue:,}</td><td class="num">{(bonus_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+                <tr><td>인력 미달 감산액</td><td class="num">-{penalty_amount:,}</td><td class="num">-{(penalty_amount/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+                <tr class="total-row"><td colspan="2" class="center">월 총매출 합계 (A)</td><td class="num">{total_revenue:,}</td><td class="num">100.0%</td></tr>
+                <tr><td rowspan="4" class="center"><strong>지출</strong></td><td>종사자 총 인건비</td><td class="num">{total_labor_cost:,}</td><td class="num">{(total_labor_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                <tr><td>임대료 및 금융비용</td><td class="num">{fixed_rent:,}</td><td class="num">{(fixed_rent/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                <tr><td>공과금·차량·기타 고정비</td><td class="num">{fixed_util:,}</td><td class="num">{(fixed_util/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                <tr><td>변동운영비 (식자재 등)</td><td class="num">{total_var_cost:,}</td><td class="num">{(total_var_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                <tr class="total-row"><td colspan="2" class="center">월 총지출 합계 (B)</td><td class="num">{total_expense:,}</td><td class="num">100.0%</td></tr>
+            </tbody></table>
+            <div class="profit-box"><div class="profit-label">월 예상 순수익 (A - B)</div><div class="profit-val">{net_profit:,}원 <span style="font-size:13px;">(수익률 {profit_rate:.1f}%)</span></div></div>
+            <div class="footer-note">※ 본 리포트는 입력된 수급자 현원 및 2026년 기준정보를 바탕으로 산출된 결과입니다.</div>
+        </div></body></html>"""
+
+df_fees, rates, df_clients, df_staff, df_costs, df_closing, gsheets_connected = load_all_data()
+
+st.sidebar.header("⚙️ 실행 모드 및 기관 설정")
+if gsheets_connected:
+    st.sidebar.success("🟢 구글 시트 실시간 연동 중")
+else:
+    st.sidebar.info("🟡 샘플 데이터 모드 (Secrets 미설정)")
+app_mode = st.sidebar.radio("실행 모드", ["시뮬레이션 모드", "실제 운영 모드 (구글 시트)"])
+facility_type = st.sidebar.radio("기관 유형 선택", ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"])
+if st.sidebar.button("🔄 구글 시트 최신 데이터 새로고침", use_container_width=True):
+    st.cache_data.clear()
+    st.rerun()
+
+fac_fees = df_fees[df_fees["facility_type"] == facility_type]
+nhis_rate = float(fac_fees["nhis_rate"].iloc[0]) if not fac_fees.empty else 0.80
+
+if app_mode == "실제 운영 모드 (구글 시트)":
+    res = calc_operating_mode(facility_type, df_fees, rates, df_clients, df_staff, df_costs)
+    current_n, avg_days = res["current_n"], res["avg_days"]
+    total_care_revenue, non_covered_revenue = res["total_care_revenue"], res["non_covered_revenue"]
+    actual_staff, total_labor_cost = res["actual_staff"], res["total_labor_cost"]
+    fixed_rent, fixed_util, total_var_cost = res["fixed_rent"], res["fixed_util"], res["total_var_cost"]
+    legal_staff = calc_legal_staff(facility_type, current_n)
+else:
+    st.sidebar.markdown("---")
+    st.sidebar.subheader("🎛️ 시뮬레이션 조건")
+    if facility_type == "노인요양공동생활가정":
+        default_min, default_max, default_val = 1, 9, 9
+    else:
+        default_min = 5
+        default_max = 100 if facility_type == "요양원" else (60 if facility_type == "주간보호" else 100)
+        default_val = 29 if facility_type == "요양원" else (25 if facility_type == "주간보호" else 20)
+    current_n = st.sidebar.slider("현재 수급자 수 (현원)", default_min, default_max, default_val, 1)
+    avg_days = st.sidebar.number_input("월 평균 이용일수", 1, 31, 30 if facility_type in ["요양원", "노인요양공동생활가정"] else (22 if facility_type == "주간보호" else 20))
+    fixed_rent = st.sidebar.number_input("임대료 / 대출이자 (원)", value=5000000, step=500000)
+    fixed_util = st.sidebar.number_input("공과금 / 차량 / 기타고정비 (원)", value=2500000, step=100000)
+    var_cost_per_n = st.sidebar.number_input("수급자 1인당 변동비", value=250000 if facility_type in ["요양원", "노인요양공동생활가정"] else (120000 if facility_type == "주간보호" else 20000), step=10000)
+    total_var_cost = current_n * var_cost_per_n
+    avg_unit_fee = fac_fees["unit_fee"].mean() if not fac_fees.empty else 70000
+    avg_non_covered_daily = (fac_fees["meal_fee"].iloc[0] + fac_fees["snack_fee"].iloc[0]) if not fac_fees.empty else 0
+    total_care_revenue = int(round_half_up(current_n * avg_unit_fee * avg_days, -1))
+    non_covered_revenue = int(current_n * avg_non_covered_daily * avg_days)
+    legal_staff = calc_legal_staff(facility_type, current_n)
+    actual_staff, total_labor_cost = {}, 0
+
+st.title(f"🏥 {facility_type} 종사자 정원 및 수익 관리 ({app_mode})")
+tab1, tab2, tab3, tab4 = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이"])
+
+with tab1:
+    st.subheader("1️⃣ 규모 연동 종사자 배치 및 인건비")
+    if app_mode == "시뮬레이션 모드":
+        ins_rate = float(rates.get("employer_ins_rate", 0.105))
+        sev_rate = float(rates.get("severance_rate", 0.0833))
+        for idx, (role, req_cnt) in enumerate(legal_staff.items()):
+            if idx % 4 == 0:
+                cols = st.columns(4)
+            with cols[idx % 4]:
+                act_cnt = st.number_input(f"{role}\n(법정 {req_cnt}명)", 0, 50, req_cnt, key=f"sim_{facility_type}_{role}")
+                actual_staff[role] = act_cnt
+                if act_cnt < req_cnt:
+                    st.error(f"결원 {req_cnt - act_cnt}명")
+                elif act_cnt > req_cnt:
+                    st.success(f"+{act_cnt - req_cnt}명 추가")
+                else:
+                    st.info("법정 적정")
+                total_labor_cost += int(act_cnt * DEFAULT_SALARIES.get(role, 2500000) * (1 + ins_rate + sev_rate))
+        if facility_type == "방문요양":
+            hourly_cost = int(total_care_revenue * float(rates.get("hourly_caregiver_ratio", 0.75)))
+            total_labor_cost += hourly_cost
+            st.caption(f"※ 방문요양 시급제 요양보호사 인건비(급여매출의 75%): **{hourly_cost:,}원** 자동 합산")
+    else:
+        st.caption(f"구글 시트 연동 현원 **{current_n}명** | 공단부담금 **{res['total_nhis_rev']:,}원** + 본인부담금 **{res['total_copay_rev']:,}원**")
+        for idx, (role, req_cnt) in enumerate(legal_staff.items()):
+            if idx % 4 == 0:
+                cols = st.columns(4)
+            with cols[idx % 4]:
+                act_cnt = actual_staff.get(role, 0)
+                st.metric(f"{role} (법정 {req_cnt}명)", f"{act_cnt}명", delta=f"{round(act_cnt - req_cnt, 2):+g}명")
+
+    shortage_alert, bonus_revenue, penalty_amount, status_msg = calc_bonus_penalty(facility_type, current_n, legal_staff, actual_staff, total_care_revenue, nhis_rate)
+    if status_msg:
+        if shortage_alert:
+            st.error(status_msg)
+        else:
+            st.success(status_msg)
+
+    total_revenue = total_care_revenue + non_covered_revenue + bonus_revenue - penalty_amount
+    total_expense = total_labor_cost + fixed_rent + fixed_util + total_var_cost
+    net_profit = total_revenue - total_expense
+    labor_ratio = (total_labor_cost / total_revenue * 100) if total_revenue > 0 else 0
+
+    st.markdown("---")
+    st.subheader("2️⃣ 월간 예상 손익(P&L) 요약")
+    kpi_row1 = st.columns(2)
+    kpi_row2 = st.columns(2)
+    k1, k2 = kpi_row1
+    k3, k4 = kpi_row2
+    k1.metric("월 총매출 (비급여·가산 포함)", f"{total_revenue:,.0f} 원")
+    k2.metric("월 총지출", f"{total_expense:,.0f} 원")
+    k3.metric("월 예상 순수익", f"{net_profit:,.0f} 원", delta=f"수익률 {(net_profit/total_revenue*100):.1f}%" if total_revenue else "0%")
+    k4.metric("매출 대비 인건비 비중", f"{labor_ratio:.1f} %")
+
+    chart_df = pd.DataFrame({
+        "항목": ["급여매출", "비급여·가산", "종사자 인건비", "임대·고정비", "변동비"],
+        "금액(원)": [total_care_revenue - penalty_amount, non_covered_revenue + bonus_revenue, total_labor_cost, fixed_rent + fixed_util, total_var_cost]
+    }).set_index("항목")
+    chart_plot_df = chart_df.reset_index()
+    base_chart = alt.Chart(chart_plot_df).encode(
+        x=alt.X("항목:N", sort=None, axis=alt.Axis(labelAngle=0, title=None)),
+        y=alt.Y("금액(원):Q", axis=alt.Axis(format=",.0f")),
+    )
+    bars = base_chart.mark_bar()
+    labels = base_chart.mark_text(dy=-8, fontSize=12).encode(text=alt.Text("금액(원):Q", format=",.0f"))
+    st.altair_chart(bars + labels, use_container_width=True)
+
+with tab2:
+    c1, c2 = st.columns([3, 1])
+    with c1:
+        facility_name = st.text_input("리포트 상단 기관명", value=f"행복 {facility_type}")
+    with c2:
+        bw_mode = st.checkbox("흑백 인쇄 모드", value=False)
+    components.html(render_a4_report(
+        facility_name, facility_type, current_n, avg_days, legal_staff, actual_staff, DEFAULT_SALARIES, rates,
+        total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
+        total_labor_cost, fixed_rent, fixed_util, total_var_cost, total_expense, net_profit, labor_ratio, bw_mode
+    ), height=1120, scrolling=True)
+
+with tab3:
+    if not gsheets_connected:
+        st.warning("⚠️ 구글 시트 Secrets 연결 후 등록/수정 저장 기능이 활성화됩니다.")
+    reg_tab1, reg_tab2 = st.tabs(["👴 수급자 신규 등록", "👩‍⚕️ 종사자 신규 등록"])
+    with reg_tab1:
+        default_unit = "1일" if facility_type in ["요양원", "노인요양공동생활가정"] else ("8~10시간" if facility_type == "주간보호" else "180분")
+        default_days = 30 if facility_type in ["요양원", "노인요양공동생활가정"] else (22 if facility_type == "주간보호" else 20)
+        with st.form("form_add_client", clear_on_submit=True):
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                c_name = st.text_input("수급자 성명*")
+                c_grade = st.selectbox("장기요양등급*", ["1등급", "2등급", "3등급", "4등급", "5등급", "인지지원"])
+                c_copay = st.selectbox("본인부담률*", [0.20, 0.15, 0.12, 0.09, 0.06, 0.00], format_func=lambda x: f"{int(x*100)}%")
+            with c2:
+                c_status = st.selectbox("이용상태", ["이용중", "입원중", "대기", "퇴소"])
+                c_start = st.date_input("입소/이용 개시일", value=date.today())
+                c_unit = st.text_input("주 이용단위", value=default_unit)
+            with c3:
+                c_days = st.number_input("월 이용일수", 1, 31, default_days)
+                c_overnight = st.number_input("외박/입원일수", 0, 31, 0)
+                c_room_fee = st.number_input("월 상급침실료 (원)", min_value=0, step=50000, value=0)
+            if st.form_submit_button("💾 수급자 저장", use_container_width=True, disabled=not gsheets_connected):
+                if c_name.strip():
+                    new_id = generate_next_id(df_clients, "client_id", "C")
+                    append_row_to_sheet("수급자", {"client_id": new_id, "facility_type": facility_type, "name": c_name.strip(), "grade": c_grade, "copay_rate": c_copay, "status": c_status, "start_date": c_start.strftime("%Y-%m-%d"), "end_date": "", "monthly_days": int(c_days), "overnight_days": int(c_overnight), "service_unit": c_unit.strip(), "room_extra_fee": int(c_room_fee)})
+                    st.success(f"✅ [{new_id}] 저장 완료")
+                    st.rerun()
+    with reg_tab2:
+        with st.form("form_add_staff", clear_on_submit=True):
+            s1, s2, s3 = st.columns(3)
+            with s1:
+                s_name = st.text_input("종사자 성명*")
+                s_role = st.selectbox("직종*", ["시설장", "사무국장", "사회복지사", "간호사", "간호조무사", "물리치료사", "요양보호사", "영양사", "조리원"])
+                s_emp_type = st.selectbox("고용형태", ["정규직", "계약직", "시급제"])
+            with s2:
+                s_status = st.selectbox("재직상태", ["재직", "휴직", "퇴사"])
+                s_hire = st.date_input("입사일", value=date.today())
+                s_hours = st.number_input("월 소정근로시간", 1, 250, 160)
+            with s3:
+                s_base = st.number_input("기본급 / 시급 (원)", min_value=0, step=100000, value=2400000)
+                s_allow = st.number_input("고정수당 (원)", min_value=0, step=50000, value=100000)
+                s_night = st.number_input("월 야간근무 횟수", 0, 20, 0)
+            if st.form_submit_button("💾 종사자 저장", use_container_width=True, disabled=not gsheets_connected):
+                if s_name.strip():
+                    new_id = generate_next_id(df_staff, "staff_id", "S")
+                    append_row_to_sheet("종사자", {"staff_id": new_id, "facility_type": facility_type, "name": s_name.strip(), "role": s_role, "emp_type": s_emp_type, "status": s_status, "hire_date": s_hire.strftime("%Y-%m-%d"), "work_hours": int(s_hours), "base_salary": int(s_base), "fixed_allowance": int(s_allow), "night_shifts": int(s_night)})
+                    st.success(f"✅ [{new_id}] 저장 완료")
+                    st.rerun()
+
+with tab4:
+    st.subheader(f"🗓️ {facility_type} 월별 실적 마감 저장")
+    with st.form("form_monthly_close"):
+        c1, c2 = st.columns([1, 2])
+        with c1:
+            close_ym = st.text_input("마감 년월 (YYYY-MM)", value=date.today().strftime("%Y-%m"))
+        with c2:
+            close_memo = st.text_input("마감 메모")
+        if st.form_submit_button("💾 월별 마감 데이터 저장", use_container_width=True, disabled=not gsheets_connected):
+            save_monthly_closing({
+                "close_ym": close_ym.strip(), "facility_type": facility_type, "client_cnt": int(current_n),
+                "total_revenue": int(total_revenue), "care_revenue": int(total_care_revenue),
+                "non_covered_revenue": int(non_covered_revenue), "bonus_revenue": int(bonus_revenue),
+                "penalty_amount": int(penalty_amount), "labor_cost": int(total_labor_cost),
+                "fixed_cost": int(fixed_rent + fixed_util), "var_cost": int(total_var_cost),
+                "total_expense": int(total_expense), "net_profit": int(net_profit),
+                "labor_ratio": round(float(labor_ratio), 1), "saved_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                "memo": close_memo.strip(),
+            }, df_closing)
+            st.success(f"✅ {close_ym} 마감 저장 완료")
+            st.rerun()
+
+    fac_close = df_closing[df_closing["facility_type"] == facility_type].sort_values("close_ym") if not df_closing.empty else pd.DataFrame()
+    if fac_close.empty:
+        st.info("아직 저장된 월별 마감 데이터가 없습니다.")
+    else:
+        st.line_chart(fac_close.set_index("close_ym")[["total_revenue", "labor_cost", "net_profit"]].rename(columns={"total_revenue": "총매출", "labor_cost": "인건비", "net_profit": "순수익"}))
