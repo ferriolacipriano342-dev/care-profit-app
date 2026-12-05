@@ -25,13 +25,18 @@ st.markdown(
         color: #F1F5F9;
     }
 
+    header[data-testid="stHeader"] {
+        background: rgba(11, 17, 32, 0.85) !important;
+        backdrop-filter: blur(8px);
+    }
+
     [data-testid="stSidebar"] {
         background: #0D1526;
         border-right: 1px solid rgba(148, 163, 184, 0.14);
     }
 
     .block-container {
-        padding-top: 1.2rem !important;
+        padding-top: 3.8rem !important;
         padding-bottom: 1.5rem !important;
         max-width: 1280px;
     }
@@ -221,6 +226,41 @@ st.markdown(
         font-size: 13.5px;
         font-weight: 600;
         color: #CBD5E1;
+    }
+    .staff-status {
+        display: inline-block;
+        width: 100%;
+        text-align: center;
+        padding: 4px 10px;
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 600;
+        margin-top: 2px;
+        line-height: 1.3;
+    }
+    .status-ok {
+        background: rgba(59, 130, 246, 0.14);
+        color: #93C5FD;
+        border: 1px solid rgba(59, 130, 246, 0.28);
+    }
+    .status-short {
+        background: rgba(244, 63, 94, 0.15);
+        color: #FDA4AF;
+        border: 1px solid rgba(251, 113, 133, 0.34);
+    }
+    .status-extra {
+        background: rgba(16, 185, 129, 0.15);
+        color: #6EE7B7;
+        border: 1px solid rgba(16, 185, 129, 0.32);
+    }
+    .sidebar-amt {
+        margin-top: -6px;
+        margin-bottom: 6px;
+        text-align: right;
+        font-size: 12px;
+        font-weight: 600;
+        color: #93C5FD;
+        letter-spacing: -0.01em;
     }
     </style>
     """,
@@ -583,9 +623,12 @@ else:
         default_val = 29 if facility_type == "요양원" else (25 if facility_type == "주간보호" else 20)
     current_n = st.sidebar.slider("현재 수급자 수 (현원)", default_min, default_max, default_val, 1)
     avg_days = st.sidebar.number_input("월 평균 이용일수", 1, 31, 30 if facility_type in ["요양원", "노인요양공동생활가정"] else (22 if facility_type == "주간보호" else 20))
-    fixed_rent = st.sidebar.number_input("임대료 / 대출이자 (원)", value=5000000, step=500000)
-    fixed_util = st.sidebar.number_input("공과금 / 차량 / 기타고정비 (원)", value=2500000, step=100000)
-    var_cost_per_n = st.sidebar.number_input("수급자 1인당 변동비", value=250000 if facility_type in ["요양원", "노인요양공동생활가정"] else (120000 if facility_type == "주간보호" else 20000), step=10000)
+    fixed_rent = st.sidebar.number_input("임대료 / 대출이자 (원)", min_value=0, value=5000000, step=500000)
+    st.sidebar.markdown(f'<div class="sidebar-amt">{fixed_rent:,} 원</div>', unsafe_allow_html=True)
+    fixed_util = st.sidebar.number_input("공과금 / 차량 / 기타고정비 (원)", min_value=0, value=2500000, step=100000)
+    st.sidebar.markdown(f'<div class="sidebar-amt">{fixed_util:,} 원</div>', unsafe_allow_html=True)
+    var_cost_per_n = st.sidebar.number_input("수급자 1인당 변동비 (원)", min_value=0, value=250000 if facility_type in ["요양원", "노인요양공동생활가정"] else (120000 if facility_type == "주간보호" else 20000), step=10000)
+    st.sidebar.markdown(f'<div class="sidebar-amt">{var_cost_per_n:,} 원</div>', unsafe_allow_html=True)
     total_var_cost = current_n * var_cost_per_n
     avg_unit_fee = fac_fees["unit_fee"].mean() if not fac_fees.empty else 70000
     avg_non_covered_daily = (fac_fees["meal_fee"].iloc[0] + fac_fees["snack_fee"].iloc[0]) if not fac_fees.empty else 0
@@ -621,11 +664,11 @@ with tab1:
                     act_cnt = st.number_input(f"{role}\n(법정 {req_cnt}명)", 0, 50, req_cnt, key=f"sim_{facility_type}_{role}")
                     actual_staff[role] = act_cnt
                     if act_cnt < req_cnt:
-                        st.error(f"결원 {req_cnt - act_cnt}명")
+                        st.markdown(f'<div class="staff-status status-short">결원 {req_cnt - act_cnt}명</div>', unsafe_allow_html=True)
                     elif act_cnt > req_cnt:
-                        st.success(f"+{act_cnt - req_cnt}명 추가")
+                        st.markdown(f'<div class="staff-status status-extra">+{act_cnt - req_cnt}명 추가</div>', unsafe_allow_html=True)
                     else:
-                        st.info("법정 적정")
+                        st.markdown('<div class="staff-status status-ok">법정 적정</div>', unsafe_allow_html=True)
                     total_labor_cost += int(act_cnt * DEFAULT_SALARIES.get(role, 2500000) * (1 + ins_rate + sev_rate))
             if facility_type == "방문요양":
                 hourly_cost = int(total_care_revenue * float(rates.get("hourly_caregiver_ratio", 0.75)))
