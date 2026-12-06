@@ -325,6 +325,34 @@ st.markdown(
         background: rgba(148, 163, 184, 0.14);
         margin: 2px 0 10px 0;
     }
+    .status-opt {
+        background: rgba(148, 163, 184, 0.12);
+        color: #CBD5E1;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+    }
+    .bonus-bar {
+        margin-top: 12px;
+        padding: 10px 14px;
+        border-radius: 10px;
+        font-size: 13.5px;
+        font-weight: 600;
+        line-height: 1.45;
+    }
+    .bonus-ok {
+        background: linear-gradient(90deg, rgba(16, 185, 129, 0.16) 0%, rgba(59, 130, 246, 0.14) 100%);
+        color: #6EE7B7;
+        border: 1px solid rgba(16, 185, 129, 0.38);
+    }
+    .bonus-none {
+        background: rgba(15, 23, 42, 0.58);
+        color: #CBD5E1;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .bonus-blocked {
+        background: rgba(244, 63, 94, 0.14);
+        color: #FDA4AF;
+        border: 1px solid rgba(251, 113, 133, 0.36);
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -357,7 +385,7 @@ def generate_next_id(df, id_col, prefix):
 DEFAULT_SALARIES = {
     "시설장": 3500000, "사무국장": 3200000, "사회복지사": 2500000,
     "간호(조무)사": 2500000, "간호/물리치료사": 2500000, "물리치료사": 2500000,
-    "요양보호사": 2300000, "영양사": 2500000, "조리원": 2200000,
+    "요양보호사": 2300000, "영양사": 2500000, "조리원": 2200000, "기타 실무 인력": 2300000,
 }
 
 CLOSING_COLUMNS = [
@@ -504,29 +532,160 @@ def calc_legal_staff(facility_type, n):
         staff["사회복지사"] = 1 if n >= 15 else 0
     return staff
 
+BONUS_CAP_TABLES = {
+    "nursing_home": [(10, 1.4), (30, 2.6), (50, 4.0), (70, 5.2), (90, 6.6), (float("inf"), 7.8)],
+    "group_day": [(5, 1.4), (10, 2.6), (30, 4.0), (50, 6.4), (70, 8.8), (80, 10.0), (90, 11.2), (120, 13.6), (float("inf"), 14.8)],
+}
+BONUS_SERVICE_SCORE = {"요양원": 1.0, "노인요양공동생활가정": 1.0, "주간보호": 1.5}
+BONUS_ROLE_RULES = {
+    "요양원": [("사회복지사", 1.4, None), ("간호(조무)사", 1.2, 19.0), ("물리치료사", 1.4, None)],
+    "노인요양공동생활가정": [("사회복지사", 1.4, None), ("간호/물리치료사", 1.2, 19.0), ("요양보호사", 1.2, 2.4)],
+    "주간보호": [("사회복지사", 1.4, None), ("간호/물리치료사", 1.2, 19.0), ("요양보호사", 1.2, 6.4)],
+}
+
+def get_bonus_cap(facility_type, n):
+    table = BONUS_CAP_TABLES["nursing_home"] if facility_type == "요양원" else BONUS_CAP_TABLES["group_day"]
+    for upper, cap in table:
+        if n < upper:
+            return cap
+    return table[-1][1]
+
+def social_worker_extra_limit(n):
+    if n < 30:
+        return 1
+    return 2 if n < 100 else 3
+
+def calc_staffing_bonus(facility_type, current_n, legal_staff, actual_staff, total_care_revenue, nhis_rate):
+    info = {"level": "na", "bonus": 0, "extra_headcount": 0, "points": 0.0, "points_raw": 0.0, "cap": 0.0,
+            "rate_pct": 0.0, "rows": [], "message": "", "notes": []}
+    if facility_type not in BONUS_SERVICE_SCORE:
+        info["message"] = "방문요양은 인력추가배치 가산 대상이 아닙니다 (별도 '사회복지사 등 배치 가산' 기준 적용) → 가산금 0원"
+        return info
+    if current_n <= 0:
+        info["level"] = "none"
+        info["message"] = "현원이 없어 인력추가배치 가산금을 산정하지 않습니다 (0원)"
+        return info
+    shortage_roles = [role for role, req in legal_staff.items() if actual_staff.get(role, 0) < req]
+    if shortage_roles:
+        info["level"] = "blocked"
+        info["message"] = f"법정 인원 미달로 가산 불가 (미달 직종: {', '.join(shortage_roles)}) → 추가배치 가산금 0원"
+        return info
+
+    rows = []
+    in_cap_points = 0.0
+    out_cap_points = 0.0
+    recognized_heads = 0
+    extra_total = 0
+    recognized_cg = 0
+    for role, per_point, ratio_limit in BONUS_ROLE_RULES[facility_type]:
+        legal = legal_staff.get(role, 0)
+        actual = actual_staff.get(role, 0)
+        extra = int(math.floor(round(actual - legal, 2) + 1e-9)) if actual > legal else 0
+        recognized = extra
+        remark = ""
+        if extra >= 1:
+            extra_total += extra
+            if role == "사회복지사":
+                limit = social_worker_extra_limit(current_n)
+                if extra > limit:
+                    recognized = limit
+                    remark = f"사회복지사 인정 상한 {limit}명 적용"
+            if ratio_limit is not None and actual > 0:
+                ratio = truncate_2(current_n / actual)
+                if ratio >= Decimal(str(ratio_limit)):
+                    recognized = 0
+                    remark = f"1인당 입소자 {ratio}명 (기준 {ratio_limit}명 미만 아님)"
+                else:
+                    remark = (remark + " · " if remark else "") + f"1인당 입소자 {ratio}명 (기준 {ratio_limit}명 미만 충족)"
+        points = round(recognized * per_point, 2)
+        if recognized:
+            recognized_heads += recognized
+            in_cap_points += points
+            if role == "요양보호사":
+                recognized_cg += recognized
+        if extra >= 1 or actual > 0:
+            rows.append({"직종": role, "법정": legal, "실제": actual, "추가": extra, "인정 인원": recognized, "점수": points, "비고": remark})
+    if facility_type == "요양원":
+        cg_legal, cg_actual = legal_staff.get("요양보호사", 0), actual_staff.get("요양보호사", 0)
+        if cg_actual > cg_legal:
+            rows.append({"직종": "요양보호사", "법정": cg_legal, "실제": cg_actual, "추가": int(math.floor(round(cg_actual - cg_legal, 2) + 1e-9)), "인정 인원": 0, "점수": 0.0, "비고": "노인요양시설 요양보호사 추가배치는 가산 제외 (고시 제56조①2마)"})
+        extra_total += int(math.floor(round(max(cg_actual - cg_legal, 0), 2) + 1e-9)) if False else 0
+
+    cook_legal = legal_staff.get("조리원", 0)
+    cook_actual = actual_staff.get("조리원", 0)
+    cook_extra = int(math.floor(round(cook_actual - cook_legal, 2) + 1e-9)) if cook_actual > cook_legal else 0
+    if cook_extra >= 1:
+        extra_total += cook_extra
+        cook_pt = 1.0 if facility_type == "요양원" else 1.2
+        recognized_heads += cook_extra
+        if facility_type == "노인요양공동생활가정":
+            in_cap_points += cook_pt
+        else:
+            out_cap_points += cook_pt
+        rows.append({"직종": "조리원", "법정": cook_legal, "실제": cook_actual, "추가": cook_extra, "인정 인원": cook_extra, "점수": cook_pt, "비고": "인원수와 관계없이 정액 점수"})
+
+    cap = get_bonus_cap(facility_type, current_n)
+    applied_in_cap = min(in_cap_points, cap)
+    special_points = 0.0
+    if facility_type == "노인요양공동생활가정" and (applied_in_cap + out_cap_points) > 0:
+        special_points = 0.4 if recognized_cg > 0 else 0.25
+    total_points = round(applied_in_cap + out_cap_points + special_points, 2)
+    if in_cap_points > cap:
+        info["notes"].append(f"입소자 {current_n}명 규모 가산점수 인정범위 {cap}점 이하 적용 (산정 {in_cap_points:.1f}점 → {cap:.1f}점)")
+    if special_points:
+        info["notes"].append(f"노인요양공동생활가정 가산 특례 +{special_points}점 (인정범위 외)")
+    if out_cap_points:
+        info["notes"].append(f"조리원 점수 {out_cap_points}점은 인정범위에 포함하지 않음")
+
+    service_score = BONUS_SERVICE_SCORE[facility_type]
+    bonus = 0
+    if total_points > 0:
+        bonus = int(round_half_up(total_care_revenue * nhis_rate * (total_points / current_n) * service_score, -1))
+    info.update({
+        "bonus": bonus, "extra_headcount": recognized_heads, "points": total_points, "points_raw": round(in_cap_points + out_cap_points, 2),
+        "cap": cap, "rows": rows, "service_score": service_score, "nhis_rate": nhis_rate,
+        "rate_pct": (bonus / total_care_revenue * 100) if total_care_revenue else 0.0,
+    })
+    if total_points > 0:
+        info["level"] = "ok"
+    else:
+        info["level"] = "none"
+        if extra_total > 0:
+            info["message"] = f"추가 배치 인원 {extra_total}명이 있으나 가산 요건 미충족 (추가배치 가산금 0원)"
+        else:
+            info["message"] = "법정 최소 인원 배치 중 (추가배치 가산금 0원)"
+    return info
+
+def render_bonus_summary(info):
+    level = info["level"]
+    if level == "ok":
+        css, text = "bonus-ok", f"✨ 인력 추가배치 가산 적용 중: 추가 인원 {info['extra_headcount']}명 (인정 점수 {info['points']:.1f}점 / 가산율 {info['rate_pct']:.1f}%) → 월 예상 가산금 +{info['bonus']:,}원"
+    elif level == "blocked":
+        css, text = "bonus-blocked", f"⚠️ {info['message']}"
+    else:
+        css, text = "bonus-none", info["message"]
+    st.markdown(f'<div class="bonus-bar {css}">{text}</div>', unsafe_allow_html=True)
+    if info["rows"]:
+        with st.expander("📋 가산금 산출 내역 보기", expanded=False):
+            st.dataframe(pd.DataFrame(info["rows"]), hide_index=True, use_container_width=True)
+            for note in info["notes"]:
+                st.caption("• " + note)
+            st.caption(f"산식: 급여매출 × 공단부담률({info.get('nhis_rate', 0):.0%}) × (인정 점수 ÷ 입소자 수) × 서비스유형점수({info.get('service_score', 1)}) · 근거: 장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시 제55~56조 (2026-10-01 시행본). 예상치이며 실제 청구액과 다를 수 있습니다.")
+
 def calc_bonus_penalty(facility_type, current_n, legal_staff, actual_staff, total_care_revenue, nhis_rate):
     shortage_alert = any(actual_staff.get(role, 0) < req for role, req in legal_staff.items())
-    bonus_revenue = 0
     penalty_amount = 0
     status_msg = ""
+    bonus_info = calc_staffing_bonus(facility_type, current_n, legal_staff, actual_staff, total_care_revenue, nhis_rate)
     if current_n <= 0:
-        return False, 0, 0, ""
+        return False, 0, 0, "", bonus_info
     if shortage_alert:
         if facility_type in ["요양원", "주간보호", "노인요양공동생활가정"]:
             penalty_amount = int(round_half_up(total_care_revenue * 0.10, -1))
             status_msg = f"⚠️ 법정 인력 미달로 인한 예상 감산액 (10% 가정): -{penalty_amount:,}원"
         else:
             status_msg = "⚠️ 사회복지사 배치 미달 시 가산금 미지급 및 환수 리스크가 발생합니다."
-    else:
-        if facility_type == "주간보호" and actual_staff.get("요양보호사", 0) > legal_staff.get("요양보호사", 0):
-            act_cg = actual_staff["요양보호사"]
-            ratio = truncate_2(current_n / act_cg)
-            if ratio < Decimal("6.40"):
-                extra_cnt = act_cg - legal_staff["요양보호사"]
-                score = min(extra_cnt * 1.2, 4.0)
-                bonus_revenue = int(round_half_up(total_care_revenue * nhis_rate * (score / current_n) * 1.5, -1))
-                status_msg = f"✅ 요양보호사 추가배치 가산 충족 (1인당 {ratio}명 < 6.40명) → 예상 가산금: +{bonus_revenue:,}원"
-    return shortage_alert, bonus_revenue, penalty_amount, status_msg
+    return shortage_alert, bonus_info["bonus"], penalty_amount, status_msg, bonus_info
 
 def calc_operating_mode(facility_type, df_fees, rates, df_clients, df_staff, df_costs):
     c_df = df_clients[(df_clients["facility_type"] == facility_type) & (df_clients["status"].isin(["이용중", "입원중"]))].copy()
@@ -1010,6 +1169,17 @@ with tab1:
                         st.markdown(f'<div class="staff-status status-ok">{badge_txt}</div>', unsafe_allow_html=True)
                     role_sal = 0 if (role == "시설장" and owner_concurrent) else active_salaries.get(role, 2500000)
                     total_labor_cost += int(act_cnt * role_sal * (1 + ins_rate + sev_rate))
+            if facility_type == "요양원":
+                default_misc = max(1, current_n // 30)
+                opt_cols = st.columns(4)
+                with opt_cols[0]:
+                    misc_cnt = st.number_input(
+                        "기타 실무 인력\n(사무원·위생원·관리인)",
+                        0, 30, default_misc,
+                        key=f"sim_요양원_기타실무인력_{default_misc}",
+                    )
+                    st.markdown('<div class="staff-status status-opt">법정 의무 아님 (선택 실무 인력)</div>', unsafe_allow_html=True)
+                    total_labor_cost += int(misc_cnt * active_salaries.get("기타 실무 인력", 2300000) * (1 + ins_rate + sev_rate))
             if facility_type == "방문요양":
                 hourly_cost = int(total_care_revenue * (hourly_ratio_pct / 100.0))
                 total_labor_cost += hourly_cost
@@ -1023,12 +1193,13 @@ with tab1:
                     act_cnt = actual_staff.get(role, 0)
                     st.metric(f"{role} (법정 {req_cnt}명)", f"{act_cnt}명", delta=f"{round(act_cnt - req_cnt, 2):+g}명")
 
-        shortage_alert, bonus_revenue, penalty_amount, status_msg = calc_bonus_penalty(facility_type, current_n, legal_staff, actual_staff, total_care_revenue, nhis_rate)
+        shortage_alert, bonus_revenue, penalty_amount, status_msg, bonus_info = calc_bonus_penalty(facility_type, current_n, legal_staff, actual_staff, total_care_revenue, nhis_rate)
         if status_msg:
             if shortage_alert:
                 st.error(status_msg)
             else:
                 st.success(status_msg)
+        render_bonus_summary(bonus_info)
 
     total_revenue = total_care_revenue + non_covered_revenue + bonus_revenue - penalty_amount
     total_expense = total_labor_cost + fixed_rent + fixed_util + total_var_cost
@@ -1046,7 +1217,7 @@ with tab1:
                 <div class="kpi-card kpi-revenue">
                     <div class="kpi-label">월 총매출 (비급여·가산 포함)</div>
                     <div class="kpi-value">{total_revenue:,.0f} 원</div>
-                    <div class="kpi-sub">급여 {total_care_revenue:,.0f}원 · 비급여 {non_covered_revenue:,.0f}원</div>
+                    <div class="kpi-sub">급여 {total_care_revenue:,.0f}원 · 비급여 {non_covered_revenue:,.0f}원 · 가산 +{bonus_revenue:,.0f}원</div>
                 </div>
                 <div class="kpi-card kpi-expense">
                     <div class="kpi-label">월 총지출</div>
