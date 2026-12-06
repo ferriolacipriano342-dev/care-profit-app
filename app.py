@@ -532,6 +532,205 @@ def calc_legal_staff(facility_type, n):
         staff["사회복지사"] = 1 if n >= 15 else 0
     return staff
 
+MANDATORY_LABOR_RATIOS = {
+    "방문요양": 86.6,
+    "노인요양공동생활가정": 64.9,
+    "요양원": 60.4,
+    "주간보호": 47.4,
+}
+
+AUDIT_COMMON_ITEMS = [
+    "기관 운영계좌·퇴직적립금 전용계좌·후원금 계좌 분리 관리",
+    "희망이음(W4C) 현금출납부 잔액과 실제 통장 잔액 1원 단위 일치 확인",
+    "수입·지출결의서 날짜별·계정 목별 분리 작성 및 영수증 5년 보관",
+    "본인부담금 현금 수납 시 익일 통장 입금 및 영수증 발행·미수금 관리",
+    "전문인 배상책임보험 유효기간 및 종사자 가입 여부 확인",
+]
+
+AUDIT_FACILITY_ITEMS = {
+    "요양원": [
+        "식재료비(비급여) 급식 목적 외 사용 금지 확인",
+        "잉여금(전출금) 임의 인출 여부 점검",
+        "매월 퇴직적립금(1/12) 별도 계좌 이체 완료",
+        "촉탁의사 진료기록 및 보수 지급 증빙 확인",
+    ],
+    "노인요양공동생활가정": [
+        "대표자 개인 자금·개인 카드 혼용 금지 확인",
+        "본인 소유 건물 임차료 부당 계상 여부 점검",
+        "소액 소모품 건별 영수증·결의서 구비",
+        "정원(9인 이하) 초과 여부 확인",
+    ],
+    "주간보호": [
+        "송영 차량 유류비·수리비 지출 시 차량운행일지 비치 확인",
+        "프로그램 재료비 영수증과 운영일지·사진 날짜 일치 확인",
+        "실제 이용일수 기준 비급여 식대 정산 확인",
+    ],
+    "방문요양": [
+        "급여비용 대비 직접인건비 의무 지출 비율(86.6%) 달성 확인",
+        "월 60시간 이상 근무 요양보호사 4대보험 가입 및 퇴직금 적립 확인",
+        "가산 적용 사회복지사 상근 출퇴근 기록 및 수급자 가정방문 업무수행일지 구비",
+    ],
+}
+
+def render_mandatory_labor_alert(total_labor_cost, total_care_revenue, mandatory_ratio_pct):
+    if total_care_revenue <= 0:
+        st.markdown(
+            f'<div class="bonus-bar bonus-none">⚖️ 법정 인건비 의무 비율 점검: 장기요양급여매출이 없어 산정 불가 (기준 {mandatory_ratio_pct:.1f}%)</div>',
+            unsafe_allow_html=True,
+        )
+        return
+    direct_ratio = (total_labor_cost / total_care_revenue) * 100.0
+    required_amt = int(round_half_up(total_care_revenue * (mandatory_ratio_pct / 100.0)))
+    shortfall = max(0, required_amt - total_labor_cost)
+    if direct_ratio >= mandatory_ratio_pct:
+        st.markdown(
+            f'<div class="bonus-bar bonus-ok">✅ 법정 인건비 의무 비율 충족: 현재 <b>{direct_ratio:.1f}%</b> / 기준 <b>{mandatory_ratio_pct:.1f}%</b> (직접인건비 {total_labor_cost:,}원 ≥ 의무기준 {required_amt:,}원)</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            f'<div class="bonus-bar bonus-blocked">🚨 법정 인건비 의무 비율 미달 경고: 현재 <b>{direct_ratio:.1f}%</b> / 기준 <b>{mandatory_ratio_pct:.1f}%</b> — 지자체 지도점검 시 시정명령 위험 (부족 금액: <b>{shortfall:,}원</b>)</div>',
+            unsafe_allow_html=True,
+        )
+
+def build_audit_a4_html(facility_type, check_ym, common_records, facility_records, direct_ratio, mandatory_ratio_pct):
+    today_str = date.today().strftime("%Y년 %m월 %d일")
+    all_recs = common_records + facility_records
+    done_cnt = sum(1 for r in all_recs if r["checked"])
+    total_cnt = len(all_recs)
+    pct = (done_cnt / total_cnt * 100.0) if total_cnt else 0.0
+
+    def rows_html(recs):
+        out = ""
+        for idx, r in enumerate(recs, 1):
+            mark = "✅ 완료" if r["checked"] else "⬜ 미완료"
+            cls = "ok" if r["checked"] else "pending"
+            memo = html.escape(r["memo"]) if r["memo"] else "-"
+            out += f"<tr><td class='center'>{idx}</td><td>{html.escape(r['item'])}</td><td class='center {cls}'>{mark}</td><td>{memo}</td></tr>"
+        return out
+
+    ratio_txt = f"{direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}% ({'충족' if direct_ratio >= mandatory_ratio_pct else '미달 주의'})"
+    return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>
+        @page {{ size: A4 portrait; margin: 12mm; }}
+        body {{ font-family: 'Malgun Gothic', sans-serif; margin: 0; padding: 10px; background: #F5F6F8; color: #222; }}
+        .no-print {{ text-align: right; max-width: 210mm; margin: 0 auto 10px auto; }}
+        .print-btn {{ background: #1F4E78; color: #fff; border: none; padding: 9px 18px; font-size: 13.5px; font-weight: bold; border-radius: 6px; cursor: pointer; }}
+        .a4-sheet {{ width: 190mm; min-height: 255mm; margin: 0 auto; background: #fff; padding: 12mm; box-sizing: border-box; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }}
+        .doc-header {{ border-bottom: 2.5px solid #1F4E78; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; }}
+        .doc-title {{ font-size: 19px; font-weight: bold; color: #1F4E78; margin: 0; }}
+        .doc-meta {{ font-size: 11px; color: #555; text-align: right; }}
+        h3 {{ font-size: 13px; color: #1F4E78; margin: 14px 0 6px 0; border-left: 4px solid #1F4E78; padding-left: 6px; }}
+        table {{ width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 10px; }}
+        th, td {{ border: 1px solid #CCC; padding: 6px 8px; }}
+        th {{ background: #EDF4FA; font-weight: bold; text-align: center; }}
+        .center {{ text-align: center; }}
+        .ok {{ color: #0B6E4F; font-weight: bold; }}
+        .pending {{ color: #C0392B; font-weight: bold; }}
+        .sign-box {{ margin-top: 18px; display: flex; justify-content: flex-end; }}
+        .sign-table {{ width: 55%; }}
+        @media print {{ body {{ background: #fff; padding: 0; }} .no-print {{ display: none; }} .a4-sheet {{ width: 100%; min-height: auto; padding: 0; box-shadow: none; }} }}
+    </style></head><body>
+        <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
+        <div class="a4-sheet">
+            <div class="doc-header">
+                <h1 class="doc-title">{facility_type} 월간 감사 대비 자체점검표</h1>
+                <div class="doc-meta">점검 기준월: {html.escape(check_ym)}<br>작성일: {today_str}</div>
+            </div>
+            <table>
+                <tr><th style="width:20%;">기관 유형</th><td class="center" style="width:30%;">{facility_type}</td><th style="width:20%;">전체 점검 달성률</th><td class="center" style="width:30%;"><strong>{pct:.0f}%</strong> ({done_cnt}/{total_cnt}건 완료)</td></tr>
+                <tr><th>직접인건비 비율</th><td class="center" colspan="3"><strong>{ratio_txt}</strong></td></tr>
+            </table>
+            <h3>1. 공통 회계·감사 필수 점검 항목</h3>
+            <table><thead><tr><th style="width:7%;">No</th><th style="width:52%;">점검 항목</th><th style="width:14%;">점검 결과</th><th style="width:27%;">비고 / 메모</th></tr></thead>
+            <tbody>{rows_html(common_records)}</tbody></table>
+            <h3>2. {facility_type} 중점 점검 항목</h3>
+            <table><thead><tr><th style="width:7%;">No</th><th style="width:52%;">점검 항목</th><th style="width:14%;">점검 결과</th><th style="width:27%;">비고 / 메모</th></tr></thead>
+            <tbody>{rows_html(facility_records)}</tbody></table>
+            <div class="sign-box">
+                <table class="sign-table">
+                    <tr><th style="width:34%;">점검자</th><th style="width:33%;">사무국장</th><th style="width:33%;">시설장(대표)</th></tr>
+                    <tr><td style="height:36px;"></td><td></td><td></td></tr>
+                </table>
+            </div>
+        </div>
+    </body></html>"""
+
+@st.dialog("🖨️ 감사 점검표 A4 인쇄용 요약", width="large")
+def show_audit_a4_dialog(facility_type, check_ym, common_records, facility_records, direct_ratio, mandatory_ratio_pct):
+    components.html(
+        build_audit_a4_html(facility_type, check_ym, common_records, facility_records, direct_ratio, mandatory_ratio_pct),
+        height=780,
+        scrolling=True,
+    )
+
+def render_audit_checklist_tab(facility_type, total_labor_cost, total_care_revenue, mandatory_ratio_pct):
+    check_ym = date.today().strftime("%Y-%m")
+    fac_items = AUDIT_FACILITY_ITEMS.get(facility_type, [])
+    total_cnt = len(AUDIT_COMMON_ITEMS) + len(fac_items)
+    done_cnt = sum(1 for i in range(len(AUDIT_COMMON_ITEMS)) if st.session_state.get(f"audit_common_{facility_type}_{i}", False))
+    done_cnt += sum(1 for i in range(len(fac_items)) if st.session_state.get(f"audit_fac_{facility_type}_{i}", False))
+    pending_cnt = total_cnt - done_cnt
+    pct = (done_cnt / total_cnt * 100.0) if total_cnt else 0.0
+    direct_ratio = (total_labor_cost / total_care_revenue * 100.0) if total_care_revenue > 0 else 0.0
+
+    with st.container(border=True):
+        st.markdown('<div class="section-title"><span class="section-num">🛡️</span> 월간 감사 대비 점검 현황</div>', unsafe_allow_html=True)
+        st.progress(pct / 100.0, text=f"전체 점검 달성률: {pct:.0f}% ({done_cnt} / {total_cnt}건 완료)")
+        prog_cls = "kpi-profit-pos" if pending_cnt == 0 else "kpi-ratio"
+        pend_cls = "kpi-profit-pos" if pending_cnt == 0 else "kpi-profit-neg"
+        st.markdown(
+            f"""
+            <div class="kpi-grid" style="margin-top: 8px;">
+                <div class="kpi-card {prog_cls}">
+                    <div class="kpi-label">전체 점검 달성률</div>
+                    <div class="kpi-value">{pct:.0f} %</div>
+                    <div class="kpi-sub">{check_ym} 월간 자체점검</div>
+                </div>
+                <div class="kpi-card kpi-profit-pos">
+                    <div class="kpi-label">점검 완료</div>
+                    <div class="kpi-value">{done_cnt} 건</div>
+                    <div class="kpi-sub">전체 {total_cnt}건 중</div>
+                </div>
+                <div class="kpi-card {pend_cls}">
+                    <div class="kpi-label">미완료 항목</div>
+                    <div class="kpi-value">{pending_cnt} 건</div>
+                    <div class="kpi-sub">{'모든 항목 점검 완료' if pending_cnt == 0 else '월말 전 확인 필요'}</div>
+                </div>
+                <div class="kpi-card kpi-revenue">
+                    <div class="kpi-label">점검 대상 기관</div>
+                    <div class="kpi-value" style="font-size: 18px;">{facility_type}</div>
+                    <div class="kpi-sub">인건비 비율 {direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}%</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    common_records = []
+    with st.container(border=True):
+        st.markdown('<div class="section-title"><span class="section-num">1</span> 공통 회계·감사 필수 항목</div>', unsafe_allow_html=True)
+        for idx, item in enumerate(AUDIT_COMMON_ITEMS):
+            c1, c2 = st.columns([0.66, 0.34], vertical_alignment="center")
+            with c1:
+                checked = st.checkbox(f"{idx + 1}) {item}", key=f"audit_common_{facility_type}_{idx}")
+            with c2:
+                memo = st.text_input("메모", key=f"audit_common_memo_{facility_type}_{idx}", label_visibility="collapsed", placeholder="메모 (선택)")
+            common_records.append({"item": item, "checked": checked, "memo": memo.strip()})
+
+    facility_records = []
+    with st.container(border=True):
+        st.markdown(f'<div class="section-title"><span class="section-num">2</span> {facility_type} 중점 점검 항목</div>', unsafe_allow_html=True)
+        for idx, item in enumerate(fac_items):
+            c1, c2 = st.columns([0.66, 0.34], vertical_alignment="center")
+            with c1:
+                checked = st.checkbox(f"{idx + 1}) {item}", key=f"audit_fac_{facility_type}_{idx}")
+            with c2:
+                memo = st.text_input("메모", key=f"audit_fac_memo_{facility_type}_{idx}", label_visibility="collapsed", placeholder="메모 (선택)")
+            facility_records.append({"item": item, "checked": checked, "memo": memo.strip()})
+
+    if st.button("🖨️ 감사 점검표 A4 인쇄용 요약 보기", use_container_width=True, key=f"btn_audit_a4_{facility_type}"):
+        show_audit_a4_dialog(facility_type, check_ym, common_records, facility_records, direct_ratio, mandatory_ratio_pct)
+
 HOME_CARE_BRACKETS = [
     ("주 10시간 (월 43h · 초단시간)", 10, 43),
     ("주 14시간 (월 59h · 초단시간)", 14, 59),
@@ -1237,6 +1436,15 @@ if st.sidebar.button("🔄 구글 시트 최신 데이터 새로고침", use_con
 
 fac_fees = df_fees[df_fees["facility_type"] == facility_type]
 nhis_rate = float(fac_fees["nhis_rate"].iloc[0]) if not fac_fees.empty else 0.80
+with st.sidebar.expander("⚖️ 법정 인건비 의무비율 기준", expanded=False):
+    mandatory_ratio_pct = st.number_input(
+        f"{facility_type} 의무 지출 비율 (%)",
+        min_value=0.0, max_value=100.0,
+        value=float(MANDATORY_LABOR_RATIOS.get(facility_type, 60.0)),
+        step=0.1, format="%.1f",
+        key=f"mandatory_ratio_{facility_type}",
+    )
+    st.caption("※ 보건복지부 고시 장기요양급여비용 대비 직접인건비 지출비율 기준")
 
 active_salaries = dict(DEFAULT_SALARIES)
 owner_concurrent = False
@@ -1333,9 +1541,9 @@ st.markdown(
     unsafe_allow_html=True,
 )
 if facility_type == "방문요양":
-    tab1, tab2, tab3, tab4, tab_home = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이", "💼 방문요양 상세 보수·퇴직금"])
+    tab1, tab2, tab3, tab4, tab_home, tab_audit = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이", "💼 방문요양 상세 보수·퇴직금", "🛡️ 감사 대비 체크리스트"])
 else:
-    tab1, tab2, tab3, tab4 = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이"])
+    tab1, tab2, tab3, tab4, tab_audit = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이", "🛡️ 감사 대비 체크리스트"])
     tab_home = None
 
 with tab1:
@@ -1439,10 +1647,11 @@ with tab1:
                     <div class="kpi-sub">현원 {current_n}명 · 평균 {avg_days}일 기준</div>
                 </div>
             </div>
-            <div class="chart-spacer">항목별 월간 매출·지출 구성 (단위: 원)</div>
             """,
             unsafe_allow_html=True,
         )
+        render_mandatory_labor_alert(total_labor_cost, total_care_revenue, mandatory_ratio_pct)
+        st.markdown('<div class="chart-spacer">항목별 월간 매출·지출 구성 (단위: 원)</div>', unsafe_allow_html=True)
 
         chart_plot_df = pd.DataFrame({
             "항목": ["급여매출", "비급여·가산", "종사자 인건비", "임대·고정비", "변동비"],
@@ -1572,3 +1781,6 @@ if tab_home is not None:
             home_weekly_days,
             home_pay_mode,
         )
+
+with tab_audit:
+    render_audit_checklist_tab(facility_type, total_labor_cost, total_care_revenue, mandatory_ratio_pct)
