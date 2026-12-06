@@ -532,6 +532,178 @@ def calc_legal_staff(facility_type, n):
         staff["사회복지사"] = 1 if n >= 15 else 0
     return staff
 
+HOME_CARE_BRACKETS = [
+    ("주 10시간 (월 43h · 초단시간)", 10, 43),
+    ("주 14시간 (월 59h · 초단시간)", 14, 59),
+    ("주 15시간 (월 65h · 4대보험·퇴직)", 15, 65),
+    ("주 20시간 (월 87h)", 20, 87),
+    ("주 30시간 (월 130h)", 30, 130),
+    ("주 40시간 (월 174h · 전일제)", 40, 174),
+]
+
+def calc_home_caregiver_row(weekly_h, base_wage, ins_rate=0.105, monthly_h=None):
+    if monthly_h is None:
+        monthly_h = max(1, int(round(weekly_h * 4.345)))
+    is_15 = weekly_h >= 15
+    base_pay = int(round(monthly_h * base_wage))
+    holiday_pay = int(round(base_pay * 0.20)) if is_15 else 0
+    annual_pay = int(round((15.0 / 12.0) * (weekly_h / 5.0) * base_wage)) if is_15 else 0
+    gross_pay = base_pay + holiday_pay + annual_pay
+    emp_ins_rate = ins_rate if is_15 else 0.020
+    employer_ins = int(round(gross_pay * emp_ins_rate))
+    severance = int(round(gross_pay / 12.0)) if is_15 else 0
+    worker_ded = int(round(gross_pay * (0.094 if is_15 else 0.009)))
+    net_pay = gross_pay - worker_ded
+    agency_total = gross_pay + employer_ins + severance
+    effective_hourly = int(round(agency_total / monthly_h)) if monthly_h > 0 else 0
+    return {
+        "monthly_h": monthly_h, "base_pay": base_pay, "holiday_pay": holiday_pay,
+        "annual_pay": annual_pay, "gross_pay": gross_pay, "employer_ins": employer_ins,
+        "severance": severance, "net_pay": net_pay, "agency_total": agency_total,
+        "effective_hourly": effective_hourly, "is_15": is_15,
+    }
+
+def home_care_sw_limit(n):
+    if n < 15:
+        return 0
+    if n < 45:
+        return 1
+    if n < 75:
+        return 2
+    return 3
+
+def calc_home_care_bonus(current_n, legal_staff, actual_staff, total_care_revenue, nhis_rate):
+    info = {"level": "none", "bonus": 0, "extra_headcount": 0, "points": 0.0, "points_raw": 0.0, "cap": 0.0,
+            "rate_pct": 0.0, "rows": [], "message": "", "notes": [], "service_score": 1.8, "nhis_rate": nhis_rate, "is_home": True}
+    if current_n < 15:
+        info["message"] = f"방문요양 수급자 {current_n}명 (15명 미만은 사회복지사 배치 가산 대상 아님 → 가산금 0원)"
+        return info
+    shortage_roles = [role for role, req in legal_staff.items() if actual_staff.get(role, 0) < req]
+    if shortage_roles:
+        info["level"] = "blocked"
+        info["message"] = f"법정 인원 미달로 가산 불가 (미달 직종: {', '.join(shortage_roles)}) → 사회복지사 배치 가산금 0원"
+        return info
+    max_sw = home_care_sw_limit(current_n)
+    actual_sw = int(math.floor(round(actual_staff.get("사회복지사", 0), 2) + 1e-9))
+    recognized_sw = min(actual_sw, max_sw)
+    if recognized_sw <= 0:
+        info["message"] = "사회복지사 미배치로 배치 가산금 0원"
+        return info
+    # 고시 제58조: 1명째(의무배치) 1.8점, 2명째 이상 1인당 1.2점, 2명 이상 시 +0.2점 추가
+    points = 1.8 + max(0, recognized_sw - 1) * 1.2 + (0.2 if recognized_sw >= 2 else 0.0)
+    points = round(points, 2)
+    bonus = int(round_half_up(total_care_revenue * nhis_rate * (points / current_n) * 1.8, -1))
+    rate_pct = (bonus / total_care_revenue * 100) if total_care_revenue else 0.0
+    remark = f"구간 최대 인정 {max_sw}명" + (" · 2명 이상 +0.2점 가산" if recognized_sw >= 2 else "")
+    info.update({
+        "level": "ok", "bonus": bonus, "extra_headcount": recognized_sw, "points": points, "points_raw": points,
+        "rate_pct": rate_pct,
+        "rows": [{"직종": "사회복지사", "수급자 수": f"{current_n}명", "실제 배치": actual_sw, "인정 인원": recognized_sw, "가산 점수": points, "비고": remark}],
+        "message": f"✨ 방문요양 사회복지사 배치 가산 적용: 수급자 {current_n}명 · 인정 사회복지사 {recognized_sw}명 (점수 {points:.1f}점 / 가산율 {rate_pct:.1f}%) → 월 예상 가산금 +{bonus:,}원",
+        "notes": [f"수급자 구간 기준: 15~44명 최대 1명 / 45~74명 최대 2명 / 75명 이상 최대 3명 (현재 최대 {max_sw}명)"],
+    })
+    return info
+
+def render_home_care_wage_and_severance_tab(ins_rate, base_wage, avg_visit_hours, weekly_work_days, home_pay_mode):
+    with st.container(border=True):
+        st.markdown('<div class="section-title"><span class="section-num">1</span> 요양보호사 주간·월간 근무시간별 상세 보수표</div>', unsafe_allow_html=True)
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            t_wage = st.number_input("기준 기본시급 (원)", min_value=9860, max_value=30000, value=int(base_wage), step=100, key="tab_home_wage")
+            st.markdown(f'<div class="sidebar-amt">{t_wage:,} 원 / 시간</div>', unsafe_allow_html=True)
+        with c2:
+            t_hours = st.number_input("일 평균 방문시간 (시간)", min_value=1.0, max_value=8.0, value=float(avg_visit_hours), step=0.5, key="tab_home_hours")
+        with c3:
+            t_days = st.number_input("주 근무일수 (일)", min_value=1, max_value=6, value=int(weekly_work_days), step=1, key="tab_home_days")
+
+        cur_weekly_h = t_hours * t_days
+        cur_row = calc_home_caregiver_row(cur_weekly_h, t_wage, ins_rate)
+        mode_note = "현재 상단 P&L에 **시급 연동 방식**으로 실시간 반영 중" if home_pay_mode == "상세 보수표 시급 연동 방식" else "좌측 사이드바에서 **'상세 보수표 시급 연동 방식'** 선택 시 P&L에 즉시 반영됩니다"
+        st.markdown(
+            f'<div class="bonus-bar bonus-ok">📌 설정 근무조건 (주 {cur_weekly_h:.1f}시간 · 월 약 {cur_row["monthly_h"]}h) → 요양보호사 실수령 약 <b>{cur_row["net_pay"]:,}원</b> · 기관 총부담 <b>{cur_row["agency_total"]:,}원</b> (실질 시급 <b>{cur_row["effective_hourly"]:,}원</b>)</div>',
+            unsafe_allow_html=True,
+        )
+        st.caption(f"※ {mode_note} · 4대보험 사업주 부담률: 주 15시간 미만 고용·산재 약 2.0%, 주 15시간 이상 {ins_rate*100:.1f}% 적용")
+
+        table_rows = []
+        for label, wh, mh in HOME_CARE_BRACKETS:
+            r = calc_home_caregiver_row(wh, t_wage, ins_rate, monthly_h=mh)
+            table_rows.append({
+                "근무시간 구간": label,
+                "월 소정시간": f"{r['monthly_h']}h",
+                "기본급": f"{r['base_pay']:,}원",
+                "주휴수당": f"{r['holiday_pay']:,}원",
+                "연차수당(월비례)": f"{r['annual_pay']:,}원",
+                "4대보험(사업주)": f"{r['employer_ins']:,}원",
+                "월 퇴직충당금": f"{r['severance']:,}원",
+                "예상 실수령액": f"{r['net_pay']:,}원",
+                "기관 총부담액": f"{r['agency_total']:,}원",
+                "실질 시급": f"{r['effective_hourly']:,}원",
+            })
+        st.dataframe(pd.DataFrame(table_rows), hide_index=True, use_container_width=True)
+
+    with st.container(border=True):
+        st.markdown('<div class="section-title"><span class="section-num">2</span> 🧮 요양보호사 퇴직금 정밀 계산기</div>', unsafe_allow_html=True)
+        default_start = date(date.today().year - 1, date.today().month, min(date.today().day, 28))
+        sc1, sc2, sc3, sc4 = st.columns([1, 1, 1.2, 1])
+        with sc1:
+            s_start = st.date_input("입사일", value=default_start, key="sev_start_date")
+        with sc2:
+            s_end = st.date_input("퇴사예정일", value=date.today(), key="sev_end_date")
+        with sc3:
+            pay_input_type = st.radio("급여 입력 기준", ["월 평균 급여", "최근 3개월 총급여"], horizontal=True, key="sev_pay_type")
+        with sc4:
+            is_over_15 = st.checkbox("주 15시간 이상 근무", value=True, key="sev_over_15")
+
+        if pay_input_type == "월 평균 급여":
+            monthly_avg = st.number_input("월 평균 급여 (세전, 원)", min_value=0, value=max(cur_row["gross_pay"], 1000000), step=50000, key="sev_monthly_avg")
+            three_month_total = monthly_avg * 3
+            st.markdown(f'<div class="sidebar-amt">최근 3개월 환산 총급여: {three_month_total:,} 원</div>', unsafe_allow_html=True)
+        else:
+            three_month_total = st.number_input("최근 3개월 총급여 (세전, 원)", min_value=0, value=max(cur_row["gross_pay"] * 3, 3000000), step=100000, key="sev_3m_total")
+            st.markdown(f'<div class="sidebar-amt">월 평균 환산 급여: {int(three_month_total / 3):,} 원</div>', unsafe_allow_html=True)
+
+        tenure_days = (s_end - s_start).days + 1 if s_end >= s_start else 0
+        daily_avg_wage = three_month_total / 90.0 if three_month_total > 0 else 0.0
+        eligible = is_over_15 and tenure_days >= 365
+        expected_sev = int(round_half_up(daily_avg_wage * 30 * tenure_days / 365.0)) if eligible else 0
+        monthly_reserve = int(round_half_up((three_month_total / 3.0) / 12.0)) if is_over_15 else 0
+
+        if not eligible:
+            reason = "주 15시간 미만 근무" if not is_over_15 else f"재직기간 {tenure_days:,}일 (365일 미만)"
+            st.markdown(f'<div class="bonus-bar bonus-blocked">⚠️ 법정 퇴직금 지급 대상 아님 ({reason})</div>', unsafe_allow_html=True)
+        else:
+            st.markdown(f'<div class="bonus-bar bonus-ok">✅ 법정 퇴직금 지급 대상 충족 (주 15시간 이상 · 재직 {tenure_days:,}일 / {tenure_days/365:.2f}년)</div>', unsafe_allow_html=True)
+
+        sev_cls = "kpi-profit-pos" if eligible else "kpi-expense"
+        st.markdown(
+            f"""
+            <div class="kpi-grid" style="margin-top: 12px;">
+                <div class="kpi-card kpi-ratio">
+                    <div class="kpi-label">총 재직일수</div>
+                    <div class="kpi-value">{tenure_days:,} 일</div>
+                    <div class="kpi-sub">약 {tenure_days/365:.2f}년 ({s_start.strftime('%Y-%m-%d')} ~ {s_end.strftime('%Y-%m-%d')})</div>
+                </div>
+                <div class="kpi-card kpi-revenue">
+                    <div class="kpi-label">1일 평균임금</div>
+                    <div class="kpi-value">{daily_avg_wage:,.0f} 원</div>
+                    <div class="kpi-sub">최근 3개월 총급여 ÷ 90일 기준</div>
+                </div>
+                <div class="kpi-card {sev_cls}">
+                    <div class="kpi-label">예상 법정 퇴직금</div>
+                    <div class="kpi-value">{expected_sev:,} 원</div>
+                    <div class="kpi-sub">1일 평균임금 × 30일 × 재직일수 ÷ 365</div>
+                </div>
+                <div class="kpi-card kpi-expense">
+                    <div class="kpi-label">월별 사전 적립 권장액</div>
+                    <div class="kpi-value">{monthly_reserve:,} 원</div>
+                    <div class="kpi-sub">월 평균 급여 ÷ 12 (8.33%)</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
 BONUS_CAP_TABLES = {
     "nursing_home": [(10, 1.4), (30, 2.6), (50, 4.0), (70, 5.2), (90, 6.6), (float("inf"), 7.8)],
     "group_day": [(5, 1.4), (10, 2.6), (30, 4.0), (50, 6.4), (70, 8.8), (80, 10.0), (90, 11.2), (120, 13.6), (float("inf"), 14.8)],
@@ -558,8 +730,10 @@ def social_worker_extra_limit(n):
 def calc_staffing_bonus(facility_type, current_n, legal_staff, actual_staff, total_care_revenue, nhis_rate):
     info = {"level": "na", "bonus": 0, "extra_headcount": 0, "points": 0.0, "points_raw": 0.0, "cap": 0.0,
             "rate_pct": 0.0, "rows": [], "message": "", "notes": []}
+    if facility_type == "방문요양":
+        return calc_home_care_bonus(current_n, legal_staff, actual_staff, total_care_revenue, nhis_rate)
     if facility_type not in BONUS_SERVICE_SCORE:
-        info["message"] = "방문요양은 인력추가배치 가산 대상이 아닙니다 (별도 '사회복지사 등 배치 가산' 기준 적용) → 가산금 0원"
+        info["message"] = "가산 대상 기관이 아닙니다 (0원)"
         return info
     if current_n <= 0:
         info["level"] = "none"
@@ -659,7 +833,8 @@ def calc_staffing_bonus(facility_type, current_n, legal_staff, actual_staff, tot
 def render_bonus_summary(info):
     level = info["level"]
     if level == "ok":
-        css, text = "bonus-ok", f"✨ 인력 추가배치 가산 적용 중: 추가 인원 {info['extra_headcount']}명 (인정 점수 {info['points']:.1f}점 / 가산율 {info['rate_pct']:.1f}%) → 월 예상 가산금 +{info['bonus']:,}원"
+        css = "bonus-ok"
+        text = info["message"] if info.get("is_home") else f"✨ 인력 추가배치 가산 적용 중: 추가 인원 {info['extra_headcount']}명 (인정 점수 {info['points']:.1f}점 / 가산율 {info['rate_pct']:.1f}%) → 월 예상 가산금 +{info['bonus']:,}원"
     elif level == "blocked":
         css, text = "bonus-blocked", f"⚠️ {info['message']}"
     else:
@@ -670,7 +845,8 @@ def render_bonus_summary(info):
             st.dataframe(pd.DataFrame(info["rows"]), hide_index=True, use_container_width=True)
             for note in info["notes"]:
                 st.caption("• " + note)
-            st.caption(f"산식: 급여매출 × 공단부담률({info.get('nhis_rate', 0):.0%}) × (인정 점수 ÷ 입소자 수) × 서비스유형점수({info.get('service_score', 1)}) · 근거: 장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시 제55~56조 (2026-10-01 시행본). 예상치이며 실제 청구액과 다를 수 있습니다.")
+            basis_art = "제57~58조" if info.get("is_home") else "제55~56조"
+            st.caption(f"산식: 급여매출 × 공단부담률({info.get('nhis_rate', 0):.0%}) × (인정 점수 ÷ 수급자 수) × 서비스유형점수({info.get('service_score', 1)}) · 근거: 장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시 {basis_art} (2026-10-01 시행본). 예상치이며 실제 청구액과 다를 수 있습니다.")
 
 def calc_bonus_penalty(facility_type, current_n, legal_staff, actual_staff, total_care_revenue, nhis_rate):
     shortage_alert = any(actual_staff.get(role, 0) < req for role, req in legal_staff.items())
@@ -1065,6 +1241,10 @@ nhis_rate = float(fac_fees["nhis_rate"].iloc[0]) if not fac_fees.empty else 0.80
 active_salaries = dict(DEFAULT_SALARIES)
 owner_concurrent = False
 hourly_ratio_pct = int(round(float(rates.get("hourly_caregiver_ratio", 0.75)) * 100))
+home_pay_mode = "매출 비율 방식 (%)"
+home_base_wage = 10500
+home_avg_visit_hours = 3.0
+home_weekly_days = 5
 
 if app_mode == "실제 운영 모드 (구글 시트)":
     res = calc_operating_mode(facility_type, df_fees, rates, df_clients, df_staff, df_costs)
@@ -1097,7 +1277,18 @@ else:
     var_cost_per_n = st.sidebar.number_input("수급자 1인당 변동비 (원)", min_value=0, value=dcfg["var"], step=10000, key=f"sim_var_{facility_type}")
     st.sidebar.markdown(f'<div class="sidebar-amt">{var_cost_per_n:,} 원</div>', unsafe_allow_html=True)
     if facility_type == "방문요양":
-        hourly_ratio_pct = st.sidebar.slider("시급제 요양보호사 인건비 비율 (%)", 60, 80, 68, 1, key="sim_hourly_ratio_pct")
+        home_pay_mode = st.sidebar.radio(
+            "요양보호사 인건비 계산 방식",
+            ["매출 비율 방식 (%)", "상세 보수표 시급 연동 방식"],
+            key="sim_home_pay_mode",
+        )
+        if home_pay_mode == "매출 비율 방식 (%)":
+            hourly_ratio_pct = st.sidebar.slider("시급제 요양보호사 인건비 비율 (%)", 60, 80, 68, 1, key="sim_hourly_ratio_pct")
+        else:
+            home_base_wage = st.sidebar.number_input("기준 기본시급 (원)", min_value=9860, max_value=30000, value=10500, step=100, key="sim_home_base_wage")
+            st.sidebar.markdown(f'<div class="sidebar-amt">{home_base_wage:,} 원 / 시간</div>', unsafe_allow_html=True)
+            home_avg_visit_hours = st.sidebar.number_input("일 평균 방문시간 (시간)", min_value=1.0, max_value=8.0, value=3.0, step=0.5, key="sim_home_visit_hours")
+            home_weekly_days = st.sidebar.number_input("주 근무일수 (일)", min_value=1, max_value=6, value=5, step=1, key="sim_home_weekly_days")
     with st.sidebar.expander("💰 직종별 월 급여 단가 설정", expanded=False):
         st.caption("※ 입력한 월 기본급에 4대보험·퇴직금(18.83%)이 자동 가산됩니다.")
         sal_director = st.number_input("시설장 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["시설장"], step=100000, key="sal_director")
@@ -1141,7 +1332,11 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-tab1, tab2, tab3, tab4 = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이"])
+if facility_type == "방문요양":
+    tab1, tab2, tab3, tab4, tab_home = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이", "💼 방문요양 상세 보수·퇴직금"])
+else:
+    tab1, tab2, tab3, tab4 = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이"])
+    tab_home = None
 
 with tab1:
     with st.container(border=True):
@@ -1180,10 +1375,19 @@ with tab1:
                     )
                     st.markdown('<div class="staff-status status-opt">법정 의무 아님 (선택 실무 인력)</div>', unsafe_allow_html=True)
                     total_labor_cost += int(misc_cnt * active_salaries.get("기타 실무 인력", 2300000) * (1 + ins_rate + sev_rate))
+            effective_hourly_ratio = hourly_ratio_pct / 100.0
             if facility_type == "방문요양":
-                hourly_cost = int(total_care_revenue * (hourly_ratio_pct / 100.0))
-                total_labor_cost += hourly_cost
-                st.caption(f"※ 방문요양 시급제 요양보호사 인건비(급여매출의 {hourly_ratio_pct}%): **{hourly_cost:,}원** 자동 합산")
+                if home_pay_mode == "상세 보수표 시급 연동 방식":
+                    eff_row = calc_home_caregiver_row(home_avg_visit_hours * home_weekly_days, home_base_wage, ins_rate)
+                    total_service_hours = current_n * home_avg_visit_hours * avg_days
+                    hourly_cost = int(round(total_service_hours * eff_row["effective_hourly"]))
+                    effective_hourly_ratio = (hourly_cost / total_care_revenue) if total_care_revenue > 0 else 0.0
+                    total_labor_cost += hourly_cost
+                    st.caption(f"※ 방문요양 상세 보수표 시급 연동 (주 {home_avg_visit_hours * home_weekly_days:.1f}h · 실질 시급 {eff_row['effective_hourly']:,}원 × 월 총 {total_service_hours:,.1f}h): **{hourly_cost:,}원** 자동 합산")
+                else:
+                    hourly_cost = int(total_care_revenue * (hourly_ratio_pct / 100.0))
+                    total_labor_cost += hourly_cost
+                    st.caption(f"※ 방문요양 시급제 요양보호사 인건비(급여매출의 {hourly_ratio_pct}%): **{hourly_cost:,}원** 자동 합산")
         else:
             st.caption(f"구글 시트 연동 현원 **{current_n}명** | 공단부담금 **{res['total_nhis_rev']:,}원** + 본인부담금 **{res['total_copay_rev']:,}원**")
             for idx, (role, req_cnt) in enumerate(legal_staff.items()):
@@ -1275,7 +1479,7 @@ with tab2:
     with c2:
         bw_mode = st.checkbox("흑백 인쇄 모드", value=False)
     report_salaries = {**active_salaries, "시설장": 0} if (app_mode == "시뮬레이션 모드" and owner_concurrent) else active_salaries
-    report_rates = {**rates, "hourly_caregiver_ratio": hourly_ratio_pct / 100.0} if (app_mode == "시뮬레이션 모드" and facility_type == "방문요양") else rates
+    report_rates = {**rates, "hourly_caregiver_ratio": effective_hourly_ratio} if (app_mode == "시뮬레이션 모드" and facility_type == "방문요양") else rates
     components.html(render_a4_report(
         facility_name, facility_type, current_n, avg_days, legal_staff, actual_staff, report_salaries, report_rates,
         total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
@@ -1358,3 +1562,13 @@ with tab4:
         st.info("아직 저장된 월별 마감 데이터가 없습니다.")
     else:
         st.line_chart(fac_close.set_index("close_ym")[["total_revenue", "labor_cost", "net_profit"]].rename(columns={"total_revenue": "총매출", "labor_cost": "인건비", "net_profit": "순수익"}))
+
+if tab_home is not None:
+    with tab_home:
+        render_home_care_wage_and_severance_tab(
+            float(rates.get("employer_ins_rate", 0.105)),
+            home_base_wage,
+            home_avg_visit_hours,
+            home_weekly_days,
+            home_pay_mode,
+        )
