@@ -1657,6 +1657,576 @@ def render_law_popover():
             else:
                 st.warning("검색어를 입력해 주세요.")
 
+FORM_ARCHIVE_COLUMNS = ["저장일시", "문서번호", "기관유형", "서식종류", "대상자/제목", "주요금액요약", "상세JSON데이터"]
+
+A4_BASE_CSS = """
+@page { size: A4 portrait; margin: 12mm; }
+body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; margin: 0; padding: 10px; background: #F1F5F9; color: #1E293B; }
+.no-print { text-align: right; max-width: 210mm; margin: 0 auto 10px auto; }
+.print-btn { background: #1F4E78; color: #fff; border: none; padding: 9px 18px; font-size: 13.5px; font-weight: bold; border-radius: 6px; cursor: pointer; }
+.print-btn:hover { background: #163A59; }
+.a4-sheet { width: 190mm; min-height: 262mm; margin: 0 auto; background: #fff; padding: 13mm 12mm; box-sizing: border-box; box-shadow: 0 3px 14px rgba(15,23,42,0.12); }
+.doc-header { border-bottom: 2.5px solid #1F4E78; padding-bottom: 8px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }
+.doc-title { font-size: 19px; font-weight: bold; color: #1F4E78; margin: 0; letter-spacing: -0.3px; }
+.doc-sub { font-size: 11px; color: #475569; margin-top: 3px; }
+.doc-meta { font-size: 10.5px; color: #475569; text-align: right; line-height: 1.5; }
+h3 { font-size: 12.5px; color: #1F4E78; margin: 13px 0 6px 0; border-left: 4px solid #1F4E78; padding-left: 7px; }
+table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 8px; }
+th, td { border: 1px solid #CBD5E1; padding: 5px 8px; line-height: 1.45; }
+th { background: #EDF4FA; font-weight: bold; text-align: center; color: #0F172A; }
+.num { text-align: right; } .center { text-align: center; }
+.total-row { background: #EDF4FA; font-weight: bold; }
+.kpi-strip { display: flex; gap: 8px; margin: 10px 0; }
+.kpi-box { flex: 1; border: 1px solid #CBD5E1; border-top: 3px solid #1F4E78; border-radius: 5px; padding: 8px 10px; background: #F8FAFC; }
+.kpi-box .kl { font-size: 10px; color: #64748B; }
+.kpi-box .kv { font-size: 14px; font-weight: bold; color: #0F172A; margin-top: 3px; }
+.clause-box { border: 1px solid #CBD5E1; border-radius: 5px; padding: 9px 11px; background: #F8FAFC; font-size: 10.8px; line-height: 1.6; margin-bottom: 8px; }
+.badge-ok { color: #0B6E4F; font-weight: bold; }
+.badge-warn { color: #C0392B; font-weight: bold; }
+.sign-grid { margin-top: 16px; display: flex; justify-content: space-between; gap: 14px; font-size: 11px; }
+.sign-card { flex: 1; border: 1px solid #CBD5E1; padding: 10px 12px; border-radius: 5px; line-height: 1.75; }
+.approval-wrap { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.approval-tbl { width: 52%; }
+.approval-tbl td { height: 34px; text-align: center; }
+.footer-note { margin-top: 12px; font-size: 9.8px; color: #64748B; line-height: 1.5; border-top: 1px dashed #CBD5E1; padding-top: 6px; }
+@media print {
+    body { background: #fff; padding: 0; }
+    .no-print { display: none !important; }
+    .a4-sheet { width: 100%; min-height: auto; padding: 0; box-shadow: none; }
+}
+"""
+
+def wrap_a4_html(inner_html):
+    return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>{A4_BASE_CSS}</style></head><body>
+    <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
+    <div class="a4-sheet">{inner_html}</div></body></html>"""
+
+def generate_doc_number(prefix="DOC"):
+    ts = datetime.now().strftime("%Y%m%d-%H%M%S")
+    return f"{prefix}-{ts}"
+
+def load_saved_forms(gsheets_connected):
+    if "local_saved_forms" not in st.session_state:
+        st.session_state["local_saved_forms"] = []
+    rows = []
+    if gsheets_connected:
+        try:
+            data = fetch_all_sheets(get_apps_script_url())
+            sheet_rows = data.get("서식_저장내역") or []
+            if isinstance(sheet_rows, list):
+                rows.extend(sheet_rows)
+        except Exception:
+            pass
+    # Merge session-only records not yet in sheet rows
+    existing_ids = {str(r.get("문서번호", "")) for r in rows}
+    for r in st.session_state["local_saved_forms"]:
+        if str(r.get("문서번호", "")) not in existing_ids:
+            rows.append(r)
+    if not rows:
+        return pd.DataFrame(columns=FORM_ARCHIVE_COLUMNS)
+    df = pd.DataFrame(rows)
+    for col in FORM_ARCHIVE_COLUMNS:
+        if col not in df.columns:
+            df[col] = ""
+    return df[FORM_ARCHIVE_COLUMNS].sort_values(by="저장일시", ascending=False).reset_index(drop=True)
+
+def save_form_record(gsheets_connected, facility_type, form_type, target_title, amount_summary, detail_dict, html_content):
+    doc_no = generate_doc_number("FORM")
+    payload_obj = {"meta": detail_dict, "html": html_content}
+    record = {
+        "저장일시": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "문서번호": doc_no,
+        "기관유형": facility_type,
+        "서식종류": form_type,
+        "대상자/제목": target_title,
+        "주요금액요약": amount_summary,
+        "상세JSON데이터": json.dumps(payload_obj, ensure_ascii=False),
+    }
+    saved_to_sheet = False
+    if gsheets_connected:
+        try:
+            post_to_apps_script({"action": "append", "sheet": "서식_저장내역", "row": record})
+            st.cache_data.clear()
+            saved_to_sheet = True
+        except Exception:
+            saved_to_sheet = False
+    if "local_saved_forms" not in st.session_state:
+        st.session_state["local_saved_forms"] = []
+    st.session_state["local_saved_forms"].insert(0, record)
+    return doc_no, saved_to_sheet
+
+def delete_form_record(gsheets_connected, doc_no):
+    deleted_from_sheet = False
+    if gsheets_connected:
+        try:
+            post_to_apps_script({"action": "delete", "sheet": "서식_저장내역", "keys": ["문서번호"], "row": {"문서번호": doc_no}})
+            st.cache_data.clear()
+            deleted_from_sheet = True
+        except Exception:
+            deleted_from_sheet = False
+    if "local_saved_forms" in st.session_state:
+        st.session_state["local_saved_forms"] = [r for r in st.session_state["local_saved_forms"] if str(r.get("문서번호", "")) != str(doc_no)]
+    return deleted_from_sheet
+
+def render_feasibility_proposal_a4(
+    facility_name, facility_type, current_n, avg_days, total_care_revenue, non_covered_revenue,
+    bonus_revenue, penalty_amount, total_revenue, total_labor_cost, fixed_rent, fixed_util,
+    total_var_cost, total_expense, net_profit, labor_ratio, bonus_info,
+    owner_concurrent, director_gross_pay, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
+    variable_caregiver_cost=0
+):
+    today_str = date.today().strftime("%Y년 %m월 %d일")
+    rev_per_n = (total_revenue / current_n) if current_n > 0 else 0.0
+    var_total_for_bep = total_var_cost + variable_caregiver_cost
+    var_per_n = (var_total_for_bep / current_n) if current_n > 0 else 0.0
+    fixed_total_for_bep = max(0, total_expense - var_total_for_bep)
+    contrib_margin = rev_per_n - var_per_n
+    bep_n = math.ceil(fixed_total_for_bep / contrib_margin) if contrib_margin > 0 else None
+    bep_txt = f"{bep_n}명" if bep_n is not None else "산출 불가 (공헌이익 ≤ 0)"
+    margin_txt = f"{current_n - bep_n:+d}명 ({'흑자 구간' if current_n >= bep_n else '적자 구간'})" if bep_n is not None else "-"
+    profit_rate = (net_profit / total_revenue * 100.0) if total_revenue > 0 else 0.0
+    owner_total = (net_profit + director_gross_pay) if owner_concurrent else net_profit
+    required_labor_amt = int(round_half_up(total_care_revenue * (mandatory_ratio_pct / 100.0)))
+    shortfall = max(0, required_labor_amt - direct_labor_cost)
+    ratio_badge = f"<span class='badge-ok'>충족 ({direct_ratio:.1f}% ≥ {mandatory_ratio_pct:.1f}%)</span>" if direct_ratio >= mandatory_ratio_pct else f"<span class='badge-warn'>미달 경고 ({direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}% · 부족액 {shortfall:,}원)</span>"
+    bonus_txt = f"+{bonus_revenue:,}원 (인정 인원 {bonus_info.get('extra_headcount', 0)}명 · {bonus_info.get('points', 0):.1f}점 · 가산율 {bonus_info.get('rate_pct', 0):.1f}%)" if bonus_revenue > 0 else "0원 (추가배치 가산 미적용)"
+    owner_desc = f"기관 순수익 {net_profit:,}원 + 시설장 급여 {director_gross_pay:,}원" if owner_concurrent else f"기관 순수익 {net_profit:,}원 (대표자 겸직 미적용)"
+
+    inner = f"""
+    <div class="doc-header">
+        <div>
+            <h1 class="doc-title">{html.escape(facility_name)} 창업·인수 타당성 검토 제안서</h1>
+            <div class="doc-sub">장기요양기관 수익성 · 손익분기점(BEP) · 가산 최적화 · 감사 리스크 종합 진단</div>
+        </div>
+        <div class="doc-meta">작성일: {today_str}<br>기관 유형: {html.escape(facility_type)} · 현원 {current_n}명</div>
+    </div>
+
+    <div class="kpi-strip">
+        <div class="kpi-box"><div class="kl">월 총매출</div><div class="kv">{total_revenue:,}원</div></div>
+        <div class="kpi-box"><div class="kl">월 예상 순수익</div><div class="kv" style="color:{'#0B6E4F' if net_profit>=0 else '#C0392B'};">{net_profit:,}원</div></div>
+        <div class="kpi-box"><div class="kl">손익분기점 (BEP)</div><div class="kv">{bep_txt}</div></div>
+        <div class="kpi-box"><div class="kl">대표자 월 총수령액</div><div class="kv" style="color:#1F4E78;">{owner_total:,}원</div></div>
+    </div>
+
+    <h3>1. 손익분기점(BEP) 및 수익 구조 분석</h3>
+    <table>
+        <tr><th style="width:22%;">현재 수급자(현원)</th><td class="center" style="width:28%;"><strong>{current_n}명</strong> (월 평균 {avg_days}일)</td><th style="width:22%;">손익분기점(BEP) 수급자</th><td class="center" style="width:28%;"><strong>{bep_txt}</strong> ({margin_txt})</td></tr>
+        <tr><th>수급자 1인당 월 매출</th><td class="num">{rev_per_n:,.0f}원</td><th>수급자 1인당 변동비</th><td class="num">{var_per_n:,.0f}원</td></tr>
+        <tr><th>1인당 공헌이익</th><td class="num">{contrib_margin:,.0f}원</td><th>월 고정비 합계</th><td class="num">{fixed_total_for_bep:,}원</td></tr>
+    </table>
+
+    <h3>2. 인력 추가배치 가산금 최적화 요약</h3>
+    <div class="clause-box">
+        • <strong>현재 월 예상 가산금</strong>: {bonus_txt}<br>
+        • <strong>인력 미달 감산 리스크</strong>: {f'예상 감산 -{penalty_amount:,}원 발생 (즉시 법정 인원 충원 필요)' if penalty_amount > 0 else '법정 필수 인력 적정 배치 중 (감산 0원)'}<br>
+        • <strong>최적화 제언</strong>: 법정 인력 100% 충족을 전제로, 기관 규모별 가산점수 상한 내에서 사회복지사·요양보호사·조리원 추가배치 시 인건비 대비 순가산 효과를 비교 검토하십시오.
+    </div>
+
+    <h3>3. 대표자 월 총수령액 및 적법 회계처리 요약</h3>
+    <table>
+        <tr><th style="width:26%;">대표자 월 총수령액</th><td class="num"><strong>{owner_total:,}원</strong></td><td style="width:46%;">{owner_desc}</td></tr>
+        <tr><th>적법 인출 절차</th><td colspan="2">① 시설장 정규 급여(예산서 보수일람표 등재) → ② 기관 순수익은 세출예산 '기타전출금' 편성·운영위원회 보고·지자체 승인·지출결의서 작성 후 이체 (임의 인출 금지)</td></tr>
+    </table>
+
+    <h3>4. 법정 인건비 의무비율 및 감사 리스크 점검</h3>
+    <table>
+        <tr><th style="width:26%;">직접인건비 의무비율</th><td colspan="2">{ratio_badge}</td></tr>
+        <tr><th>산출 근거</th><td colspan="2">직접인건비 {direct_labor_cost:,}원 ÷ 장기요양급여매출 {total_care_revenue:,}원 × 100 = {direct_ratio:.1f}% (총매출 대비 전체 인건비 비중 {labor_ratio:.1f}%)</td></tr>
+        <tr><th>감사 대비 핵심 점검</th><td colspan="2">① 운영·퇴직적립금·후원금 계좌 분리, ② 희망이음(W4C) 현금출납부 1원 단위 일치, ③ 비급여 식재료비·퇴직적립금 타 용도 전용 금지</td></tr>
+    </table>
+
+    <h3>5. 월간 예상 손익계산서 (P&amp;L 요약)</h3>
+    <table>
+        <thead><tr><th style="width:20%;">구분</th><th style="width:45%;">세부 항목</th><th style="width:20%;">금액 (원)</th><th style="width:15%;">비중 (%)</th></tr></thead>
+        <tbody>
+            <tr><td rowspan="3" class="center"><strong>매출</strong></td><td>장기요양 급여매출 (감산 반영)</td><td class="num">{total_care_revenue - penalty_amount:,}</td><td class="num">{((total_care_revenue - penalty_amount)/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+            <tr><td>비급여 매출</td><td class="num">{non_covered_revenue:,}</td><td class="num">{(non_covered_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+            <tr><td>인력 추가배치 가산금</td><td class="num">+{bonus_revenue:,}</td><td class="num">{(bonus_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+            <tr class="total-row"><td colspan="2" class="center">월 총매출 (A)</td><td class="num">{total_revenue:,}</td><td class="num">100.0%</td></tr>
+            <tr><td rowspan="3" class="center"><strong>지출</strong></td><td>종사자 총 인건비</td><td class="num">{total_labor_cost:,}</td><td class="num">{(total_labor_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+            <tr><td>임대료·금융·공과금 등 고정비</td><td class="num">{fixed_rent + fixed_util:,}</td><td class="num">{((fixed_rent + fixed_util)/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+            <tr><td>변동운영비 (식자재·소모품 등)</td><td class="num">{total_var_cost:,}</td><td class="num">{(total_var_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+            <tr class="total-row"><td colspan="2" class="center">월 총지출 (B)</td><td class="num">{total_expense:,}</td><td class="num">100.0%</td></tr>
+            <tr class="total-row"><td colspan="2" class="center">월 예상 순수익 (A - B)</td><td class="num" style="color:{'#0B6E4F' if net_profit>=0 else '#C0392B'};">{net_profit:,}</td><td class="num">수익률 {profit_rate:.1f}%</td></tr>
+        </tbody>
+    </table>
+    <div class="footer-note">※ 본 제안서는 2026년 장기요양급여 고시 및 입력된 시뮬레이션 조건을 바탕으로 산출된 컨설팅 검토 자료입니다.</div>
+    """
+    return wrap_a4_html(inner)
+
+def render_form_contract_a4(d):
+    is_15 = float(d["weekly_hours"]) >= 15.0
+    row = calc_home_caregiver_row(float(d["weekly_hours"]), int(d["base_wage"]))
+    emp_type_lbl = "단시간·상용근로자 (주 15시간 이상)" if is_15 else "초단시간 근로자 (주 15시간 미만)"
+    if is_15:
+        clause_holiday = "주 소정근로시간이 15시간 이상이므로 1주 소정근로일 개근 시 유급 주휴수당(기본급의 20% 상당)을 지급한다."
+        clause_annual = "「근로기준법」 제60조 및 제18조에 따라 통상근로자의 근로시간에 비례하여 연차유급휴가(또는 미사용 연차수당)를 부여한다."
+        clause_ins = "국민연금, 건강보험(장기요양 포함), 고용보험, 산재보험 등 4대 사회보험에 의무 가입한다."
+        clause_sev = "계속근로기간이 1년 이상이고 4주 평균 1주 소정근로시간이 15시간 이상인 경우 「근로자퇴직급여 보장법」에 따라 법정 퇴직금을 지급한다."
+    else:
+        clause_holiday = "4주 평균 1주 소정근로시간이 15시간 미만인 초단시간 근로자이므로 「근로기준법」 제18조제3항에 따라 주휴수당 적용 대상에서 제외된다."
+        clause_annual = "4주 평균 1주 소정근로시간이 15시간 미만인 초단시간 근로자이므로 「근로기준법」 제18조제3항에 따라 연차유급휴가 적용 대상에서 제외된다."
+        clause_ins = "산재보험은 당연 가입하며, 고용보험은 3개월 이상 계속근로 시 가입한다. (국민연금·건강보험은 월 60시간 미만 시 원칙적 적용 제외)"
+        clause_sev = "4주 평균 1주 소정근로시간이 15시간 미만이므로 「근로자퇴직급여 보장법」 제4조제1항 단서에 따라 법정 퇴직금 지급 대상에서 제외된다."
+
+    inner = f"""
+    <div class="doc-header">
+        <div>
+            <h1 class="doc-title">방문요양 요양보호사 표준 근로계약서</h1>
+            <div class="doc-sub">근로유형 자동 판별: {emp_type_lbl}</div>
+        </div>
+        <div class="doc-meta">작성일: {date.today().strftime('%Y-%m-%d')}<br>기관명: {html.escape(d['agency_name'])}</div>
+    </div>
+
+    <p style="font-size:11px; line-height:1.6;"><strong>{html.escape(d['agency_name'])}</strong>(이하 "사용자"라 함)과 <strong>{html.escape(d['worker_name'])}</strong>(이하 "근로자"라 함)은 다음과 같이 근로계약을 체결한다.</p>
+
+    <h3>1. 당사자 및 근로조건</h3>
+    <table>
+        <tr><th style="width:20%;">근로자 성명</th><td style="width:30%;">{html.escape(d['worker_name'])}</td><th style="width:20%;">생년월일</th><td style="width:30%;">{html.escape(d['birth_date'])}</td></tr>
+        <tr><th>근로자 주소</th><td colspan="3">{html.escape(d['address'])}</td></tr>
+        <tr><th>근무 개시일</th><td>{html.escape(d['start_date'])}</td><th>담당 업무</th><td>방문요양 급여 제공 (신체·가사·인지 지원)</td></tr>
+        <tr><th>주 소정근로시간</th><td><strong>주 {d['weekly_hours']:.1f}시간</strong> (월 약 {row['monthly_h']}시간)</td><th>기준 기본시급</th><td><strong>{int(d['base_wage']):,}원</strong> (월 기본급 약 {row['base_pay']:,}원)</td></tr>
+        <tr><th>임금 지급일</th><td>매월 말일 마감 · 익월 10일 계좌이체</td><th>월 예상 세전급여</th><td><strong>{row['gross_pay']:,}원</strong> (주휴 {row['holiday_pay']:,}원 · 연차 {row['annual_pay']:,}원 포함)</td></tr>
+    </table>
+
+    <h3>2. 근로시간 기준 법정 제수당 · 사회보험 · 퇴직금 적용 조항</h3>
+    <div class="clause-box">
+        <strong>제1조 (주휴수당)</strong> {clause_holiday}<br>
+        <strong>제2조 (연차유급휴가)</strong> {clause_annual}<br>
+        <strong>제3조 (4대 사회보험)</strong> {clause_ins}<br>
+        <strong>제4조 (퇴직급여)</strong> {clause_sev}<br>
+        <strong>제5조 (비밀유지 및 노인인권 보호)</strong> 근로자는 업무상 알게 된 수급자 및 가족의 개인정보를 누설하지 않으며, 노인학대 예방 및 인권 보호 의무를 준수한다.
+    </div>
+
+    <p style="font-size:11px; text-align:center; margin:14px 0;">위 계약 내용을 확인하고 본 계약서 2부를 작성하여 사용자와 근로자가 각 1부씩 보관한다.</p>
+    <p style="font-size:11px; text-align:center; font-weight:bold;">{date.today().strftime('%Y년 %m월 %d일')}</p>
+
+    <div class="sign-grid">
+        <div class="sign-card"><strong>[사용자 (기관)]</strong><br>기관명: {html.escape(d['agency_name'])}<br>대표자(시설장): ________________ (인)</div>
+        <div class="sign-card"><strong>[근로자 (요양보호사)]</strong><br>성명: {html.escape(d['worker_name'])} (서명/인)<br>연락처: ________________</div>
+    </div>
+    """
+    return wrap_a4_html(inner)
+
+def render_form_payslip_a4(d):
+    row = calc_home_caregiver_row(float(d["weekly_hours"]), int(d["base_wage"]))
+    is_15 = float(d["weekly_hours"]) >= 15.0
+    worker_ded = row["gross_pay"] - row["net_pay"]
+    s_start = datetime.strptime(d["hire_date"], "%Y-%m-%d").date()
+    s_end = datetime.strptime(d["retire_date"], "%Y-%m-%d").date()
+    tenure_days = (s_end - s_start).days + 1 if s_end >= s_start else 0
+    three_m = row["gross_pay"] * 3
+    daily_avg = three_m / 90.0 if three_m > 0 else 0.0
+    eligible = is_15 and tenure_days >= 365
+    expected_sev = int(round_half_up(daily_avg * 30 * tenure_days / 365.0)) if eligible else 0
+
+    inner = f"""
+    <div class="doc-header">
+        <div>
+            <h1 class="doc-title">상세 급여명세서 및 퇴직금 산정 정산서</h1>
+            <div class="doc-sub">근로기준법 제48조 임금명세서 교부 의무 기준 준수</div>
+        </div>
+        <div class="doc-meta">지급 귀속월: {html.escape(d['pay_ym'])}<br>기관명: {html.escape(d['agency_name'])}</div>
+    </div>
+
+    <h3>1. 근로자 인적사항 및 근무 기준</h3>
+    <table>
+        <tr><th style="width:18%;">성명</th><td style="width:32%;">{html.escape(d['worker_name'])}</td><th style="width:18%;">직종</th><td style="width:32%;">요양보호사 ({'주 15시간 이상' if is_15 else '주 15시간 미만 초단시간'})</td></tr>
+        <tr><th>주 소정근로시간</th><td>주 {d['weekly_hours']:.1f}시간 (월 {row['monthly_h']}시간)</td><th>기준 기본시급</th><td>{int(d['base_wage']):,}원 / 시간</td></tr>
+    </table>
+
+    <h3>2. 월 급여 지급 및 공제 명세</h3>
+    <table>
+        <thead><tr><th style="width:26%;">지급 항목</th><th style="width:24%;">지급액 (원)</th><th style="width:26%;">공제 항목</th><th style="width:24%;">공제액 (원)</th></tr></thead>
+        <tbody>
+            <tr><td>기본급 ({row['monthly_h']}h × {int(d['base_wage']):,}원)</td><td class="num">{row['base_pay']:,}</td><td>4대보험 근로자 부담분 ({'약 9.4%' if is_15 else '고용 약 0.9%'})</td><td class="num">{worker_ded:,}</td></tr>
+            <tr><td>주휴수당 ({'기본급 × 20%' if is_15 else '초단시간 제외'})</td><td class="num">{row['holiday_pay']:,}</td><td>소득세·지방소득세 (간이세액 별도)</td><td class="num">0</td></tr>
+            <tr><td>연차수당 (월 비례)</td><td class="num">{row['annual_pay']:,}</td><td>기타 공제</td><td class="num">0</td></tr>
+            <tr class="total-row"><td>지급 총액 (세전)</td><td class="num">{row['gross_pay']:,}</td><td>공제 합계</td><td class="num">{worker_ded:,}</td></tr>
+            <tr class="total-row"><td colspan="2" class="center">예상 차인지급액 (실수령액)</td><td colspan="2" class="num" style="font-size:13px; color:#0B6E4F;">{row['net_pay']:,} 원</td></tr>
+        </tbody>
+    </table>
+
+    <h3>3. 법정 퇴직금 산정 정산서 (참고 / 퇴사 정산용)</h3>
+    <table>
+        <tr><th style="width:22%;">입사일 ~ 퇴사예정일</th><td style="width:28%;">{d['hire_date']} ~ {d['retire_date']}</td><th style="width:22%;">총 재직일수</th><td class="num" style="width:28%;"><strong>{tenure_days:,}일</strong> ({tenure_days/365:.2f}년)</td></tr>
+        <tr><th>최근 3개월 환산 급여</th><td class="num">{three_m:,}원</td><th>1일 평균임금</th><td class="num">{daily_avg:,.0f}원</td></tr>
+        <tr><th>지급 대상 판정</th><td>{'<span class="badge-ok">✅ 법정 퇴직금 지급 대상</span>' if eligible else '<span class="badge-warn">⚠️ 지급 대상 아님 (15h 또는 365일 미만)</span>'}</td><th>예상 법정 퇴직금</th><td class="num" style="font-size:13px; font-weight:bold; color:#1F4E78;">{expected_sev:,}원</td></tr>
+    </table>
+    <div class="footer-note">※ 기관 사업주 부담 참고: 4대보험 사업주 부담금 약 {row['employer_ins']:,}원 + 월 퇴직급여충당금 {row['severance']:,}원 → 기관 총부담액 {row['agency_total']:,}원 (실질 시급 {row['effective_hourly']:,}원).</div>
+    """
+    return wrap_a4_html(inner)
+
+def render_form_transfer_a4(d):
+    ratio_ok = float(d["direct_ratio"]) >= float(d["mandatory_ratio_pct"])
+    ratio_txt = f"<span class='badge-ok'>충족 ({d['direct_ratio']:.1f}% ≥ {d['mandatory_ratio_pct']:.1f}%)</span>" if ratio_ok else f"<span class='badge-warn'>미달 주의 ({d['direct_ratio']:.1f}% < {d['mandatory_ratio_pct']:.1f}%)</span>"
+    inner = f"""
+    <div class="doc-header">
+        <div>
+            <h1 class="doc-title">기타전출금 지출 품의서 및 운영위원회 보고서</h1>
+            <div class="doc-sub">사회복지법인 및 사회복지시설 재무·회계 규칙 준수 양식</div>
+        </div>
+        <div class="doc-meta">작성일: {html.escape(d['doc_date'])}<br>기관명: {html.escape(d['agency_name'])} ({html.escape(d['facility_type'])})</div>
+    </div>
+
+    <div class="approval-wrap">
+        <table class="approval-tbl">
+            <tr><th>담당</th><th>사무국장</th><th>시설장 (대표)</th></tr>
+            <tr><td></td><td></td><td></td></tr>
+        </table>
+    </div>
+
+    <h3>1. 지출 품의 개요</h3>
+    <table>
+        <tr><th style="width:22%;">회계 과목 (목)</th><td style="width:28%;"><strong>기타전출금 (세출예산)</strong></td><th style="width:22%;">전출 예정일</th><td style="width:28%;">{html.escape(d['transfer_date'])}</td></tr>
+        <tr><th>당월 기관 예상 순수익</th><td class="num">{int(d['net_profit']):,}원</td><th>금회 전출 예정 금액</th><td class="num" style="font-size:13px; font-weight:bold; color:#1F4E78;">{int(d['transfer_amount']):,}원</td></tr>
+        <tr><th>법정 인건비 의무비율</th><td colspan="3">{ratio_txt}</td></tr>
+        <tr><th>전출 사유 및 내역</th><td colspan="3">{html.escape(d['reason'])}</td></tr>
+    </table>
+
+    <h3>2. 운영위원회 보고서 초안</h3>
+    <div class="clause-box">
+        <strong>1) 보고 안건</strong>: {html.escape(d['doc_date'][:7])} 장기요양기관 운영 수익금(기타전출금) 집행 보고의 건<br>
+        <strong>2) 재정 건전성 검토</strong>: 본 기관은 당월 기준 법정 인건비 의무 지출 비율 및 종사자 법정 배치기준을 점검하였으며, 비급여 식재료비·후원금·퇴직적립금 전용계좌 자금은 전출 재원에서 일체 제외하였음.<br>
+        <strong>3) 집행 계획</strong>: 세출예산(또는 추가경정예산)에 편성된 '기타전출금' 범위 내에서 금 <strong>{int(d['transfer_amount']):,}원</strong>을 대표자 지정 계좌로 적법하게 지출결의 및 이체하고자 함.<br>
+        <strong>4) 비고</strong>: 관할 지자체 예산·결산 승인 및 희망이음(W4C) 회계 보고 절차 준수.
+    </div>
+
+    <h3>3. 필수 사전 체크 확인</h3>
+    <table>
+        <tr><td class="center" style="width:8%;">☑</td><td>세출예산(또는 추경예산) '기타전출금' 과목 편성 및 관할 지자체 보고 완료</td></tr>
+        <tr><td class="center">☑</td><td>비급여 식재료비 · 후원금 · 퇴직적립금 전용계좌 자금 미포함 확인</td></tr>
+        <tr><td class="center">☑</td><td>운영위원회 보고 회의록 및 지출결의서 · 통장 이체 확인증 5년 보관 예정</td></tr>
+    </table>
+    <div class="footer-note">※ 본 문서는 지자체 지도점검 대비 적법 회계처리용 초안이며, 실제 이체 전 관할 시·군·구 예산 승인 여부를 반드시 확인하십시오.</div>
+    """
+    return wrap_a4_html(inner)
+
+def render_form_care_contract_a4(d):
+    care_total = int(d["care_total"])
+    copay_rate = float(d["copay_rate"])
+    copay_amt = int(round_half_up(care_total * copay_rate, -1))
+    nhis_amt = care_total - copay_amt
+    non_cov_total = int(d["non_cov_total"])
+    guardian_total = copay_amt + non_cov_total
+    inner = f"""
+    <div class="doc-header">
+        <div>
+            <h1 class="doc-title">장기요양급여 이용계약서 및 본인부담금 수납 안내서</h1>
+            <div class="doc-sub">노인장기요양보험법 기준 표준 이용계약 및 월 예상 보호자 납부액 안내</div>
+        </div>
+        <div class="doc-meta">계약일: {date.today().strftime('%Y-%m-%d')}<br>기관명: {html.escape(d['agency_name'])} ({html.escape(d['facility_type'])})</div>
+    </div>
+
+    <h3>1. 수급자 및 계약 기본정보</h3>
+    <table>
+        <tr><th style="width:18%;">수급자 성명</th><td style="width:32%;">{html.escape(d['client_name'])}</td><th style="width:18%;">보호자 성명</th><td style="width:32%;">{html.escape(d['guardian_name'])}</td></tr>
+        <tr><th>장기요양등급</th><td><strong>{html.escape(d['grade'])}</strong></td><th>본인부담률 구분</th><td><strong>{int(round(copay_rate*100))}%</strong> ({html.escape(d['copay_label'])})</td></tr>
+        <tr><th>이용 급여유형</th><td>{html.escape(d['facility_type'])} ({html.escape(d['unit_desc'])})</td><th>월 예정 이용일수</th><td>월 {int(d['monthly_days'])}일</td></tr>
+    </table>
+
+    <h3>2. 월 예상 급여비용 및 보호자 납부액 안내표</h3>
+    <table>
+        <thead><tr><th style="width:32%;">항목 구분</th><th style="width:24%;">산출 내역</th><th style="width:22%;">금액 (원)</th><th style="width:22%;">부담 주체</th></tr></thead>
+        <tbody>
+            <tr><td>장기요양 급여비용 총액</td><td class="center">{int(d['unit_fee']):,}원 × {int(d['monthly_days'])}일</td><td class="num">{care_total:,}</td><td class="center">공단 + 본인</td></tr>
+            <tr><td>국민건강보험공단 부담금</td><td class="center">{int(round((1-copay_rate)*100))}% 지원</td><td class="num">{nhis_amt:,}</td><td class="center">건강보험공단</td></tr>
+            <tr><td><strong>법정 본인부담금 (A)</strong></td><td class="center">급여비용 × {int(round(copay_rate*100))}%</td><td class="num"><strong>{copay_amt:,}</strong></td><td class="center">수급자(보호자)</td></tr>
+            <tr><td><strong>비급여 항목 (B)</strong> (식대·간식비 등)</td><td class="center">1일 {int(d['daily_non_cov']):,}원 × {int(d['monthly_days'])}일</td><td class="num"><strong>{non_cov_total:,}</strong></td><td class="center">수급자(보호자)</td></tr>
+            <tr class="total-row"><td colspan="2" class="center">월 예상 보호자 총 납부액 (A + B)</td><td class="num" style="font-size:13px; color:#1F4E78;">{guardian_total:,} 원</td><td class="center">익월 5일 수납</td></tr>
+        </tbody>
+    </table>
+
+    <h3>3. 본인부담금 수납 및 이용계약 주요 안내</h3>
+    <div class="clause-box">
+        1. <strong>본인부담금 납부</strong>: 매월 말일 실제 이용일수 기준으로 정산하여 익월 초 청구서를 발송하며, 기관 지정 운영계좌로 납부합니다. (현금 수납 시 익일 통장 입금 및 현금영수증·본인부담금 수납대장 기록)<br>
+        2. <strong>본인부담금 면제·할인 금지</strong>: 「노인장기요양보험법」에 따라 법정 본인부담금의 불법 면제·할인은 엄격히 금지됩니다.<br>
+        3. <strong>비급여 항목</strong>: 식사재료비·간식비 등 비급여 비용은 실제 제공된 일수에 한하여 실비 정산하며, 급식 목적 외 사용하지 않습니다.
+    </div>
+
+    <div class="sign-grid">
+        <div class="sign-card"><strong>[장기요양기관]</strong><br>기관명: {html.escape(d['agency_name'])}<br>시설장: ________________ (인)</div>
+        <div class="sign-card"><strong>[수급자 / 보호자]</strong><br>성명: {html.escape(d['guardian_name'])} (서명/인)<br>수급자와의 관계: ________________</div>
+    </div>
+    """
+    return wrap_a4_html(inner)
+
+@st.dialog("📂 저장된 서식 A4 미리보기", width="large")
+def show_saved_form_dialog(doc_no, form_type, target_title, saved_at, html_content):
+    st.caption(f"문서번호: {doc_no} · 서식종류: {form_type} · 대상자/제목: {target_title} · 저장일시: {saved_at}")
+    components.html(html_content, height=780, scrolling=True)
+
+def render_forms_center_tab(
+    gsheets_connected, facility_type, net_profit, director_gross_pay,
+    direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees
+):
+    if "active_form_idx" not in st.session_state:
+        st.session_state["active_form_idx"] = 0
+
+    FORM_MENUS = [
+        ("📝 표준 근로계약서", "방문요양 요양보호사 표준 근로계약서"),
+        ("💵 급여명세서·퇴직금 정산서", "상세 급여명세서 & 퇴직금 산정 정산서"),
+        ("🏛️ 기타전출금 품의서·보고서", "기타전출금 지출 품의서 & 운영위원회 보고서"),
+        ("🤝 이용계약서·본인부담금 안내", "장기요양급여 이용계약서 & 본인부담금 안내서"),
+    ]
+
+    with st.container(border=True):
+        st.markdown('<div class="section-title"><span class="section-num">📄</span> 실무 서식·출력 센터 (A4 자동 생성 · 시트 누적 보관)</div>', unsafe_allow_html=True)
+        mcols = st.columns(4)
+        for idx, (short_lbl, _) in enumerate(FORM_MENUS):
+            with mcols[idx]:
+                btype = "primary" if st.session_state["active_form_idx"] == idx else "secondary"
+                if st.button(short_lbl, key=f"form_menu_btn_{idx}", use_container_width=True, type=btype):
+                    st.session_state["active_form_idx"] = idx
+                    st.rerun()
+
+    active_idx = st.session_state["active_form_idx"]
+    form_type_full = FORM_MENUS[active_idx][1]
+    default_agency = f"행복 {facility_type}"
+
+    left_col, right_col = st.columns([0.38, 0.62], gap="medium")
+
+    if active_idx == 0:
+        with left_col:
+            with st.container(border=True):
+                st.markdown('<div class="section-title"><span class="section-num">1</span> 표준 근로계약서 입력</div>', unsafe_allow_html=True)
+                f_agency = st.text_input("기관명", value=default_agency, key="fc_agency")
+                f_name = st.text_input("요양보호사 성명", value="김요양", key="fc_name")
+                f_birth = st.text_input("생년월일", value="1968-05-12", key="fc_birth")
+                f_addr = st.text_input("주소", value="서울특별시 강남구 테헤란로 123", key="fc_addr")
+                f_start = st.date_input("근무 시작일", value=date.today(), key="fc_start")
+                f_wh = st.number_input("주 소정근로시간 (시간)", min_value=1.0, max_value=40.0, value=float(home_avg_visit_hours * home_weekly_days), step=1.0, key="fc_wh")
+                f_wage = st.number_input("기준 기본시급 (원)", min_value=9860, max_value=30000, value=int(home_base_wage), step=100, key="fc_wage")
+                is_15_badge = "✅ 주 15시간 이상 (주휴·연차·4대보험·퇴직금 적용)" if f_wh >= 15 else "ℹ️ 주 15시간 미만 초단시간 (주휴·연차·퇴직금 제외 조항 자동 적용)"
+                st.caption(is_15_badge)
+                d_obj = {"agency_name": f_agency, "worker_name": f_name, "birth_date": f_birth, "address": f_addr, "start_date": f_start.strftime("%Y-%m-%d"), "weekly_hours": f_wh, "base_wage": f_wage}
+                a4_html = render_form_contract_a4(d_obj)
+                if st.button("💾 구글 시트에 누적 저장", key="save_form_0", use_container_width=True, type="primary"):
+                    doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{f_name} (주 {f_wh:.0f}h)", f"시급 {f_wage:,}원", d_obj, a4_html)
+                    st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
+        with right_col:
+            components.html(a4_html, height=820, scrolling=True)
+
+    elif active_idx == 1:
+        with left_col:
+            with st.container(border=True):
+                st.markdown('<div class="section-title"><span class="section-num">2</span> 급여명세서·퇴직금 입력</div>', unsafe_allow_html=True)
+                p_agency = st.text_input("기관명", value=default_agency, key="fp_agency")
+                p_name = st.text_input("근로자 성명", value="김요양", key="fp_name")
+                p_ym = st.text_input("지급 귀속월 (YYYY-MM)", value=date.today().strftime("%Y-%m"), key="fp_ym")
+                p_wh = st.number_input("주 소정근로시간 (시간)", min_value=1.0, max_value=40.0, value=float(home_avg_visit_hours * home_weekly_days), step=1.0, key="fp_wh")
+                p_wage = st.number_input("기준 기본시급 (원)", min_value=9860, max_value=30000, value=int(home_base_wage), step=100, key="fp_wage")
+                p_hire = st.date_input("입사일", value=date(date.today().year - 1, date.today().month, min(date.today().day, 28)), key="fp_hire")
+                p_ret = st.date_input("퇴사예정일 (정산 기준일)", value=date.today(), key="fp_ret")
+                d_obj = {"agency_name": p_agency, "worker_name": p_name, "pay_ym": p_ym, "weekly_hours": p_wh, "base_wage": p_wage, "hire_date": p_hire.strftime("%Y-%m-%d"), "retire_date": p_ret.strftime("%Y-%m-%d")}
+                p_row = calc_home_caregiver_row(p_wh, p_wage)
+                a4_html = render_form_payslip_a4(d_obj)
+                if st.button("💾 구글 시트에 누적 저장", key="save_form_1", use_container_width=True, type="primary"):
+                    doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{p_name} ({p_ym})", f"실수령 {p_row['net_pay']:,}원", d_obj, a4_html)
+                    st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
+        with right_col:
+            components.html(a4_html, height=820, scrolling=True)
+
+    elif active_idx == 2:
+        with left_col:
+            with st.container(border=True):
+                st.markdown('<div class="section-title"><span class="section-num">3</span> 기타전출금 품의서 입력</div>', unsafe_allow_html=True)
+                t_agency = st.text_input("기관명", value=default_agency, key="ft_agency")
+                t_date = st.date_input("품의·보고일", value=date.today(), key="ft_date")
+                t_tr_date = st.date_input("전출 예정일", value=date.today(), key="ft_tr_date")
+                t_amt = st.number_input("전출 예정 금액 (원)", min_value=0, value=max(0, int(net_profit)), step=100000, key="ft_amt")
+                st.markdown(f'<div class="sidebar-amt">{t_amt:,} 원</div>', unsafe_allow_html=True)
+                t_reason = st.text_area("전출 사유", value="당월 장기요양기관 정상 운영에 따른 결산 잉여금(기타전출금)의 적법한 대표자 전출 집행", height=85, key="ft_reason")
+                d_obj = {"agency_name": t_agency, "facility_type": facility_type, "doc_date": t_date.strftime("%Y-%m-%d"), "transfer_date": t_tr_date.strftime("%Y-%m-%d"), "net_profit": int(net_profit), "transfer_amount": int(t_amt), "direct_ratio": float(direct_ratio_val), "mandatory_ratio_pct": float(mandatory_ratio_pct), "reason": t_reason}
+                a4_html = render_form_transfer_a4(d_obj)
+                if st.button("💾 구글 시트에 누적 저장", key="save_form_2", use_container_width=True, type="primary"):
+                    doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{t_agency} ({t_date.strftime('%Y-%m')})", f"전출 {t_amt:,}원", d_obj, a4_html)
+                    st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
+        with right_col:
+            components.html(a4_html, height=820, scrolling=True)
+
+    else:
+        with left_col:
+            with st.container(border=True):
+                st.markdown('<div class="section-title"><span class="section-num">4</span> 이용계약서·본인부담금 입력</div>', unsafe_allow_html=True)
+                c_agency = st.text_input("기관명", value=default_agency, key="fk_agency")
+                c_client = st.text_input("수급자 성명", value="홍어르신", key="fk_client")
+                c_guard = st.text_input("보호자 성명", value="홍보호자", key="fk_guard")
+                c_grade = st.selectbox("장기요양등급", ["1등급", "2등급", "3등급", "4등급", "5등급", "인지지원등급"], index=2, key="fk_grade")
+                copay_options = [(0.20, "일반 시설 20%"), (0.15, "일반 재가 15%"), (0.09, "감경 9%"), (0.06, "감경 6%"), (0.00, "기초수급자 0%")]
+                default_cp_idx = 0 if facility_type in ["요양원", "노인요양공동생활가정"] else 1
+                c_copay_pair = st.selectbox("본인부담률", copay_options, index=default_cp_idx, format_func=lambda x: x[1], key="fk_copay")
+                c_days = st.number_input("월 예정 이용일수", 1, 31, 30 if facility_type in ["요양원", "노인요양공동생활가정"] else 22, key="fk_days")
+                if facility_type == "방문요양":
+                    c_vh = st.number_input("1회 방문시간 (시간)", 1.0, 4.0, float(home_avg_visit_hours), 0.5, key="fk_vh")
+                    _cm = int(round(c_vh * 60))
+                    c_unit_fee = HOME_CARE_TIME_FEES.get(_cm, 57020)
+                    c_unit_desc = f"1회 {_cm}분"
+                    c_non_cov_daily = 0
+                else:
+                    c_unit_fee = FACILITY_DEFAULT_UNIT_FEES.get(facility_type, {}).get(c_grade, 75500)
+                    c_unit_desc = "1일 기준" if facility_type in ["요양원", "노인요양공동생활가정"] else "8~10시간 기준"
+                    c_non_cov_daily = st.number_input("1일 비급여 (식대·간식비, 원)", 0, 50000, 15000 if facility_type in ["요양원", "노인요양공동생활가정"] else 7000, 1000, key="fk_noncov")
+                c_care_total = int(round_half_up(c_unit_fee * c_days, -1))
+                c_non_cov_total = int(c_non_cov_daily * c_days)
+                c_guard_total = int(round_half_up(c_care_total * c_copay_pair[0], -1)) + c_non_cov_total
+                d_obj = {"agency_name": c_agency, "facility_type": facility_type, "client_name": c_client, "guardian_name": c_guard, "grade": c_grade, "copay_rate": c_copay_pair[0], "copay_label": c_copay_pair[1], "monthly_days": int(c_days), "unit_fee": int(c_unit_fee), "unit_desc": c_unit_desc, "care_total": c_care_total, "daily_non_cov": int(c_non_cov_daily), "non_cov_total": c_non_cov_total}
+                a4_html = render_form_care_contract_a4(d_obj)
+                if st.button("💾 구글 시트에 누적 저장", key="save_form_3", use_container_width=True, type="primary"):
+                    doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{c_client} ({c_grade})", f"보호자 납부 {c_guard_total:,}원", d_obj, a4_html)
+                    st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
+        with right_col:
+            components.html(a4_html, height=820, scrolling=True)
+
+    # 📚 누적 저장된 서식 보관함
+    with st.container(border=True):
+        st.markdown('<div class="section-title"><span class="section-num">📚</span> 누적 저장된 서식 보관함</div>', unsafe_allow_html=True)
+        df_arch = load_saved_forms(gsheets_connected)
+        fc1, fc2 = st.columns([0.4, 0.6])
+        with fc1:
+            type_opts = ["전체"] + sorted(df_arch["서식종류"].dropna().unique().tolist()) if not df_arch.empty else ["전체"]
+            sel_type = st.selectbox("서식 종류 필터", type_opts, key="arch_type_filter")
+        with fc2:
+            arch_kw = st.text_input("검색어 (대상자 · 제목 · 문서번호)", placeholder="검색어 입력...", key="arch_kw_filter").strip()
+
+        view_df = df_arch.copy()
+        if not view_df.empty:
+            if sel_type != "전체":
+                view_df = view_df[view_df["서식종류"] == sel_type]
+            if arch_kw:
+                mask = (
+                    view_df["대상자/제목"].astype(str).str.contains(arch_kw, case=False, na=False)
+                    | view_df["문서번호"].astype(str).str.contains(arch_kw, case=False, na=False)
+                    | view_df["서식종류"].astype(str).str.contains(arch_kw, case=False, na=False)
+                )
+                view_df = view_df[mask]
+
+        if view_df.empty:
+            st.info("아직 저장된 서식이 없습니다. 상단에서 서식을 작성하고 [💾 구글 시트에 누적 저장]을 눌러 보관해 보세요.")
+        else:
+            st.dataframe(view_df[["저장일시", "문서번호", "기관유형", "서식종류", "대상자/제목", "주요금액요약"]], hide_index=True, use_container_width=True)
+            doc_labels = [f"{r['문서번호']} · [{r['서식종류']}] {r['대상자/제목']} ({r['저장일시']})" for _, r in view_df.iterrows()]
+            picked = st.selectbox("불러오기 / 삭제할 서식 선택", doc_labels, key="arch_pick_doc")
+            picked_idx = doc_labels.index(picked)
+            picked_row = view_df.iloc[picked_idx]
+            ac1, ac2 = st.columns([0.7, 0.3])
+            with ac1:
+                if st.button("📂 선택 서식 A4 미리보기 불러오기", use_container_width=True, key="arch_load_btn"):
+                    try:
+                        parsed = json.loads(str(picked_row["상세JSON데이터"]))
+                        saved_html = parsed.get("html", "")
+                    except Exception:
+                        saved_html = ""
+                    if saved_html:
+                        show_saved_form_dialog(picked_row["문서번호"], picked_row["서식종류"], picked_row["대상자/제목"], picked_row["저장일시"], saved_html)
+                    else:
+                        st.warning("저장된 미리보기 HTML을 찾을 수 없습니다.")
+            with ac2:
+                if st.button("🗑️ 선택 서식 삭제", use_container_width=True, key="arch_del_btn"):
+                    delete_form_record(gsheets_connected, picked_row["문서번호"])
+                    st.success(f"🗑️ [{picked_row['문서번호']}] 삭제 완료")
+                    st.rerun()
+
 df_fees, rates, df_clients, df_staff, df_costs, df_closing, gsheets_connected = load_all_data()
 
 st.sidebar.header("⚙️ 실행 모드 및 기관 설정")
@@ -1693,6 +2263,7 @@ home_grade_sim = None
 facility_grade_sim = None
 direct_labor_cost = 0
 director_gross_pay = 0
+variable_caregiver_cost = 0
 
 if app_mode == "실제 운영 모드 (구글 시트)":
     res = calc_operating_mode(facility_type, df_fees, rates, df_clients, df_staff, df_costs)
@@ -1812,9 +2383,9 @@ st.markdown(
     unsafe_allow_html=True,
 )
 if facility_type == "방문요양":
-    tab1, tab2, tab3, tab4, tab_home, tab_audit = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이", "💼 방문요양 상세 보수·퇴직금", "🛡️ 감사 대비 체크리스트"])
+    tab1, tab2, tab3, tab4, tab_home, tab_audit, tab_forms = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이", "💼 방문요양 상세 보수·퇴직금", "🛡️ 감사 대비 체크리스트", "📄 실무 서식·출력 센터"])
 else:
-    tab1, tab2, tab3, tab4, tab_audit = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이", "🛡️ 감사 대비 체크리스트"])
+    tab1, tab2, tab3, tab4, tab_audit, tab_forms = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이", "🛡️ 감사 대비 체크리스트", "📄 실무 서식·출력 센터"])
     tab_home = None
 
 with tab1:
@@ -1868,12 +2439,14 @@ with tab1:
                     effective_hourly_ratio = (hourly_cost / total_care_revenue) if total_care_revenue > 0 else 0.0
                     total_labor_cost += hourly_cost
                     direct_labor_cost += hourly_cost
+                    variable_caregiver_cost = hourly_cost
                     cap_note = f" · 한도 상한 비례조정({', '.join(home_grade_sim['capped_grades'])})" if (home_grade_sim and home_grade_sim["capped_grades"]) else ""
                     st.caption(f"※ 방문요양 상세 보수표 시급 연동 (주 {home_avg_visit_hours * home_weekly_days:.1f}h · 실질 시급 {eff_row['effective_hourly']:,}원 × 한도 내 월 총 {total_service_hours:,.1f}h{cap_note}): **{hourly_cost:,}원** 자동 합산")
                 else:
                     hourly_cost = int(total_care_revenue * (hourly_ratio_pct / 100.0))
                     total_labor_cost += hourly_cost
                     direct_labor_cost += hourly_cost
+                    variable_caregiver_cost = hourly_cost
                     st.caption(f"※ 방문요양 시급제 요양보호사 인건비(급여매출의 {hourly_ratio_pct}%): **{hourly_cost:,}원** 자동 합산")
         else:
             st.caption(f"구글 시트 연동 현원 **{current_n}명** | 공단부담금 **{res['total_nhis_rev']:,}원** + 본인부담금 **{res['total_copay_rev']:,}원**")
@@ -1993,23 +2566,46 @@ with tab1:
         render_legal_accounting_guide(net_profit, director_gross_pay, owner_concurrent, direct_ratio_val, mandatory_ratio_pct)
 
 with tab2:
-    c1, c2 = st.columns([3, 1])
+    report_type = st.radio(
+        "리포트 양식 선택",
+        ["📊 기본 수지분석 리포트", "📑 창업·인수 타당성 검토 제안서"],
+        horizontal=True,
+        key="report_type_switch",
+    )
+    c1, c2, c3 = st.columns([2.6, 1.0, 1.4], vertical_alignment="bottom")
     with c1:
         facility_name = st.text_input("리포트 상단 기관명", value=f"행복 {facility_type}")
     with c2:
-        bw_mode = st.checkbox("흑백 인쇄 모드", value=False)
+        bw_mode = st.checkbox("흑백 인쇄 모드", value=False, disabled=(report_type != "📊 기본 수지분석 리포트"))
     report_rates = {**rates, "hourly_caregiver_ratio": effective_hourly_ratio} if (app_mode == "시뮬레이션 모드" and facility_type == "방문요양") else rates
-    components.html(render_a4_report(
-        facility_name, facility_type, current_n, avg_days, legal_staff, actual_staff, active_salaries, report_rates,
-        total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
-        total_labor_cost, fixed_rent, fixed_util, total_var_cost, total_expense, net_profit, labor_ratio, bw_mode,
-        home_grade_summary=home_grade_sim,
-        facility_grade_summary=facility_grade_sim,
-        owner_concurrent=(app_mode == "시뮬레이션 모드" and owner_concurrent),
-        director_gross_pay=director_gross_pay,
-        direct_ratio=direct_ratio_val,
-        mandatory_ratio_pct=mandatory_ratio_pct,
-    ), height=1260, scrolling=True)
+    if report_type == "📊 기본 수지분석 리포트":
+        active_report_html = render_a4_report(
+            facility_name, facility_type, current_n, avg_days, legal_staff, actual_staff, active_salaries, report_rates,
+            total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
+            total_labor_cost, fixed_rent, fixed_util, total_var_cost, total_expense, net_profit, labor_ratio, bw_mode,
+            home_grade_summary=home_grade_sim,
+            facility_grade_summary=facility_grade_sim,
+            owner_concurrent=(app_mode == "시뮬레이션 모드" and owner_concurrent),
+            director_gross_pay=director_gross_pay,
+            direct_ratio=direct_ratio_val,
+            mandatory_ratio_pct=mandatory_ratio_pct,
+        )
+        rep_form_name = "기본 수지분석 리포트"
+    else:
+        active_report_html = render_feasibility_proposal_a4(
+            facility_name, facility_type, current_n, avg_days, total_care_revenue, non_covered_revenue,
+            bonus_revenue, penalty_amount, total_revenue, total_labor_cost, fixed_rent, fixed_util,
+            total_var_cost, total_expense, net_profit, labor_ratio, bonus_info,
+            (app_mode == "시뮬레이션 모드" and owner_concurrent), director_gross_pay,
+            direct_labor_cost, direct_ratio_val, mandatory_ratio_pct, variable_caregiver_cost=variable_caregiver_cost,
+        )
+        rep_form_name = "창업·인수 타당성 검토 제안서"
+    with c3:
+        if st.button("💾 구글 시트에 누적 저장", key="save_tab2_report", use_container_width=True, type="primary"):
+            rep_meta = {"facility_name": facility_name, "facility_type": facility_type, "current_n": current_n, "total_revenue": total_revenue, "net_profit": net_profit}
+            doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, rep_form_name, f"{facility_name} (현원 {current_n}명)", f"순수익 {net_profit:,}원", rep_meta, active_report_html)
+            st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
+    components.html(active_report_html, height=1260, scrolling=True)
 
 with tab3:
     if not gsheets_connected:
@@ -2100,3 +2696,9 @@ if tab_home is not None:
 
 with tab_audit:
     render_audit_checklist_tab(facility_type, direct_labor_cost, total_care_revenue, mandatory_ratio_pct)
+
+with tab_forms:
+    render_forms_center_tab(
+        gsheets_connected, facility_type, net_profit, director_gross_pay,
+        direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees
+    )
