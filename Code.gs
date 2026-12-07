@@ -1,6 +1,6 @@
 /**
  * 장기요양 기관 수익·인력 통합 관리 - Google Apps Script 웹 앱
- * 대상 스프레드시트: 11tBL3yHyQNLb0A32Saiv1TpjlwzpasZEjlpuc6FgOB4
+ * 대상 스프레드시트: 11tBL3yHyQNLb0A32Saiv1TpjIwzpasZEjIpuc6FgOB4
  *
  * 사용법
  * 1) 스프레드시트 > 확장 프로그램 > Apps Script 에 이 코드 전체를 붙여넣고 저장
@@ -20,7 +20,7 @@
  *  POST {"action":"delete","sheet":"서식_저장내역","keys":["문서번호"],"row":{"문서번호":"..."}}
  */
 
-var SPREADSHEET_ID = '11tBL3yHyQNLb0A32Saiv1TpjlwzpasZEjlpuc6FgOB4';
+var SPREADSHEET_ID = '11tBL3yHyQNLb0A32Saiv1TpjIwzpasZEjIpuc6FgOB4';
 
 var SHEET_HEADERS = {
   '기준정보_수가': ['year', 'facility_type', 'grade', 'service_unit', 'unit_fee', 'nhis_rate', 'meal_fee', 'snack_fee'],

@@ -40,7 +40,7 @@ st.markdown(
     .block-container {
         padding-top: 3.8rem !important;
         padding-bottom: 1.5rem !important;
-        max-width: 1280px;
+        max-width: 1400px;
     }
 
     h1 { font-size: 24px !important; padding: 0.25rem 0 !important; }
@@ -1375,23 +1375,23 @@ def render_a4_report(
     )
 
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>
-        @page {{ size: A4 portrait; margin: 12mm; }}
-        body {{ font-family: 'Malgun Gothic', sans-serif; margin: 0; padding: 10px; background: #F5F6F8; color: #222; }}
-        .no-print {{ text-align: right; max-width: 210mm; margin: 0 auto 12px auto; }}
-        .print-btn {{ background: {accent}; color: #fff; border: none; padding: 10px 20px; font-size: 14px; font-weight: bold; border-radius: 6px; cursor: pointer; }}
-        .a4-sheet {{ width: 190mm; min-height: 265mm; margin: 0 auto; background: #fff; padding: 14mm 12mm; box-sizing: border-box; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }}
-        .doc-header {{ border-bottom: 2.5px solid {accent}; padding-bottom: 8px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }}
-        .doc-title {{ font-size: 20px; font-weight: bold; color: {accent}; margin: 0; }}
-        .doc-meta {{ font-size: 11px; color: #555; text-align: right; }}
-        h3 {{ font-size: 13px; color: {accent}; margin: 14px 0 6px 0; border-left: 4px solid {accent}; padding-left: 6px; }}
-        table {{ width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 8px; }}
-        th, td {{ border: 1px solid #CCC; padding: 5px 8px; }}
+        @page {{ size: A4 portrait; margin: 10mm; }}
+        body {{ font-family: 'Malgun Gothic', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+        .no-print {{ text-align: right; max-width: 210mm; margin: 0 auto 10px auto; }}
+        .print-btn {{ background: {accent}; color: #fff; border: none; padding: 10px 22px; font-size: 14.5px; font-weight: bold; border-radius: 7px; cursor: pointer; }}
+        .a4-sheet {{ width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 14mm 14mm; box-sizing: border-box; box-shadow: 0 4px 18px rgba(15,23,42,0.16); border-radius: 4px; }}
+        .doc-header {{ border-bottom: 3px solid {accent}; padding-bottom: 10px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; }}
+        .doc-title {{ font-size: 23px; font-weight: 800; color: {accent}; margin: 0; }}
+        .doc-meta {{ font-size: 12.5px; color: #334155; text-align: right; line-height: 1.6; }}
+        h3 {{ font-size: 15.5px; color: {accent}; margin: 16px 0 8px 0; border-left: 5px solid {accent}; padding-left: 8px; }}
+        table {{ width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 10px; }}
+        th, td {{ border: 1px solid #94A3B8; padding: 7px 10px; line-height: 1.5; }}
         th {{ background: {sub_bg}; font-weight: bold; text-align: center; }}
         .num {{ text-align: right; }} .center {{ text-align: center; }} .total-row {{ background: {sub_bg}; font-weight: bold; }}
-        .profit-box {{ margin-top: 12px; border: 2px solid {accent}; border-radius: 6px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; background: {sub_bg}; }}
-        .profit-label {{ font-size: 13px; font-weight: bold; }} .profit-val {{ font-size: 18px; font-weight: bold; color: {profit_color}; }}
-        .footer-note {{ margin-top: 14px; font-size: 10px; color: #666; line-height: 1.5; }}
-        @media print {{ body {{ background: #fff; padding: 0; }} .no-print {{ display: none; }} .a4-sheet {{ width: 100%; min-height: auto; padding: 0; box-shadow: none; }} }}
+        .profit-box {{ margin-top: 14px; border: 2px solid {accent}; border-radius: 6px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; background: {sub_bg}; }}
+        .profit-label {{ font-size: 15px; font-weight: bold; }} .profit-val {{ font-size: 21px; font-weight: 800; color: {profit_color}; }}
+        .footer-note {{ margin-top: 14px; font-size: 11.5px; color: #475569; line-height: 1.6; }}
+        @media print {{ html, body {{ width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }} .no-print {{ display: none !important; }} .a4-sheet {{ width: 100%; max-width: none; min-height: 277mm; padding: 0; box-shadow: none; border-radius: 0; }} }}
     </style></head><body>
         <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
         <div class="a4-sheet">
@@ -1660,39 +1660,39 @@ def render_law_popover():
 FORM_ARCHIVE_COLUMNS = ["저장일시", "문서번호", "기관유형", "서식종류", "대상자/제목", "주요금액요약", "상세JSON데이터"]
 
 A4_BASE_CSS = """
-@page { size: A4 portrait; margin: 12mm; }
-body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; margin: 0; padding: 10px; background: #F1F5F9; color: #1E293B; }
+@page { size: A4 portrait; margin: 10mm; }
+body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .no-print { text-align: right; max-width: 210mm; margin: 0 auto 10px auto; }
-.print-btn { background: #1F4E78; color: #fff; border: none; padding: 9px 18px; font-size: 13.5px; font-weight: bold; border-radius: 6px; cursor: pointer; }
+.print-btn { background: #1F4E78; color: #fff; border: none; padding: 10px 22px; font-size: 14.5px; font-weight: bold; border-radius: 7px; cursor: pointer; box-shadow: 0 2px 6px rgba(15,23,42,0.2); }
 .print-btn:hover { background: #163A59; }
-.a4-sheet { width: 190mm; min-height: 262mm; margin: 0 auto; background: #fff; padding: 13mm 12mm; box-sizing: border-box; box-shadow: 0 3px 14px rgba(15,23,42,0.12); }
-.doc-header { border-bottom: 2.5px solid #1F4E78; padding-bottom: 8px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }
-.doc-title { font-size: 19px; font-weight: bold; color: #1F4E78; margin: 0; letter-spacing: -0.3px; }
-.doc-sub { font-size: 11px; color: #475569; margin-top: 3px; }
-.doc-meta { font-size: 10.5px; color: #475569; text-align: right; line-height: 1.5; }
-h3 { font-size: 12.5px; color: #1F4E78; margin: 13px 0 6px 0; border-left: 4px solid #1F4E78; padding-left: 7px; }
-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 8px; }
-th, td { border: 1px solid #CBD5E1; padding: 5px 8px; line-height: 1.45; }
+.a4-sheet { width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 14mm 14mm; box-sizing: border-box; box-shadow: 0 4px 18px rgba(15,23,42,0.16); border-radius: 4px; }
+.doc-header { border-bottom: 3px solid #1F4E78; padding-bottom: 10px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.doc-title { font-size: 23px; font-weight: 800; color: #1F4E78; margin: 0; letter-spacing: -0.4px; }
+.doc-sub { font-size: 13px; color: #475569; margin-top: 5px; }
+.doc-meta { font-size: 12.5px; color: #334155; text-align: right; line-height: 1.6; white-space: nowrap; }
+h3 { font-size: 15.5px; color: #1F4E78; margin: 18px 0 8px 0; border-left: 5px solid #1F4E78; padding-left: 9px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 12px; }
+th, td { border: 1px solid #94A3B8; padding: 8px 10px; line-height: 1.55; }
 th { background: #EDF4FA; font-weight: bold; text-align: center; color: #0F172A; }
 .num { text-align: right; } .center { text-align: center; }
-.total-row { background: #EDF4FA; font-weight: bold; }
-.kpi-strip { display: flex; gap: 8px; margin: 10px 0; }
-.kpi-box { flex: 1; border: 1px solid #CBD5E1; border-top: 3px solid #1F4E78; border-radius: 5px; padding: 8px 10px; background: #F8FAFC; }
-.kpi-box .kl { font-size: 10px; color: #64748B; }
-.kpi-box .kv { font-size: 14px; font-weight: bold; color: #0F172A; margin-top: 3px; }
-.clause-box { border: 1px solid #CBD5E1; border-radius: 5px; padding: 9px 11px; background: #F8FAFC; font-size: 10.8px; line-height: 1.6; margin-bottom: 8px; }
+.total-row { background: #E2EEF9; font-weight: bold; }
+.kpi-strip { display: flex; gap: 10px; margin: 14px 0; }
+.kpi-box { flex: 1; border: 1px solid #94A3B8; border-top: 4px solid #1F4E78; border-radius: 6px; padding: 10px 12px; background: #F8FAFC; }
+.kpi-box .kl { font-size: 11.5px; color: #475569; font-weight: 600; }
+.kpi-box .kv { font-size: 17px; font-weight: 800; color: #0F172A; margin-top: 4px; }
+.clause-box { border: 1px solid #94A3B8; border-radius: 6px; padding: 12px 14px; background: #F8FAFC; font-size: 13px; line-height: 1.75; margin-bottom: 12px; }
 .badge-ok { color: #0B6E4F; font-weight: bold; }
 .badge-warn { color: #C0392B; font-weight: bold; }
-.sign-grid { margin-top: 16px; display: flex; justify-content: space-between; gap: 14px; font-size: 11px; }
-.sign-card { flex: 1; border: 1px solid #CBD5E1; padding: 10px 12px; border-radius: 5px; line-height: 1.75; }
-.approval-wrap { display: flex; justify-content: flex-end; margin-bottom: 10px; }
-.approval-tbl { width: 52%; }
-.approval-tbl td { height: 34px; text-align: center; }
-.footer-note { margin-top: 12px; font-size: 9.8px; color: #64748B; line-height: 1.5; border-top: 1px dashed #CBD5E1; padding-top: 6px; }
+.sign-grid { margin-top: 22px; display: flex; justify-content: space-between; gap: 16px; font-size: 13px; }
+.sign-card { flex: 1; border: 1px solid #94A3B8; padding: 14px 16px; border-radius: 6px; line-height: 2.0; }
+.approval-wrap { display: flex; justify-content: flex-end; margin-bottom: 14px; }
+.approval-tbl { width: 56%; }
+.approval-tbl td { height: 44px; text-align: center; }
+.footer-note { margin-top: 16px; font-size: 11.5px; color: #475569; line-height: 1.6; border-top: 1px dashed #94A3B8; padding-top: 8px; }
 @media print {
-    body { background: #fff; padding: 0; }
+    html, body { width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .no-print { display: none !important; }
-    .a4-sheet { width: 100%; min-height: auto; padding: 0; box-shadow: none; }
+    .a4-sheet { width: 100%; max-width: none; min-height: 277mm; padding: 0; box-shadow: none; border-radius: 0; }
 }
 """
 
@@ -2084,79 +2084,107 @@ def render_forms_center_tab(
     form_type_full = FORM_MENUS[active_idx][1]
     default_agency = f"행복 {facility_type}"
 
-    left_col, right_col = st.columns([0.38, 0.62], gap="medium")
-
     if active_idx == 0:
-        with left_col:
-            with st.container(border=True):
-                st.markdown('<div class="section-title"><span class="section-num">1</span> 표준 근로계약서 입력</div>', unsafe_allow_html=True)
-                f_agency = st.text_input("기관명", value=default_agency, key="fc_agency")
+        with st.container(border=True):
+            st.markdown(f'<div class="section-title"><span class="section-num">1</span> 표준 근로계약서 입력 ({facility_type})</div>', unsafe_allow_html=True)
+            r1c1, r1c2, r1c3, r1c4 = st.columns(4)
+            with r1c1:
+                f_agency = st.text_input("기관명", value=default_agency, key=f"fc_agency_{facility_type}")
+            with r1c2:
                 f_name = st.text_input("요양보호사 성명", value="김요양", key="fc_name")
+            with r1c3:
                 f_birth = st.text_input("생년월일", value="1968-05-12", key="fc_birth")
-                f_addr = st.text_input("주소", value="서울특별시 강남구 테헤란로 123", key="fc_addr")
+            with r1c4:
                 f_start = st.date_input("근무 시작일", value=date.today(), key="fc_start")
+            r2c1, r2c2, r2c3, r2c4 = st.columns([2, 1, 1, 1.2], vertical_alignment="bottom")
+            with r2c1:
+                f_addr = st.text_input("주소", value="서울특별시 강남구 테헤란로 123", key="fc_addr")
+            with r2c2:
                 f_wh = st.number_input("주 소정근로시간 (시간)", min_value=1.0, max_value=40.0, value=float(home_avg_visit_hours * home_weekly_days), step=1.0, key="fc_wh")
+            with r2c3:
                 f_wage = st.number_input("기준 기본시급 (원)", min_value=9860, max_value=30000, value=int(home_base_wage), step=100, key="fc_wage")
-                is_15_badge = "✅ 주 15시간 이상 (주휴·연차·4대보험·퇴직금 적용)" if f_wh >= 15 else "ℹ️ 주 15시간 미만 초단시간 (주휴·연차·퇴직금 제외 조항 자동 적용)"
-                st.caption(is_15_badge)
-                d_obj = {"agency_name": f_agency, "worker_name": f_name, "birth_date": f_birth, "address": f_addr, "start_date": f_start.strftime("%Y-%m-%d"), "weekly_hours": f_wh, "base_wage": f_wage}
-                a4_html = render_form_contract_a4(d_obj)
+            d_obj = {"agency_name": f_agency, "worker_name": f_name, "birth_date": f_birth, "address": f_addr, "start_date": f_start.strftime("%Y-%m-%d"), "weekly_hours": f_wh, "base_wage": f_wage}
+            a4_html = render_form_contract_a4(d_obj)
+            with r2c4:
                 if st.button("💾 구글 시트에 누적 저장", key="save_form_0", use_container_width=True, type="primary"):
                     doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{f_name} (주 {f_wh:.0f}h)", f"시급 {f_wage:,}원", d_obj, a4_html)
                     st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
-        with right_col:
-            components.html(a4_html, height=820, scrolling=True)
+            is_15_badge = "✅ 주 15시간 이상 (주휴·연차·4대보험·퇴직금 적용)" if f_wh >= 15 else "ℹ️ 주 15시간 미만 초단시간 (주휴·연차·퇴직금 제외 조항 자동 적용)"
+            st.caption(is_15_badge)
+        components.html(a4_html, height=1120, scrolling=True)
 
     elif active_idx == 1:
-        with left_col:
-            with st.container(border=True):
-                st.markdown('<div class="section-title"><span class="section-num">2</span> 급여명세서·퇴직금 입력</div>', unsafe_allow_html=True)
-                p_agency = st.text_input("기관명", value=default_agency, key="fp_agency")
+        with st.container(border=True):
+            st.markdown(f'<div class="section-title"><span class="section-num">2</span> 급여명세서·퇴직금 입력 ({facility_type})</div>', unsafe_allow_html=True)
+            r1c1, r1c2, r1c3, r1c4 = st.columns(4)
+            with r1c1:
+                p_agency = st.text_input("기관명", value=default_agency, key=f"fp_agency_{facility_type}")
+            with r1c2:
                 p_name = st.text_input("근로자 성명", value="김요양", key="fp_name")
+            with r1c3:
                 p_ym = st.text_input("지급 귀속월 (YYYY-MM)", value=date.today().strftime("%Y-%m"), key="fp_ym")
+            with r1c4:
                 p_wh = st.number_input("주 소정근로시간 (시간)", min_value=1.0, max_value=40.0, value=float(home_avg_visit_hours * home_weekly_days), step=1.0, key="fp_wh")
+            r2c1, r2c2, r2c3, r2c4 = st.columns([1, 1, 1, 1.2], vertical_alignment="bottom")
+            with r2c1:
                 p_wage = st.number_input("기준 기본시급 (원)", min_value=9860, max_value=30000, value=int(home_base_wage), step=100, key="fp_wage")
+            with r2c2:
                 p_hire = st.date_input("입사일", value=date(date.today().year - 1, date.today().month, min(date.today().day, 28)), key="fp_hire")
+            with r2c3:
                 p_ret = st.date_input("퇴사예정일 (정산 기준일)", value=date.today(), key="fp_ret")
-                d_obj = {"agency_name": p_agency, "worker_name": p_name, "pay_ym": p_ym, "weekly_hours": p_wh, "base_wage": p_wage, "hire_date": p_hire.strftime("%Y-%m-%d"), "retire_date": p_ret.strftime("%Y-%m-%d")}
-                p_row = calc_home_caregiver_row(p_wh, p_wage)
-                a4_html = render_form_payslip_a4(d_obj)
+            d_obj = {"agency_name": p_agency, "worker_name": p_name, "pay_ym": p_ym, "weekly_hours": p_wh, "base_wage": p_wage, "hire_date": p_hire.strftime("%Y-%m-%d"), "retire_date": p_ret.strftime("%Y-%m-%d")}
+            p_row = calc_home_caregiver_row(p_wh, p_wage)
+            a4_html = render_form_payslip_a4(d_obj)
+            with r2c4:
                 if st.button("💾 구글 시트에 누적 저장", key="save_form_1", use_container_width=True, type="primary"):
                     doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{p_name} ({p_ym})", f"실수령 {p_row['net_pay']:,}원", d_obj, a4_html)
                     st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
-        with right_col:
-            components.html(a4_html, height=820, scrolling=True)
+        components.html(a4_html, height=1120, scrolling=True)
 
     elif active_idx == 2:
-        with left_col:
-            with st.container(border=True):
-                st.markdown('<div class="section-title"><span class="section-num">3</span> 기타전출금 품의서 입력</div>', unsafe_allow_html=True)
-                t_agency = st.text_input("기관명", value=default_agency, key="ft_agency")
+        with st.container(border=True):
+            st.markdown(f'<div class="section-title"><span class="section-num">3</span> 기타전출금 품의서 입력 ({facility_type})</div>', unsafe_allow_html=True)
+            r1c1, r1c2, r1c3, r1c4 = st.columns(4)
+            with r1c1:
+                t_agency = st.text_input("기관명", value=default_agency, key=f"ft_agency_{facility_type}")
+            with r1c2:
                 t_date = st.date_input("품의·보고일", value=date.today(), key="ft_date")
+            with r1c3:
                 t_tr_date = st.date_input("전출 예정일", value=date.today(), key="ft_tr_date")
-                t_amt = st.number_input("전출 예정 금액 (원)", min_value=0, value=max(0, int(net_profit)), step=100000, key="ft_amt")
+            with r1c4:
+                t_amt = st.number_input("전출 예정 금액 (원)", min_value=0, value=max(0, int(net_profit)), step=100000, key=f"ft_amt_{facility_type}")
                 st.markdown(f'<div class="sidebar-amt">{t_amt:,} 원</div>', unsafe_allow_html=True)
-                t_reason = st.text_area("전출 사유", value="당월 장기요양기관 정상 운영에 따른 결산 잉여금(기타전출금)의 적법한 대표자 전출 집행", height=85, key="ft_reason")
-                d_obj = {"agency_name": t_agency, "facility_type": facility_type, "doc_date": t_date.strftime("%Y-%m-%d"), "transfer_date": t_tr_date.strftime("%Y-%m-%d"), "net_profit": int(net_profit), "transfer_amount": int(t_amt), "direct_ratio": float(direct_ratio_val), "mandatory_ratio_pct": float(mandatory_ratio_pct), "reason": t_reason}
-                a4_html = render_form_transfer_a4(d_obj)
+            r2c1, r2c2 = st.columns([3.2, 1.0], vertical_alignment="bottom")
+            with r2c1:
+                t_reason = st.text_input("전출 사유", value="당월 장기요양기관 정상 운영에 따른 결산 잉여금(기타전출금)의 적법한 대표자 전출 집행", key="ft_reason")
+            d_obj = {"agency_name": t_agency, "facility_type": facility_type, "doc_date": t_date.strftime("%Y-%m-%d"), "transfer_date": t_tr_date.strftime("%Y-%m-%d"), "net_profit": int(net_profit), "transfer_amount": int(t_amt), "direct_ratio": float(direct_ratio_val), "mandatory_ratio_pct": float(mandatory_ratio_pct), "reason": t_reason}
+            a4_html = render_form_transfer_a4(d_obj)
+            with r2c2:
                 if st.button("💾 구글 시트에 누적 저장", key="save_form_2", use_container_width=True, type="primary"):
                     doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{t_agency} ({t_date.strftime('%Y-%m')})", f"전출 {t_amt:,}원", d_obj, a4_html)
                     st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
-        with right_col:
-            components.html(a4_html, height=820, scrolling=True)
+        components.html(a4_html, height=1120, scrolling=True)
 
     else:
-        with left_col:
-            with st.container(border=True):
-                st.markdown('<div class="section-title"><span class="section-num">4</span> 이용계약서·본인부담금 입력</div>', unsafe_allow_html=True)
-                c_agency = st.text_input("기관명", value=default_agency, key="fk_agency")
+        with st.container(border=True):
+            st.markdown(f'<div class="section-title"><span class="section-num">4</span> 이용계약서·본인부담금 입력 ({facility_type})</div>', unsafe_allow_html=True)
+            r1c1, r1c2, r1c3, r1c4 = st.columns(4)
+            with r1c1:
+                c_agency = st.text_input("기관명", value=default_agency, key=f"fk_agency_{facility_type}")
+            with r1c2:
                 c_client = st.text_input("수급자 성명", value="홍어르신", key="fk_client")
+            with r1c3:
                 c_guard = st.text_input("보호자 성명", value="홍보호자", key="fk_guard")
-                c_grade = st.selectbox("장기요양등급", ["1등급", "2등급", "3등급", "4등급", "5등급", "인지지원등급"], index=2, key="fk_grade")
-                copay_options = [(0.20, "일반 시설 20%"), (0.15, "일반 재가 15%"), (0.09, "감경 9%"), (0.06, "감경 6%"), (0.00, "기초수급자 0%")]
-                default_cp_idx = 0 if facility_type in ["요양원", "노인요양공동생활가정"] else 1
-                c_copay_pair = st.selectbox("본인부담률", copay_options, index=default_cp_idx, format_func=lambda x: x[1], key="fk_copay")
-                c_days = st.number_input("월 예정 이용일수", 1, 31, 30 if facility_type in ["요양원", "노인요양공동생활가정"] else 22, key="fk_days")
+            with r1c4:
+                c_grade = st.selectbox("장기요양등급", ["1등급", "2등급", "3등급", "4등급", "5등급", "인지지원등급"], index=2, key=f"fk_grade_{facility_type}")
+            r2c1, r2c2, r2c3, r2c4 = st.columns([1.1, 0.9, 1.1, 1.1], vertical_alignment="bottom")
+            copay_options = [(0.20, "일반 시설 20%"), (0.15, "일반 재가 15%"), (0.09, "감경 9%"), (0.06, "감경 6%"), (0.00, "기초수급자 0%")]
+            default_cp_idx = 0 if facility_type in ["요양원", "노인요양공동생활가정"] else 1
+            with r2c1:
+                c_copay_pair = st.selectbox("본인부담률", copay_options, index=default_cp_idx, format_func=lambda x: x[1], key=f"fk_copay_{facility_type}")
+            with r2c2:
+                c_days = st.number_input("월 예정 이용일수", 1, 31, 30 if facility_type in ["요양원", "노인요양공동생활가정"] else 22, key=f"fk_days_{facility_type}")
+            with r2c3:
                 if facility_type == "방문요양":
                     c_vh = st.number_input("1회 방문시간 (시간)", 1.0, 4.0, float(home_avg_visit_hours), 0.5, key="fk_vh")
                     _cm = int(round(c_vh * 60))
@@ -2166,17 +2194,17 @@ def render_forms_center_tab(
                 else:
                     c_unit_fee = FACILITY_DEFAULT_UNIT_FEES.get(facility_type, {}).get(c_grade, 75500)
                     c_unit_desc = "1일 기준" if facility_type in ["요양원", "노인요양공동생활가정"] else "8~10시간 기준"
-                    c_non_cov_daily = st.number_input("1일 비급여 (식대·간식비, 원)", 0, 50000, 15000 if facility_type in ["요양원", "노인요양공동생활가정"] else 7000, 1000, key="fk_noncov")
-                c_care_total = int(round_half_up(c_unit_fee * c_days, -1))
-                c_non_cov_total = int(c_non_cov_daily * c_days)
-                c_guard_total = int(round_half_up(c_care_total * c_copay_pair[0], -1)) + c_non_cov_total
-                d_obj = {"agency_name": c_agency, "facility_type": facility_type, "client_name": c_client, "guardian_name": c_guard, "grade": c_grade, "copay_rate": c_copay_pair[0], "copay_label": c_copay_pair[1], "monthly_days": int(c_days), "unit_fee": int(c_unit_fee), "unit_desc": c_unit_desc, "care_total": c_care_total, "daily_non_cov": int(c_non_cov_daily), "non_cov_total": c_non_cov_total}
-                a4_html = render_form_care_contract_a4(d_obj)
+                    c_non_cov_daily = st.number_input("1일 비급여 (식대·간식비, 원)", 0, 50000, 15000 if facility_type in ["요양원", "노인요양공동생활가정"] else 7000, 1000, key=f"fk_noncov_{facility_type}")
+            c_care_total = int(round_half_up(c_unit_fee * c_days, -1))
+            c_non_cov_total = int(c_non_cov_daily * c_days)
+            c_guard_total = int(round_half_up(c_care_total * c_copay_pair[0], -1)) + c_non_cov_total
+            d_obj = {"agency_name": c_agency, "facility_type": facility_type, "client_name": c_client, "guardian_name": c_guard, "grade": c_grade, "copay_rate": c_copay_pair[0], "copay_label": c_copay_pair[1], "monthly_days": int(c_days), "unit_fee": int(c_unit_fee), "unit_desc": c_unit_desc, "care_total": c_care_total, "daily_non_cov": int(c_non_cov_daily), "non_cov_total": c_non_cov_total}
+            a4_html = render_form_care_contract_a4(d_obj)
+            with r2c4:
                 if st.button("💾 구글 시트에 누적 저장", key="save_form_3", use_container_width=True, type="primary"):
                     doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{c_client} ({c_grade})", f"보호자 납부 {c_guard_total:,}원", d_obj, a4_html)
                     st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
-        with right_col:
-            components.html(a4_html, height=820, scrolling=True)
+        components.html(a4_html, height=1120, scrolling=True)
 
     # 📚 누적 저장된 서식 보관함
     with st.container(border=True):
@@ -2574,7 +2602,7 @@ with tab2:
     )
     c1, c2, c3 = st.columns([2.6, 1.0, 1.4], vertical_alignment="bottom")
     with c1:
-        facility_name = st.text_input("리포트 상단 기관명", value=f"행복 {facility_type}")
+        facility_name = st.text_input("리포트 상단 기관명", value=f"행복 {facility_type}", key=f"tab2_fac_name_{facility_type}")
     with c2:
         bw_mode = st.checkbox("흑백 인쇄 모드", value=False, disabled=(report_type != "📊 기본 수지분석 리포트"))
     report_rates = {**rates, "hourly_caregiver_ratio": effective_hourly_ratio} if (app_mode == "시뮬레이션 모드" and facility_type == "방문요양") else rates
