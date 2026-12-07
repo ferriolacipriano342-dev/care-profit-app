@@ -508,11 +508,21 @@ def get_sample_data():
 
 SHEET_NAMES = ["수급자_관리", "종사자_관리", "월별_마감", "서식_저장내역"]
 
-def get_apps_script_url():
+def _get_secrets_apps_script_url():
     try:
-        return str(st.secrets.get("APPS_SCRIPT_URL", "")).strip()
+        for k in ("APPS_SCRIPT_URL", "WEB_APP_URL", "GSHEET_URL"):
+            val = str(st.secrets.get(k, "")).strip()
+            if val:
+                return val
     except Exception:
-        return ""
+        pass
+    return ""
+
+def get_apps_script_url():
+    custom = str(st.session_state.get("custom_apps_script_url", "")).strip()
+    if custom:
+        return custom
+    return _get_secrets_apps_script_url()
 
 def is_gsheets_configured():
     return bool(get_apps_script_url())
@@ -3220,7 +3230,7 @@ def _on_select_saved_client():
 
 st.sidebar.header("⚙️ 실행 모드 및 기관 설정")
 if gsheets_connected:
-    st.sidebar.success("🟢 구글 시트 실시간 연동 중")
+    st.sidebar.success("🟢 구글 시트 영구 저장 연동 중")
 else:
     st.sidebar.info("🟡 임시 저장 모드 (영구 저장은 Secrets 연결)")
 app_mode = st.sidebar.radio("실행 모드", ["시뮬레이션 모드", "실제 운영 모드 (구글 시트)"])
@@ -3228,6 +3238,26 @@ facility_type = st.sidebar.radio("기관 유형 선택", ["노인요양공동생
 if st.sidebar.button("🔄 구글 시트 최신 데이터 새로고침", use_container_width=True):
     st.cache_data.clear()
     st.rerun()
+with st.sidebar.expander("🔗 구글 시트 웹 앱 URL 연결 설정", expanded=False):
+    st.caption("※ Secrets(APPS_SCRIPT_URL)가 기본 적용되며, 필요 시 화면에서 직접 확인·재연결할 수 있습니다.")
+    _cur_url = get_apps_script_url()
+    _url_input = st.text_input(
+        "Apps Script 웹 앱 URL",
+        value=_cur_url,
+        placeholder="https://script.google.com/macros/s/.../exec",
+        key="sidebar_gs_url_input",
+    )
+    uc1, uc2 = st.columns(2)
+    with uc1:
+        if st.button("🔗 연결 적용", use_container_width=True, key="btn_apply_gs_url"):
+            st.session_state["custom_apps_script_url"] = _url_input.strip()
+            st.cache_data.clear()
+            st.rerun()
+    with uc2:
+        if st.button("🔄 기본값 복원", use_container_width=True, key="btn_reset_gs_url"):
+            st.session_state["custom_apps_script_url"] = ""
+            st.cache_data.clear()
+            st.rerun()
 
 fac_fees = df_fees[df_fees["facility_type"] == facility_type]
 nhis_rate = float(fac_fees["nhis_rate"].iloc[0]) if not fac_fees.empty else 0.80
@@ -3642,7 +3672,7 @@ with tab2:
 
 with tab3:
     _mode_badge = (
-        '<span style="background:rgba(16,185,129,0.2); border:1px solid #34D399; color:#A7F3D0; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700;">🟢 구글 시트 영구 저장 연동</span>'
+        '<span style="background:rgba(16,185,129,0.2); border:1px solid #34D399; color:#A7F3D0; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700;">🟢 구글 시트 영구 저장 연동 중</span>'
         if gsheets_connected else
         '<span style="background:rgba(245,158,11,0.2); border:1px solid #FBBF24; color:#FDE68A; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700;">🟡 임시 저장 모드 (영구 저장은 Secrets 연결)</span>'
     )
@@ -3656,17 +3686,27 @@ with tab3:
         unsafe_allow_html=True,
     )
     reg_tab1, reg_tab2 = st.tabs(["👴 수급자 등록 · 관리", "👩‍⚕️ 종사자 등록 · 관리"])
+
     with reg_tab1:
         default_unit = "1일" if facility_type in ["요양원", "노인요양공동생활가정"] else ("8~10시간" if facility_type == "주간보호" else "180분")
         default_days = 30 if facility_type in ["요양원", "노인요양공동생활가정"] else (22 if facility_type == "주간보호" else 20)
-        edit_b_opts = ["➕ 신규 수급자 등록"] + [
-            f"{r.get('수급자성명', '')} ({r.get('장기요양등급', '')} · {r.get('이용상태', '')}) [{str(r.get('ID', ''))[:6]}]"
-            for r in org_beneficiaries
-        ]
-        sel_b_lbl = st.selectbox("등록 / 수정 대상 선택", edit_b_opts, key=f"sel_edit_b_{agency_info['name']}_{facility_type}")
-        editing_b = None
-        if sel_b_lbl != "➕ 신규 수급자 등록":
-            editing_b = org_beneficiaries[edit_b_opts.index(sel_b_lbl) - 1]
+
+        edit_b_id = st.session_state.get("edit_b_id")
+        editing_b = next((r for r in org_beneficiaries if str(r.get("ID", "")) == str(edit_b_id)), None) if edit_b_id else None
+        if edit_b_id and editing_b is None:
+            st.session_state["edit_b_id"] = None
+            edit_b_id = None
+
+        if editing_b is not None:
+            st.markdown(
+                f"""
+                <div class="bonus-bar bonus-ok" style="margin-bottom:10px; border-color:#60A5FA; background:rgba(30,58,138,0.45); color:#DBEAFE;">
+                    ✏️ <b>수정 모드: [{html.escape(str(editing_b.get('수급자성명', '')))}] 정보 수정 중</b>
+                    <span style="font-size:12px; color:#93C5FD; margin-left:8px;">(고유 ID: {html.escape(str(editing_b.get('ID', ''))[:8])} · 저장 시 기존 행이 덮어쓰기 업데이트됩니다)</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
         grade_opts_b = ["1등급", "2등급", "3등급", "4등급", "5등급", "인지지원"]
         copay_opts_b = ["20%", "15%", "12%", "9%", "6%", "0%"]
@@ -3679,7 +3719,7 @@ with tab3:
             lbl = f"{pct}%"
             return lbl if lbl in copay_opts_b else "20%"
 
-        with st.form("form_add_client", clear_on_submit=(editing_b is None)):
+        with st.form(f"form_add_client_{edit_b_id or 'new'}", clear_on_submit=(editing_b is None)):
             c1, c2, c3 = st.columns(3)
             with c1:
                 c_name = st.text_input("수급자 성명*", value=(str(editing_b.get("수급자성명", "")) if editing_b else ""))
@@ -3700,7 +3740,22 @@ with tab3:
                 c_days = st.number_input("월 이용일수", 1, 31, _safe_int(editing_b.get("월이용일수", default_days), default_days) if editing_b else default_days)
                 c_overnight = st.number_input("외박/입원일수", 0, 31, _safe_int(editing_b.get("외박입원일수", 0), 0) if editing_b else 0)
                 c_room_fee = st.number_input("월 상급침실료 (원)", min_value=0, step=50000, value=_safe_int(editing_b.get("상급침실료", 0), 0) if editing_b else 0)
-            if st.form_submit_button("💾 수급자 저장", use_container_width=True):
+
+            if editing_b is not None:
+                fb1, fb2 = st.columns([0.65, 0.35])
+                with fb1:
+                    b_save_clicked = st.form_submit_button("💾 수정 내용 저장", type="primary", use_container_width=True)
+                with fb2:
+                    b_cancel_clicked = st.form_submit_button("❌ 수정 취소", use_container_width=True)
+            else:
+                b_save_clicked = st.form_submit_button("💾 수급자 저장", type="primary", use_container_width=True)
+                b_cancel_clicked = False
+
+            if b_cancel_clicked:
+                st.session_state["edit_b_id"] = None
+                st.rerun()
+
+            if b_save_clicked:
                 if c_name.strip():
                     b_payload = {
                         "ID": str(editing_b.get("ID")) if editing_b else str(uuid.uuid4()),
@@ -3720,43 +3775,79 @@ with tab3:
                         "외박입원일수": int(c_overnight),
                         "상급침실료": int(c_room_fee),
                     }
-                    saved_id, to_sheet = save_record_unified(gsheets_connected, "beneficiaries", "saveBeneficiary", b_payload)
-                    st.success(f"✅ [{c_name.strip()}] 수급자 저장 완료 ({'구글 시트' if to_sheet else '세션 임시 저장'})")
+                    if editing_b and editing_b.get("등록일시"):
+                        b_payload["등록일시"] = str(editing_b.get("등록일시"))
+                    _, to_sheet = save_record_unified(gsheets_connected, "beneficiaries", "saveBeneficiary", b_payload)
+                    st.session_state["edit_b_id"] = None
+                    st.success(f"✅ [{c_name.strip()}] 수급자 {'수정' if editing_b else '저장'} 완료 ({'구글 시트 영구 저장' if to_sheet else '세션 임시 저장'})")
                     st.rerun()
                 else:
                     st.warning("수급자 성명을 입력해 주세요.")
 
+        st.markdown(f"**📋 [{agency_info['name']}] 등록 수급자 명단 ({len(org_beneficiaries)}명)**")
         if org_beneficiaries:
-            st.markdown(f"**📋 [{agency_info['name']}] 등록 수급자 명단 ({len(org_beneficiaries)}명)**")
-            b_disp_cols = ["수급자성명", "장기요양등급", "이용상태", "입소개시일", "본인부담률", "주이용단위", "월이용일수", "외박입원일수", "상급침실료"]
-            b_df_show = pd.DataFrame(org_beneficiaries)
-            for col in b_disp_cols:
-                if col not in b_df_show.columns:
-                    b_df_show[col] = ""
-            st.dataframe(b_df_show[b_disp_cols], hide_index=True, use_container_width=True)
-            if editing_b is not None:
-                if st.button(f"🗑️ 선택 수급자 [{editing_b.get('수급자성명', '')}] 삭제", key="btn_del_selected_b"):
-                    delete_record_unified(gsheets_connected, "beneficiaries", "deleteBeneficiary", editing_b.get("ID"))
-                    st.success("🗑️ 수급자 삭제 완료")
-                    st.rerun()
+            for idx_b, rec_b in enumerate(org_beneficiaries):
+                bid = str(rec_b.get("ID", f"b_{idx_b}"))
+                b_name_txt = html.escape(str(rec_b.get("수급자성명", "")))
+                b_grade_txt = html.escape(str(rec_b.get("장기요양등급", "")))
+                b_stat_txt = html.escape(str(rec_b.get("이용상태", "")))
+                b_start_txt = html.escape(str(rec_b.get("입소개시일", ""))[:10])
+                b_copay_txt = _copay_to_label(rec_b.get("본인부담률", 0.20))
+                b_unit_txt = html.escape(str(rec_b.get("주이용단위", "")))
+                b_days_val = _safe_int(rec_b.get("월이용일수", 0), 0)
+                b_over_val = _safe_int(rec_b.get("외박입원일수", 0), 0)
+                b_room_val = _safe_int(rec_b.get("상급침실료", 0), 0)
+                with st.container(border=True):
+                    rc_info, rc_edit, rc_del = st.columns([0.74, 0.13, 0.13], vertical_alignment="center")
+                    with rc_info:
+                        st.markdown(
+                            f"""
+                            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:13.5px;">
+                                <b style="color:#F8FAFC; font-size:14.5px;">{b_name_txt}</b>
+                                <span style="background:rgba(59,130,246,0.22); border:1px solid rgba(96,165,250,0.45); color:#93C5FD; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:700;">{b_grade_txt}</span>
+                                <span style="background:rgba(16,185,129,0.18); border:1px solid rgba(52,211,153,0.4); color:#6EE7B7; padding:1px 8px; border-radius:999px; font-size:12px;">{b_stat_txt}</span>
+                                <span style="color:#CBD5E1; font-size:12.5px;">개시일 {b_start_txt} · 본인부담 {b_copay_txt} · {b_unit_txt} ({b_days_val}일 / 외박 {b_over_val}일) · 상급침실 {b_room_val:,}원</span>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+                    with rc_edit:
+                        if st.button("✏️ 수정", key=f"btn_edit_b_{bid}_{idx_b}", use_container_width=True):
+                            st.session_state["edit_b_id"] = bid
+                            st.rerun()
+                    with rc_del:
+                        if st.button("🗑️ 삭제", key=f"btn_del_b_{bid}_{idx_b}", use_container_width=True):
+                            delete_record_unified(gsheets_connected, "beneficiaries", "deleteBeneficiary", bid)
+                            if st.session_state.get("edit_b_id") == bid:
+                                st.session_state["edit_b_id"] = None
+                            st.success(f"🗑️ [{rec_b.get('수급자성명', '')}] 삭제 완료")
+                            st.rerun()
         else:
             st.info(f"[{agency_info['name']}] · {facility_type}에 등록된 수급자가 아직 없습니다.")
 
     with reg_tab2:
-        edit_s_opts = ["➕ 신규 종사자 등록"] + [
-            f"{r.get('성명', '')} ({r.get('직종', '')} · {r.get('재직상태', '')}) [{str(r.get('ID', ''))[:6]}]"
-            for r in org_staff_rows
-        ]
-        sel_s_lbl = st.selectbox("등록 / 수정 대상 선택", edit_s_opts, key=f"sel_edit_s_{agency_info['name']}_{facility_type}")
-        editing_s = None
-        if sel_s_lbl != "➕ 신규 종사자 등록":
-            editing_s = org_staff_rows[edit_s_opts.index(sel_s_lbl) - 1]
+        edit_s_id = st.session_state.get("edit_s_id")
+        editing_s = next((r for r in org_staff_rows if str(r.get("ID", "")) == str(edit_s_id)), None) if edit_s_id else None
+        if edit_s_id and editing_s is None:
+            st.session_state["edit_s_id"] = None
+            edit_s_id = None
+
+        if editing_s is not None:
+            st.markdown(
+                f"""
+                <div class="bonus-bar bonus-ok" style="margin-bottom:10px; border-color:#60A5FA; background:rgba(30,58,138,0.45); color:#DBEAFE;">
+                    ✏️ <b>수정 모드: [{html.escape(str(editing_s.get('성명', '')))}] 정보 수정 중</b>
+                    <span style="font-size:12px; color:#93C5FD; margin-left:8px;">(고유 ID: {html.escape(str(editing_s.get('ID', ''))[:8])} · 저장 시 기존 행이 덮어쓰기 업데이트됩니다)</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
         role_opts_s = ["시설장", "사무국장", "사회복지사", "간호사", "간호조무사", "물리치료사", "요양보호사", "영양사", "조리원"]
         emp_opts_s = ["정규직", "계약직", "시급제"]
         st_opts_s = ["재직", "휴직", "퇴사"]
 
-        with st.form("form_add_staff", clear_on_submit=(editing_s is None)):
+        with st.form(f"form_add_staff_{edit_s_id or 'new'}", clear_on_submit=(editing_s is None)):
             s1, s2, s3 = st.columns(3)
             with s1:
                 s_name = st.text_input("종사자 성명*", value=(str(editing_s.get("성명", "")) if editing_s else ""))
@@ -3776,7 +3867,22 @@ with tab3:
             with s3:
                 s_base = st.number_input("기준급여 / 시급 (원)", min_value=0, step=100000, value=_safe_int(editing_s.get("기준급여_시급", 2400000), 2400000) if editing_s else 2400000)
                 s_tel = st.text_input("연락처", value=(str(editing_s.get("연락처", "")) if editing_s else ""), placeholder="예: 010-1234-5678")
-            if st.form_submit_button("💾 종사자 저장", use_container_width=True):
+
+            if editing_s is not None:
+                fs1, fs2 = st.columns([0.65, 0.35])
+                with fs1:
+                    s_save_clicked = st.form_submit_button("💾 수정 내용 저장", type="primary", use_container_width=True)
+                with fs2:
+                    s_cancel_clicked = st.form_submit_button("❌ 수정 취소", use_container_width=True)
+            else:
+                s_save_clicked = st.form_submit_button("💾 종사자 저장", type="primary", use_container_width=True)
+                s_cancel_clicked = False
+
+            if s_cancel_clicked:
+                st.session_state["edit_s_id"] = None
+                st.rerun()
+
+            if s_save_clicked:
                 if s_name.strip():
                     s_payload = {
                         "ID": str(editing_s.get("ID")) if editing_s else str(uuid.uuid4()),
@@ -3791,28 +3897,54 @@ with tab3:
                         "연락처": s_tel.strip(),
                         "재직상태": s_status,
                     }
-                    saved_id, to_sheet = save_record_unified(gsheets_connected, "staff", "saveStaff", s_payload)
-                    st.success(f"✅ [{s_name.strip()}] 종사자 저장 완료 ({'구글 시트' if to_sheet else '세션 임시 저장'})")
+                    if editing_s and editing_s.get("등록일시"):
+                        s_payload["등록일시"] = str(editing_s.get("등록일시"))
+                    _, to_sheet = save_record_unified(gsheets_connected, "staff", "saveStaff", s_payload)
+                    st.session_state["edit_s_id"] = None
+                    st.success(f"✅ [{s_name.strip()}] 종사자 {'수정' if editing_s else '저장'} 완료 ({'구글 시트 영구 저장' if to_sheet else '세션 임시 저장'})")
                     st.rerun()
                 else:
                     st.warning("종사자 성명을 입력해 주세요.")
 
+        st.markdown(f"**📋 [{agency_info['name']}] 등록 종사자 명단 ({len(org_staff_rows)}명)**")
         if org_staff_rows:
-            st.markdown(f"**📋 [{agency_info['name']}] 등록 종사자 명단 ({len(org_staff_rows)}명)**")
-            s_disp_cols = ["성명", "직종", "입사일", "근무형태", "주근무시간", "기준급여_시급", "연락처", "재직상태"]
-            s_df_show = pd.DataFrame(org_staff_rows)
-            for col in s_disp_cols:
-                if col not in s_df_show.columns:
-                    s_df_show[col] = ""
-            st.dataframe(s_df_show[s_disp_cols], hide_index=True, use_container_width=True)
-            if editing_s is not None:
-                if st.button(f"🗑️ 선택 종사자 [{editing_s.get('성명', '')}] 삭제", key="btn_del_selected_s"):
-                    delete_record_unified(gsheets_connected, "staff", "deleteStaff", editing_s.get("ID"))
-                    st.success("🗑️ 종사자 삭제 완료")
-                    st.rerun()
+            for idx_s, rec_s in enumerate(org_staff_rows):
+                sid = str(rec_s.get("ID", f"s_{idx_s}"))
+                s_name_txt = html.escape(str(rec_s.get("성명", "")))
+                s_role_txt = html.escape(str(rec_s.get("직종", "")))
+                s_emp_txt = html.escape(str(rec_s.get("근무형태", "")))
+                s_stat_txt = html.escape(str(rec_s.get("재직상태", "")))
+                s_hire_txt = html.escape(str(rec_s.get("입사일", ""))[:10])
+                s_hrs_val = _safe_float(rec_s.get("주근무시간", 40.0), 40.0)
+                s_pay_val = _safe_int(rec_s.get("기준급여_시급", 0), 0)
+                s_tel_txt = html.escape(str(rec_s.get("연락처", "") or "-"))
+                with st.container(border=True):
+                    sc_info, sc_edit, sc_del = st.columns([0.74, 0.13, 0.13], vertical_alignment="center")
+                    with sc_info:
+                        st.markdown(
+                            f"""
+                            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:13.5px;">
+                                <b style="color:#F8FAFC; font-size:14.5px;">{s_name_txt}</b>
+                                <span style="background:rgba(139,92,246,0.22); border:1px solid rgba(167,139,250,0.45); color:#DDD6FE; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:700;">{s_role_txt}</span>
+                                <span style="background:rgba(16,185,129,0.18); border:1px solid rgba(52,211,153,0.4); color:#6EE7B7; padding:1px 8px; border-radius:999px; font-size:12px;">{s_emp_txt} · {s_stat_txt}</span>
+                                <span style="color:#CBD5E1; font-size:12.5px;">입사일 {s_hire_txt} · 주 {s_hrs_val:.1f}시간 · 기준급여/시급 {s_pay_val:,}원 · 연락처 {s_tel_txt}</span>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+                    with sc_edit:
+                        if st.button("✏️ 수정", key=f"btn_edit_s_{sid}_{idx_s}", use_container_width=True):
+                            st.session_state["edit_s_id"] = sid
+                            st.rerun()
+                    with sc_del:
+                        if st.button("🗑️ 삭제", key=f"btn_del_s_{sid}_{idx_s}", use_container_width=True):
+                            delete_record_unified(gsheets_connected, "staff", "deleteStaff", sid)
+                            if st.session_state.get("edit_s_id") == sid:
+                                st.session_state["edit_s_id"] = None
+                            st.success(f"🗑️ [{rec_s.get('성명', '')}] 삭제 완료")
+                            st.rerun()
         else:
             st.info(f"[{agency_info['name']}] · {facility_type}에 등록된 종사자가 아직 없습니다.")
-
 with tab4:
     st.subheader(f"🗓️ [{agency_info['name']}] {facility_type} 월별 실적 마감 저장")
     with st.form("form_monthly_close"):
