@@ -289,6 +289,22 @@ st.markdown(
         color: #94A3B8;
         margin-bottom: 6px;
     }
+    .hero-brand {
+        position: absolute;
+        left: 16px;
+        bottom: 9px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #E2C779;
+        padding: 2px 11px;
+        border-radius: 9999px;
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(234, 179, 8, 0.32);
+        letter-spacing: -0.01em;
+    }
     .hero-mode {
         position: absolute;
         right: 16px;
@@ -1396,7 +1412,7 @@ def render_a4_report(
     </style></head><body>
         <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
         <div class="a4-sheet">
-            <div class="doc-header"><h1 class="doc-title">{facility_name} 월간 수지분석 리포트</h1><div class="doc-meta"><span>적용기준: 2026년 장기요양급여 고시</span><span>작성일: {today_str}</span></div></div>
+            <div class="doc-header"><h1 class="doc-title">{facility_name} 월간 수지분석 리포트</h1><div class="doc-meta"><span>적용기준: 2026년 장기요양급여 고시</span><span>자문: 정안(正安) 시니어 경영연구소 대표 신동근</span><span>작성일: {today_str}</span></div></div>
             <h3>1. 기관 개요 및 운영 기준</h3>
             <table><tr><th style="width:20%;">기관 유형</th><td class="center" style="width:30%;">{facility_type}</td><th style="width:20%;">기준 수급자(현원)</th><td class="center" style="width:30%;"><strong>{current_n}명</strong></td></tr>
             <tr><th>월 평균 이용일수</th><td class="center">{avg_days}일</td><th>인건비 비중</th><td class="center"><strong>{labor_ratio:.1f}%</strong> (총매출 대비)</td></tr></table>
@@ -1724,9 +1740,21 @@ def build_official_footer_html(agency_info=None, override_name=None):
         rows.append(f"<div style='font-weight:700; color:#1F4E78; font-size:11.5px;'>{line1}</div>")
     if line2:
         rows.append(f"<div style='color:#475569; font-size:10.8px; margin-top:2px;'>{line2}</div>")
+    consultant_bar = (
+        "<div style='margin-top:8px; padding:6px 12px; border-top:1px solid #CBD5E1; "
+        "background:linear-gradient(90deg, #F8FAFC 0%, #EDF4FA 50%, #F8FAFC 100%); "
+        "border-radius:4px; display:flex; justify-content:center; align-items:center; gap:8px; "
+        "font-size:11px; color:#1E293B; letter-spacing:0.01em;'>"
+        "<span style='color:#B45309; font-weight:800;'>✦</span>"
+        "<strong style='color:#0F2942; font-size:11.5px;'>정안(正安) 시니어 경영연구소</strong>"
+        "<span style='color:#94A3B8;'>|</span>"
+        "<strong style='color:#1F4E78; font-size:11.5px;'>대표 신동근</strong>"
+        "<span style='color:#64748B; font-size:10.3px;'>(장기요양기관 경영·회계·인력 컨설팅 자문)</span>"
+        "</div>"
+    )
     return (
         "<div class='official-footer' style='margin-top:16px; padding-top:9px; border-top:1.5px solid #94A3B8; "
-        "text-align:center; line-height:1.55;'>" + "".join(rows) + "</div>"
+        "text-align:center; line-height:1.55;'>" + "".join(rows) + consultant_bar + "</div>"
     )
 
 def wrap_a4_html(inner_html, agency_info=None, override_name=None):
@@ -1830,7 +1858,7 @@ def render_feasibility_proposal_a4(
     <div class="doc-header">
         <h1 class="doc-title">{html.escape(facility_name)} 창업·인수 타당성 검토 제안서</h1>
         <div class="doc-sub">장기요양기관 수익성 · 손익분기점(BEP) · 가산 최적화 · 감사 리스크 종합 진단</div>
-        <div class="doc-meta"><span>기관 유형: {html.escape(facility_type)} (현원 {current_n}명)</span><span>작성일: {today_str}</span></div>
+        <div class="doc-meta"><span>기관 유형: {html.escape(facility_type)} (현원 {current_n}명)</span><span>자문: 정안(正安) 시니어 경영연구소 대표 신동근</span><span>작성일: {today_str}</span></div>
     </div>
 
     <div class="kpi-strip">
@@ -2658,6 +2686,7 @@ st.markdown(
         <div class="hero-title">🏥 장기요양기관 수익·인력 통합 관리</div>
         <span class="hero-facility-label">SELECTED FACILITY</span>
         <div class="hero-facility" style="background: {FACILITY_GRADIENTS.get(facility_type, FACILITY_GRADIENTS['요양원'])};">{facility_type}</div>
+        <div class="hero-brand">✦ 정안(正安) 시니어 경영연구소 · 대표 신동근</div>
         <div class="hero-mode"><span class="hero-mode-dot" style="background: {hero_mode_dot};"></span>{hero_mode_label}</div>
     </div>
     """,
