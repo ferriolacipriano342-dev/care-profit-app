@@ -512,7 +512,7 @@ LEGAL_DISCLAIMER_TEXT = "※ 본 프로그램의 산출 결과 및 서식은 경
 
 def _get_admin_credentials():
     code = "CAREADMIN"
-    pin = "0000"
+    pin = "571013"
     try:
         adm = st.secrets.get("admin", None)
         if adm:
@@ -520,7 +520,39 @@ def _get_admin_credentials():
             pin = str(adm.get("pin", pin)).strip() or pin
     except Exception:
         pass
+    rt_pin = str(st.session_state.get("runtime_admin_pin", "")).strip()
+    if rt_pin:
+        pin = rt_pin
     return code.upper(), pin
+
+def _try_update_local_admin_pin(adm_code, new_pin):
+    """로컬 실행 환경(.streamlit/secrets.toml 존재 시)의 관리자 PIN을 자동 갱신."""
+    import os
+    candidates = [
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), ".streamlit", "secrets.toml"),
+        os.path.join(os.getcwd(), ".streamlit", "secrets.toml"),
+    ]
+    for path in candidates:
+        if os.path.isfile(path):
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    txt = f.read()
+                if "[admin]" in txt:
+                    new_txt = re.sub(
+                        r'(\[admin\][^\[]*?pin\s*=\s*)"[^"]*"',
+                        rf'\g<1>"{new_pin}"',
+                        txt,
+                        count=1,
+                        flags=re.DOTALL,
+                    )
+                else:
+                    new_txt = txt.rstrip() + f'\n\n[admin]\ncode = "{adm_code}"\npin = "{new_pin}"\n'
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(new_txt)
+                return True
+            except Exception:
+                return False
+    return False
 
 def _get_configured_clients():
     """st.secrets['clients']에서 등록된 고객사 목록을 {CODE: {pin, name, type, url}} 형태로 반환."""
@@ -3501,6 +3533,34 @@ if is_admin_user:
                 st.session_state["custom_apps_script_url"] = ""
                 st.cache_data.clear()
                 st.rerun()
+    with st.sidebar.expander("🔐 관리자 비밀번호 변경 · 계정 설정", expanded=False):
+        _adm_c, _adm_p = _get_admin_credentials()
+        st.caption(f"현재 관리자 코드: `{_adm_c}` (영문·숫자·특수문자 자유 조합 가능)")
+        with st.form("form_change_admin_pin", clear_on_submit=True):
+            _cur_in = st.text_input("현재 비밀번호", type="password", placeholder="현재 비밀번호 입력")
+            _new_in = st.text_input("새 비밀번호", type="password", placeholder="새 비밀번호 (4자리 이상)")
+            _chk_in = st.text_input("새 비밀번호 확인", type="password", placeholder="새 비밀번호 다시 입력")
+            _chg_ok = st.form_submit_button("💾 비밀번호 변경 적용", use_container_width=True)
+        if _chg_ok:
+            if _cur_in.strip() != _adm_p:
+                st.error("현재 비밀번호가 일치하지 않습니다.")
+            elif len(_new_in.strip()) < 4:
+                st.error("새 비밀번호는 4자리 이상 입력해 주세요.")
+            elif _new_in.strip() != _chk_in.strip():
+                st.error("새 비밀번호 확인이 일치하지 않습니다.")
+            else:
+                _np = _new_in.strip()
+                st.session_state["runtime_admin_pin"] = _np
+                _local_saved = _try_update_local_admin_pin(_adm_c, _np)
+                st.session_state["last_changed_admin_toml"] = f'[admin]\ncode = "{_adm_c}"\npin = "{_np}"'
+                if _local_saved:
+                    st.success("✅ 비밀번호가 변경되었습니다! (로컬 secrets.toml 자동 저장 완료)")
+                else:
+                    st.success("✅ 현재 세션에 즉시 반영되었습니다! 영구 적용을 위해 아래 문구를 Streamlit Cloud Secrets에 붙여넣어 주세요.")
+        if st.session_state.get("last_changed_admin_toml"):
+            st.caption("📋 Streamlit Cloud [Settings → Secrets] 복사용:")
+            st.code(st.session_state["last_changed_admin_toml"], language="toml")
+            st.link_button("🔗 Streamlit Cloud Secrets 열기", "https://share.streamlit.io/", use_container_width=True)
 
 fac_fees = df_fees[df_fees["facility_type"] == facility_type]
 nhis_rate = float(fac_fees["nhis_rate"].iloc[0]) if not fac_fees.empty else 0.80
