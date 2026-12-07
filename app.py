@@ -1996,58 +1996,66 @@ def render_52_item_simulator(facility_type, key_prefix="gsim52_main"):
         _apply_52_preset(key_prefix, "grade3")
         st.session_state[init_flag] = True
 
-    # 상단 원클릭 상태 프리셋 버튼 4종
+    # 상단 원클릭 상태 프리셋 버튼 4종 (균일한 높이의 2x2 또는 컴팩트 4열)
     p1, p2, p3, p4 = st.columns(4)
     with p1:
         if st.button("🔄 전체 초기화", key=f"{key_prefix}_pre_reset", use_container_width=True):
             _apply_52_preset(key_prefix, "reset")
             st.rerun()
     with p2:
-        if st.button("🧠 초기 치매(5등급) 예시", key=f"{key_prefix}_pre_g5", use_container_width=True):
+        if st.button("🧠 초기치매 (5등급)", key=f"{key_prefix}_pre_g5", use_container_width=True):
             _apply_52_preset(key_prefix, "grade5")
             st.rerun()
     with p3:
-        if st.button("🦯 중등도 거동불편(3등급) 예시", key=f"{key_prefix}_pre_g3", use_container_width=True):
+        if st.button("🦯 거동불편 (3등급)", key=f"{key_prefix}_pre_g3", use_container_width=True):
             _apply_52_preset(key_prefix, "grade3")
             st.rerun()
     with p4:
-        if st.button("🛏️ 중증 와상·간호(1~2등급) 예시", key=f"{key_prefix}_pre_g12", use_container_width=True):
+        if st.button("🛏️ 중증와상 (1~2등급)", key=f"{key_prefix}_pre_g12", use_container_width=True):
             _apply_52_preset(key_prefix, "grade12")
             st.rerun()
 
-    # 현재 상태 기준 영역별 요약 수치 선계산 (Expander 제목 실시간 반영)
+    # 영역별 Expander 제목을 고정하여 항목 클릭 시 절대 접히지 않도록 처리
     sc_now = _calc_52_scores(key_prefix)
 
     # ① 신체기능영역 (12항목)
-    with st.expander(f"① 신체기능영역 (12항목) — 도움 필요 {sc_now['cnt_body']}항목 / 환산 {sc_now['s_body']:.1f}점 (만점 42)", expanded=False):
+    with st.expander("① 신체기능영역 (12항목 · 만점 42점)", expanded=False):
         bc1, bc2 = st.columns(2)
         for i, item in enumerate(LTC_BODY_ITEMS):
             with (bc1 if i % 2 == 0 else bc2):
                 st.selectbox(item, LTC_BODY_OPTS, key=f"{key_prefix}_b_{i}")
+        sc_live = _calc_52_scores(key_prefix)
+        st.markdown(f'<div style="margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(30,58,138,0.35); border:1px solid rgba(96,165,250,0.35); font-size:12px; color:#BFDBFE;">▸ 신체기능영역 소계: 도움 필요 <b>{sc_live["cnt_body"]}/12항목</b> · 환산 <b>{sc_live["s_body"]:.1f} / 42.0점</b></div>', unsafe_allow_html=True)
 
     # ② 인지기능영역 (7항목)
-    with st.expander(f"② 인지기능영역 (7항목) — 해당 {sc_now['cnt_cog']}항목 / 환산 {sc_now['s_cog']:.1f}점 (만점 15)", expanded=False):
+    with st.expander("② 인지기능영역 (7항목 · 만점 15점)", expanded=False):
         cc1, cc2 = st.columns(2)
         for i, item in enumerate(LTC_COG_ITEMS):
             with (cc1 if i % 2 == 0 else cc2):
                 st.checkbox(item, key=f"{key_prefix}_c_{i}")
+        sc_live = _calc_52_scores(key_prefix)
+        st.markdown(f'<div style="margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(30,58,138,0.35); border:1px solid rgba(96,165,250,0.35); font-size:12px; color:#BFDBFE;">▸ 인지기능영역 소계: 해당 <b>{sc_live["cnt_cog"]}/7항목</b> · 환산 <b>{sc_live["s_cog"]:.1f} / 15.0점</b></div>', unsafe_allow_html=True)
 
     # ③ 행동변화영역 (14항목)
-    with st.expander(f"③ 행동변화영역 (14항목) — 해당 {sc_now['cnt_beh']}항목 / 환산 {sc_now['s_beh']:.1f}점 (만점 18)", expanded=False):
+    with st.expander("③ 행동변화영역 (14항목 · 만점 18점)", expanded=False):
         hc1, hc2 = st.columns(2)
         for i, item in enumerate(LTC_BEH_ITEMS):
             with (hc1 if i % 2 == 0 else hc2):
                 st.checkbox(item, key=f"{key_prefix}_h_{i}")
+        sc_live = _calc_52_scores(key_prefix)
+        st.markdown(f'<div style="margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(30,58,138,0.35); border:1px solid rgba(96,165,250,0.35); font-size:12px; color:#BFDBFE;">▸ 행동변화영역 소계: 해당 <b>{sc_live["cnt_beh"]}/14항목</b> · 환산 <b>{sc_live["s_beh"]:.1f} / 18.0점</b></div>', unsafe_allow_html=True)
 
     # ④ 간호처치영역 (9항목 - 최근 2주간)
-    with st.expander(f"④ 간호처치영역 (9항목 · 최근 2주) — 해당 {sc_now['cnt_nurse']}항목 / 환산 {sc_now['s_nurse']:.1f}점 (만점 15)", expanded=False):
+    with st.expander("④ 간호처치영역 (9항목 · 최근 2주 · 만점 15점)", expanded=False):
         nc1, nc2 = st.columns(2)
         for i, item in enumerate(LTC_NURSE_ITEMS):
             with (nc1 if i % 2 == 0 else nc2):
                 st.checkbox(item, key=f"{key_prefix}_n_{i}")
+        sc_live = _calc_52_scores(key_prefix)
+        st.markdown(f'<div style="margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(30,58,138,0.35); border:1px solid rgba(96,165,250,0.35); font-size:12px; color:#BFDBFE;">▸ 간호처치영역 소계: 해당 <b>{sc_live["cnt_nurse"]}/9항목</b> · 환산 <b>{sc_live["s_nurse"]:.1f} / 15.0점</b></div>', unsafe_allow_html=True)
 
     # ⑤ 재활영역 (10항목: 운동장애 4 + 관절제한 6)
-    with st.expander(f"⑤ 재활영역 (10항목 · 운동 4 + 관절 6) — 이상 {sc_now['cnt_rehab']}항목 / 환산 {sc_now['s_rehab']:.1f}점 (만점 10)", expanded=False):
+    with st.expander("⑤ 재활영역 (10항목 · 운동 4 + 관절 6 · 만점 10점)", expanded=False):
         st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:4px;">▸ 운동장애 (4항목)</div>', unsafe_allow_html=True)
         mc1, mc2 = st.columns(2)
         for i, item in enumerate(LTC_REHAB_MOTOR_ITEMS):
@@ -2058,6 +2066,8 @@ def render_52_item_simulator(facility_type, key_prefix="gsim52_main"):
         for i, item in enumerate(LTC_REHAB_JOINT_ITEMS):
             with (jc1 if i % 2 == 0 else jc2):
                 st.selectbox(item, LTC_JOINT_OPTS, key=f"{key_prefix}_rj_{i}")
+        sc_live = _calc_52_scores(key_prefix)
+        st.markdown(f'<div style="margin-top:6px; padding:6px 10px; border-radius:6px; background:rgba(30,58,138,0.35); border:1px solid rgba(96,165,250,0.35); font-size:12px; color:#BFDBFE;">▸ 재활영역 소계: 이상 <b>{sc_live["cnt_rehab"]}/10항목</b> · 환산 <b>{sc_live["s_rehab"]:.1f} / 10.0점</b></div>', unsafe_allow_html=True)
 
     st.checkbox("🧠 의사소견서상 치매 진단 있음 (5등급 · 인지지원등급 판정 필수 요건)", key=f"{key_prefix}_dementia")
 
