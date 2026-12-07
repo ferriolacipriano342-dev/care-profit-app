@@ -1829,19 +1829,285 @@ def show_grade_law_dialog():
     st.caption("국가법령정보센터 Open API (law.go.kr) 실시간 연동 · 시행령 제7조 & 법 제15조")
     render_grade_law_articles_inline()
 
+LTC_BODY_ITEMS = [
+    "옷 벗고 입기", "세수하기", "양치질하기", "목욕하기",
+    "식사하기", "체위변경하기", "일어나 앉기", "옮겨 앉기",
+    "방 밖으로 나오기", "화장실 사용하기", "대변 조절하기", "소변 조절하기",
+]
+LTC_COG_ITEMS = [
+    "단기 기억장애", "날짜 불인지", "장소 불인지", "나이·생년월일 불인지",
+    "지시 불이행", "상황 판단력 저하", "의사소통 장애",
+]
+LTC_BEH_ITEMS = [
+    "망상", "환각", "슬픔·우울", "수면장애·밤낮 바뀜",
+    "도움 저항", "배회·서성거림", "길 잃음", "폭언·폭행",
+    "밖으로 나가려 함", "물건 망가뜨림", "의미 없는 행동",
+    "물건 감춤·돈 계산 착오", "부적절한 옷 입기", "대소변 불결행위",
+]
+LTC_NURSE_ITEMS = [
+    "기관지 절개관 간호", "흡인(석션)", "산소요법", "욕창 간호",
+    "경관 영양(콧줄·위루관)", "암성 통증 간호", "도뇨 관리(소변줄)",
+    "장루 간호", "투석 간호",
+]
+LTC_REHAB_MOTOR_ITEMS = [
+    "오른쪽 상지", "왼쪽 상지", "오른쪽 하지", "왼쪽 하지",
+]
+LTC_REHAB_JOINT_ITEMS = [
+    "어깨관절", "팔꿈치관절", "손목·수지관절", "고관절", "무릎관절", "발목관절",
+]
+
+LTC_BODY_OPTS = ["자립(0)", "부분도움(1)", "완전도움(2)"]
+LTC_MOTOR_OPTS = ["정상(0)", "불완전마비(1)", "완전마비(2)"]
+LTC_JOINT_OPTS = ["제한없음(0)", "한쪽 제한(1)", "양쪽 제한(2)"]
+
+LTC_BODY_VAL = {"자립(0)": 0, "부분도움(1)": 1, "완전도움(2)": 2}
+LTC_MOTOR_VAL = {"정상(0)": 0, "불완전마비(1)": 1, "완전마비(2)": 2}
+LTC_JOINT_VAL = {"제한없음(0)": 0, "한쪽 제한(1)": 1, "양쪽 제한(2)": 2}
+
+def _apply_52_preset(key_prefix, preset_name):
+    # Initialize all 52 items to 0 / False first
+    for i in range(len(LTC_BODY_ITEMS)):
+        st.session_state[f"{key_prefix}_b_{i}"] = LTC_BODY_OPTS[0]
+    for i in range(len(LTC_COG_ITEMS)):
+        st.session_state[f"{key_prefix}_c_{i}"] = False
+    for i in range(len(LTC_BEH_ITEMS)):
+        st.session_state[f"{key_prefix}_h_{i}"] = False
+    for i in range(len(LTC_NURSE_ITEMS)):
+        st.session_state[f"{key_prefix}_n_{i}"] = False
+    for i in range(len(LTC_REHAB_MOTOR_ITEMS)):
+        st.session_state[f"{key_prefix}_rm_{i}"] = LTC_MOTOR_OPTS[0]
+    for i in range(len(LTC_REHAB_JOINT_ITEMS)):
+        st.session_state[f"{key_prefix}_rj_{i}"] = LTC_JOINT_OPTS[0]
+    st.session_state[f"{key_prefix}_dementia"] = False
+
+    if preset_name == "reset":
+        return
+
+    if preset_name == "grade5":
+        # 초기 치매(5등급) 예시: 인지·행동 저하 중심 + 경도 신체 도움 + 치매 진단
+        for idx in [0, 1, 2, 4, 6, 7, 8, 9, 11]:
+            st.session_state[f"{key_prefix}_b_{idx}"] = LTC_BODY_OPTS[1]
+        st.session_state[f"{key_prefix}_b_3"] = LTC_BODY_OPTS[2]  # 목욕하기 완전도움
+        for idx in [0, 1, 2, 3, 5, 6]:
+            st.session_state[f"{key_prefix}_c_{idx}"] = True
+        for idx in [2, 3, 5, 6, 8, 11, 12]:
+            st.session_state[f"{key_prefix}_h_{idx}"] = True
+        for idx in [0, 4]:
+            st.session_state[f"{key_prefix}_rj_{idx}"] = LTC_JOINT_OPTS[1]
+        st.session_state[f"{key_prefix}_dementia"] = True
+
+    elif preset_name == "grade3":
+        # 중등도 거동불편(3등급) 예시: 일상생활 부분·완전도움 + 일부 간호·재활
+        for idx in [0, 3, 5, 8, 9, 11]:
+            st.session_state[f"{key_prefix}_b_{idx}"] = LTC_BODY_OPTS[2]
+        for idx in [1, 2, 4, 6, 7, 10]:
+            st.session_state[f"{key_prefix}_b_{idx}"] = LTC_BODY_OPTS[1]
+        for idx in [0, 1, 5, 6]:
+            st.session_state[f"{key_prefix}_c_{idx}"] = True
+        for idx in [2, 3, 4, 5, 11]:
+            st.session_state[f"{key_prefix}_h_{idx}"] = True
+        for idx in [3, 6, 2]:
+            st.session_state[f"{key_prefix}_n_{idx}"] = True
+        for idx in [0, 1, 2, 3]:
+            st.session_state[f"{key_prefix}_rm_{idx}"] = LTC_MOTOR_OPTS[1]
+        for idx in [0, 3, 4, 5]:
+            st.session_state[f"{key_prefix}_rj_{idx}"] = LTC_JOINT_OPTS[1]
+        st.session_state[f"{key_prefix}_rj_4"] = LTC_JOINT_OPTS[2]
+        st.session_state[f"{key_prefix}_rj_3"] = LTC_JOINT_OPTS[2]
+        st.session_state[f"{key_prefix}_dementia"] = False
+
+    elif preset_name == "grade12":
+        # 중증 와상·간호(1~2등급) 예시: 전 항목 완전도움 + 전문 간호처치 + 마비·관절구축
+        for i in range(len(LTC_BODY_ITEMS)):
+            st.session_state[f"{key_prefix}_b_{i}"] = LTC_BODY_OPTS[2]
+        for idx in [0, 1, 2, 4, 5, 6]:
+            st.session_state[f"{key_prefix}_c_{idx}"] = True
+        for idx in [2, 3, 4, 10, 13]:
+            st.session_state[f"{key_prefix}_h_{idx}"] = True
+        for idx in [1, 3, 4, 6]:  # 흡인, 욕창, 경관영양, 도뇨
+            st.session_state[f"{key_prefix}_n_{idx}"] = True
+        for idx in [0, 1, 2]:
+            st.session_state[f"{key_prefix}_rm_{idx}"] = LTC_MOTOR_OPTS[2]
+        st.session_state[f"{key_prefix}_rm_3"] = LTC_MOTOR_OPTS[1]
+        for idx in [0, 3, 4]:
+            st.session_state[f"{key_prefix}_rj_{idx}"] = LTC_JOINT_OPTS[2]
+        for idx in [1, 2, 5]:
+            st.session_state[f"{key_prefix}_rj_{idx}"] = LTC_JOINT_OPTS[1]
+        st.session_state[f"{key_prefix}_dementia"] = True
+
+def _calc_52_scores(key_prefix):
+    body_vals = [LTC_BODY_VAL.get(st.session_state.get(f"{key_prefix}_b_{i}", LTC_BODY_OPTS[0]), 0) for i in range(len(LTC_BODY_ITEMS))]
+    cog_vals = [1 if st.session_state.get(f"{key_prefix}_c_{i}", False) else 0 for i in range(len(LTC_COG_ITEMS))]
+    beh_vals = [1 if st.session_state.get(f"{key_prefix}_h_{i}", False) else 0 for i in range(len(LTC_BEH_ITEMS))]
+    nurse_vals = [1 if st.session_state.get(f"{key_prefix}_n_{i}", False) else 0 for i in range(len(LTC_NURSE_ITEMS))]
+    motor_vals = [LTC_MOTOR_VAL.get(st.session_state.get(f"{key_prefix}_rm_{i}", LTC_MOTOR_OPTS[0]), 0) for i in range(len(LTC_REHAB_MOTOR_ITEMS))]
+    joint_vals = [LTC_JOINT_VAL.get(st.session_state.get(f"{key_prefix}_rj_{i}", LTC_JOINT_OPTS[0]), 0) for i in range(len(LTC_REHAB_JOINT_ITEMS))]
+    has_dementia = bool(st.session_state.get(f"{key_prefix}_dementia", False))
+
+    sum_body = sum(body_vals)
+    cnt_body = sum(1 for v in body_vals if v > 0)
+    sum_cog = sum(cog_vals)
+    sum_beh = sum(beh_vals)
+    sum_nurse = sum(nurse_vals)
+    sum_rehab = sum(motor_vals) + sum(joint_vals)
+    cnt_rehab = sum(1 for v in motor_vals + joint_vals if v > 0)
+
+    s_body = round((sum_body / 24.0) * 42.0, 1)
+    s_cog = round((sum_cog / 7.0) * 15.0, 1)
+    s_beh = round((sum_beh / 14.0) * 18.0, 1)
+    s_nurse = round((sum_nurse / 9.0) * 15.0, 1)
+    s_rehab = round((sum_rehab / 20.0) * 10.0, 1)
+
+    ratios = (sum_body / 24.0, sum_cog / 7.0, sum_beh / 14.0, sum_nurse / 9.0, sum_rehab / 20.0)
+    active_domains = sum(1 for r in ratios if r >= 0.35)
+    severe_domains = sum(1 for r in ratios if r >= 0.65)
+    nurse_bonus = 6.0 if sum_nurse >= 4 else (4.0 if sum_nurse >= 3 else (2.0 if sum_nurse >= 2 else 0.0))
+    synergy = round(max(0, active_domains - 2) * 2.5 + severe_domains * 2.5 + nurse_bonus, 1)
+
+    est_score = min(100.0, round(s_body + s_cog + s_beh + s_nurse + s_rehab + synergy, 1))
+    if est_score >= 95.0:
+        est_grade = "1등급"
+    elif est_score >= 75.0:
+        est_grade = "2등급"
+    elif est_score >= 60.0:
+        est_grade = "3등급"
+    elif est_score >= 51.0:
+        est_grade = "4등급"
+    elif est_score >= 45.0 and has_dementia:
+        est_grade = "5등급"
+    elif has_dementia:
+        est_grade = "인지지원등급"
+    else:
+        est_grade = "등급 외 (미인정)"
+
+    return {
+        "cnt_body": cnt_body, "s_body": s_body,
+        "cnt_cog": sum_cog, "s_cog": s_cog,
+        "cnt_beh": sum_beh, "s_beh": s_beh,
+        "cnt_nurse": sum_nurse, "s_nurse": s_nurse,
+        "cnt_rehab": cnt_rehab, "s_rehab": s_rehab,
+        "synergy": synergy, "est_score": est_score,
+        "est_grade": est_grade, "has_dementia": has_dementia,
+    }
+
+def render_52_item_simulator(facility_type, key_prefix="gsim52_main"):
+    init_flag = f"{key_prefix}_initialized"
+    if not st.session_state.get(init_flag, False):
+        _apply_52_preset(key_prefix, "grade3")
+        st.session_state[init_flag] = True
+
+    # 상단 원클릭 상태 프리셋 버튼 4종
+    p1, p2, p3, p4 = st.columns(4)
+    with p1:
+        if st.button("🔄 전체 초기화", key=f"{key_prefix}_pre_reset", use_container_width=True):
+            _apply_52_preset(key_prefix, "reset")
+            st.rerun()
+    with p2:
+        if st.button("🧠 초기 치매(5등급) 예시", key=f"{key_prefix}_pre_g5", use_container_width=True):
+            _apply_52_preset(key_prefix, "grade5")
+            st.rerun()
+    with p3:
+        if st.button("🦯 중등도 거동불편(3등급) 예시", key=f"{key_prefix}_pre_g3", use_container_width=True):
+            _apply_52_preset(key_prefix, "grade3")
+            st.rerun()
+    with p4:
+        if st.button("🛏️ 중증 와상·간호(1~2등급) 예시", key=f"{key_prefix}_pre_g12", use_container_width=True):
+            _apply_52_preset(key_prefix, "grade12")
+            st.rerun()
+
+    # 현재 상태 기준 영역별 요약 수치 선계산 (Expander 제목 실시간 반영)
+    sc_now = _calc_52_scores(key_prefix)
+
+    # ① 신체기능영역 (12항목)
+    with st.expander(f"① 신체기능영역 (12항목) — 도움 필요 {sc_now['cnt_body']}항목 / 환산 {sc_now['s_body']:.1f}점 (만점 42)", expanded=False):
+        bc1, bc2 = st.columns(2)
+        for i, item in enumerate(LTC_BODY_ITEMS):
+            with (bc1 if i % 2 == 0 else bc2):
+                st.selectbox(item, LTC_BODY_OPTS, key=f"{key_prefix}_b_{i}")
+
+    # ② 인지기능영역 (7항목)
+    with st.expander(f"② 인지기능영역 (7항목) — 해당 {sc_now['cnt_cog']}항목 / 환산 {sc_now['s_cog']:.1f}점 (만점 15)", expanded=False):
+        cc1, cc2 = st.columns(2)
+        for i, item in enumerate(LTC_COG_ITEMS):
+            with (cc1 if i % 2 == 0 else cc2):
+                st.checkbox(item, key=f"{key_prefix}_c_{i}")
+
+    # ③ 행동변화영역 (14항목)
+    with st.expander(f"③ 행동변화영역 (14항목) — 해당 {sc_now['cnt_beh']}항목 / 환산 {sc_now['s_beh']:.1f}점 (만점 18)", expanded=False):
+        hc1, hc2 = st.columns(2)
+        for i, item in enumerate(LTC_BEH_ITEMS):
+            with (hc1 if i % 2 == 0 else hc2):
+                st.checkbox(item, key=f"{key_prefix}_h_{i}")
+
+    # ④ 간호처치영역 (9항목 - 최근 2주간)
+    with st.expander(f"④ 간호처치영역 (9항목 · 최근 2주) — 해당 {sc_now['cnt_nurse']}항목 / 환산 {sc_now['s_nurse']:.1f}점 (만점 15)", expanded=False):
+        nc1, nc2 = st.columns(2)
+        for i, item in enumerate(LTC_NURSE_ITEMS):
+            with (nc1 if i % 2 == 0 else nc2):
+                st.checkbox(item, key=f"{key_prefix}_n_{i}")
+
+    # ⑤ 재활영역 (10항목: 운동장애 4 + 관절제한 6)
+    with st.expander(f"⑤ 재활영역 (10항목 · 운동 4 + 관절 6) — 이상 {sc_now['cnt_rehab']}항목 / 환산 {sc_now['s_rehab']:.1f}점 (만점 10)", expanded=False):
+        st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:4px;">▸ 운동장애 (4항목)</div>', unsafe_allow_html=True)
+        mc1, mc2 = st.columns(2)
+        for i, item in enumerate(LTC_REHAB_MOTOR_ITEMS):
+            with (mc1 if i % 2 == 0 else mc2):
+                st.selectbox(item, LTC_MOTOR_OPTS, key=f"{key_prefix}_rm_{i}")
+        st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin:8px 0 4px 0;">▸ 관절제한 (6항목)</div>', unsafe_allow_html=True)
+        jc1, jc2 = st.columns(2)
+        for i, item in enumerate(LTC_REHAB_JOINT_ITEMS):
+            with (jc1 if i % 2 == 0 else jc2):
+                st.selectbox(item, LTC_JOINT_OPTS, key=f"{key_prefix}_rj_{i}")
+
+    st.checkbox("🧠 의사소견서상 치매 진단 있음 (5등급 · 인지지원등급 판정 필수 요건)", key=f"{key_prefix}_dementia")
+
+    # 최종 점수 및 결과 카드 계산
+    sc = _calc_52_scores(key_prefix)
+    elig_txt, elig_kind = grade_facility_eligibility(sc["est_grade"], facility_type)
+    res_cls = "bonus-ok" if elig_kind == "ok" else ("bonus-none" if elig_kind == "warn" else "bonus-blocked")
+    except_note = ""
+    if facility_type in ["요양원", "노인요양공동생활가정"] and sc["est_grade"] in ["3등급", "4등급", "5등급"]:
+        except_note = '<div style="margin-top:6px; font-size:11.5px; color:#FDE68A;">※ 3~5등급 시설급여 예외 인정(가족 수발곤란·주거환경 열악·치매 문제행동 등) 시 입소 가능</div>'
+
+    st.markdown(
+        f"""
+        <div class="bonus-bar {res_cls}" style="margin-top:6px; padding:12px 14px;">
+            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; font-size:11.5px;">
+                <span style="background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.3); border-radius:6px; padding:2px 8px;">① 신체 <b>{sc['s_body']:.1f}</b>/42</span>
+                <span style="background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.3); border-radius:6px; padding:2px 8px;">② 인지 <b>{sc['s_cog']:.1f}</b>/15</span>
+                <span style="background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.3); border-radius:6px; padding:2px 8px;">③ 행동 <b>{sc['s_beh']:.1f}</b>/18</span>
+                <span style="background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.3); border-radius:6px; padding:2px 8px;">④ 간호 <b>{sc['s_nurse']:.1f}</b>/15</span>
+                <span style="background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.3); border-radius:6px; padding:2px 8px;">⑤ 재활 <b>{sc['s_rehab']:.1f}</b>/10</span>
+                <span style="background:rgba(30,58,138,0.55); border:1px solid rgba(96,165,250,0.4); border-radius:6px; padding:2px 8px;">중증·복합 보정 <b>+{sc['synergy']:.1f}</b></span>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>🎯 52항목 모의 산정 결과: <b style="font-size:15px;">예상 {sc['est_score']:.1f}점</b> → <b style="font-size:16px;">{sc['est_grade']}</b></div>
+                <div>현재 기관({facility_type}): <b>{elig_txt}</b></div>
+            </div>
+            {except_note}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.caption("※ 5개 영역 52개 조사표 항목 기반 상담용 모의 추정치이며, 실제 등급은 국민건강보험공단 방문조사·의사소견서 및 등급판정위원회 의결로 최종 확정됩니다.")
+
 @st.dialog("🏅 장기요양 1~5등급 판정 기준 및 근거 법령", width="large")
 def show_grade_criteria_dialog(facility_type):
     st.caption(f"현재 선택 기관: **{facility_type}** · 노인장기요양보험법 시행령 제7조 기준")
-    rows = []
-    for g, rng, desc in GRADE_CRITERIA_ROWS:
-        elig_txt, _ = grade_facility_eligibility(g, facility_type)
-        rows.append({"등급": g, "요양인정점수 구간": rng, "심신 상태 기준": desc, f"{facility_type} 이용 여부": elig_txt})
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
-    if facility_type in ["요양원", "노인요양공동생활가정"]:
-        st.info("🏥 **3~5등급 시설급여 예외 인정 사유**: ① 동일 세대 가족의 수발 곤란(직장·질병·고령 등), ② 주거환경 열악, ③ 치매 문제행동(배회·폭력 등)으로 재가 보호 곤란, ④ 기타 등급판정위원회 인정 사유")
-    st.markdown("---")
-    st.markdown("**⚖️ 근거 법령 최신 원문 (국가법령정보 API 실시간 연동)**")
-    render_grade_law_articles_inline()
+    dtab1, dtab2 = st.tabs(["📋 등급 판정 기준표 · 근거 법령", "🧮 52개 전 항목 모의 판정 시뮬레이터"])
+    with dtab1:
+        rows = []
+        for g, rng, desc in GRADE_CRITERIA_ROWS:
+            elig_txt, _ = grade_facility_eligibility(g, facility_type)
+            rows.append({"등급": g, "요양인정점수 구간": rng, "심신 상태 기준": desc, f"{facility_type} 이용 여부": elig_txt})
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+        if facility_type in ["요양원", "노인요양공동생활가정"]:
+            st.info("🏥 **3~5등급 시설급여 예외 인정 사유**: ① 동일 세대 가족의 수발 곤란(직장·질병·고령 등), ② 주거환경 열악, ③ 치매 문제행동(배회·폭력 등)으로 재가 보호 곤란, ④ 기타 등급판정위원회 인정 사유")
+        st.markdown("---")
+        st.markdown("**⚖️ 근거 법령 최신 원문 (국가법령정보 API 실시간 연동)**")
+        render_grade_law_articles_inline()
+    with dtab2:
+        render_52_item_simulator(facility_type, key_prefix="gsim52_dlg")
 
 def render_grade_criteria_section(facility_type):
     with st.container(border=True):
@@ -1853,7 +2119,7 @@ def render_grade_criteria_section(facility_type):
                 show_grade_law_dialog()
         st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
 
-        left_c, right_c = st.columns([1.0, 1.05], gap="medium")
+        left_c, right_c = st.columns([0.95, 1.15], gap="medium")
 
         with left_c:
             with st.container(border=True):
@@ -1902,7 +2168,7 @@ def render_grade_criteria_section(facility_type):
 
         with right_c:
             with st.container(border=True):
-                st.markdown('<div class="section-title" style="font-size:15px;">🧭 점수 산정 4단계 &amp; 5개 영역(52항목) 모의 판정 시뮬레이터</div>', unsafe_allow_html=True)
+                st.markdown('<div class="section-title" style="font-size:15px;">🧭 점수 산정 4단계 &amp; 5개 영역 52개 전 항목 모의 판정 시뮬레이터</div>', unsafe_allow_html=True)
                 st.markdown(
                     """
                     <div class="step-flow">
@@ -1917,49 +2183,7 @@ def render_grade_criteria_section(facility_type):
                     """,
                     unsafe_allow_html=True,
                 )
-                sc1, sc2 = st.columns(2)
-                with sc1:
-                    s_body = st.slider("① 신체기능 (12항목 · 옷입기/이동/식사)", 0, 100, 55, 5, key="gsim_body")
-                    s_cog = st.slider("② 인지기능 (7항목 · 기억력/지남력)", 0, 100, 40, 5, key="gsim_cog")
-                    s_beh = st.slider("③ 행동변화 (14항목 · 망상/배회/불안)", 0, 100, 35, 5, key="gsim_beh")
-                with sc2:
-                    s_nurse = st.slider("④ 간호처치 (9항목 · 욕창/튜브/투약)", 0, 100, 30, 5, key="gsim_nurse")
-                    s_rehab = st.slider("⑤ 재활영역 (10항목 · 관절/운동장애)", 0, 100, 45, 5, key="gsim_rehab")
-                    has_dementia = st.checkbox("🧠 의사소견서상 치매 진단 있음", value=False, key="gsim_dementia")
-
-                raw_score = s_body * 0.45 + s_cog * 0.15 + s_beh * 0.15 + s_nurse * 0.15 + s_rehab * 0.10
-                severe_cnt = sum(1 for v in (s_body, s_cog, s_beh, s_nurse, s_rehab) if v >= 70)
-                est_score = min(100.0, round(raw_score + severe_cnt * 1.5, 1))
-
-                if est_score >= 95.0:
-                    est_grade = "1등급"
-                elif est_score >= 75.0:
-                    est_grade = "2등급"
-                elif est_score >= 60.0:
-                    est_grade = "3등급"
-                elif est_score >= 51.0:
-                    est_grade = "4등급"
-                elif est_score >= 45.0 and has_dementia:
-                    est_grade = "5등급"
-                elif has_dementia:
-                    est_grade = "인지지원등급"
-                else:
-                    est_grade = "등급 외 (미인정)"
-
-                elig_txt, elig_kind = grade_facility_eligibility(est_grade, facility_type)
-                res_cls = "bonus-ok" if elig_kind == "ok" else ("bonus-none" if elig_kind == "warn" else "bonus-blocked")
-                st.markdown(
-                    f"""
-                    <div class="bonus-bar {res_cls}" style="margin-top:8px;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                            <div>🎯 모의 산정 결과: <b>예상 {est_score:.1f}점</b> → <b style="font-size:15px;">{est_grade}</b></div>
-                            <div>{facility_type}: <b>{elig_txt}</b></div>
-                        </div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-                st.caption("※ 상담용 모의 추정치이며, 실제 등급은 국민건강보험공단 방문조사·의사소견서 및 등급판정위원회 의결로 최종 확정됩니다.")
+                render_52_item_simulator(facility_type, key_prefix="gsim52_main")
 
 FORM_ARCHIVE_COLUMNS = ["저장일시", "문서번호", "기관유형", "서식종류", "대상자/제목", "주요금액요약", "상세JSON데이터"]
 
