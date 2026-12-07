@@ -1952,14 +1952,45 @@ def render_form_payslip_a4(d):
     """
     return wrap_a4_html(inner)
 
+def wrap_a4_pages_html(pages_list):
+    sheets = []
+    for idx, inner in enumerate(pages_list):
+        cls = "a4-sheet page-break" if idx > 0 else "a4-sheet"
+        sheets.append(f'<div class="{cls}">{inner}</div>')
+    extra_css = """
+    .page-break { margin-top: 18px; }
+    .warn-banner { border: 2px solid #C0392B; background: #FEF2F2; color: #991B1B; padding: 10px 13px; border-radius: 6px; font-size: 12.5px; font-weight: 700; line-height: 1.55; margin-bottom: 12px; }
+    @media print {
+        .page-break { margin-top: 0 !important; page-break-before: always; break-before: page; }
+    }
+    """
+    return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>{A4_BASE_CSS}{extra_css}</style></head><body>
+    <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
+    {"".join(sheets)}</body></html>"""
+
 def render_form_transfer_a4(d):
     ratio_ok = float(d["direct_ratio"]) >= float(d["mandatory_ratio_pct"])
-    ratio_txt = f"<span class='badge-ok'>충족 ({d['direct_ratio']:.1f}% ≥ {d['mandatory_ratio_pct']:.1f}%)</span>" if ratio_ok else f"<span class='badge-warn'>미달 주의 ({d['direct_ratio']:.1f}% < {d['mandatory_ratio_pct']:.1f}%)</span>"
-    inner = f"""
+    ratio_txt = f"<span class='badge-ok'>✅ 충족 ({d['direct_ratio']:.1f}% ≥ {d['mandatory_ratio_pct']:.1f}%)</span>" if ratio_ok else f"<span class='badge-warn'>🚨 미달 ({d['direct_ratio']:.1f}% < {d['mandatory_ratio_pct']:.1f}%)</span>"
+    annual_budget = int(d["annual_budget"])
+    prior_spent = int(d["prior_spent"])
+    transfer_amt = int(d["transfer_amount"])
+    remain_budget = annual_budget - prior_spent - transfer_amt
+    remain_cls = "badge-warn" if remain_budget < 0 else "badge-ok"
+    remain_note = " (예산 초과 — 추경 필요)" if remain_budget < 0 else ""
+
+    warn_html = ""
+    if not ratio_ok:
+        warn_html = (
+            f"<div class='warn-banner'>🚨 주의: 법정 인건비 의무비율 미달 상태입니다 "
+            f"(현재 {d['direct_ratio']:.1f}% / 법정 기준 {d['mandatory_ratio_pct']:.1f}%). "
+            f"미달 해소 전 기타전출금 집행 시 지자체 지도점검 행정처분 위험이 있으므로 보류를 권장합니다.</div>"
+        )
+
+    page1 = f"""
     <div class="doc-header">
-        <h1 class="doc-title">기타전출금 지출 품의서 및 운영위원회 보고서</h1>
-        <div class="doc-sub">사회복지법인 및 사회복지시설 재무·회계 규칙 준수 양식</div>
-        <div class="doc-meta"><span>기관명: {html.escape(d['agency_name'])} ({html.escape(d['facility_type'])})</span><span>작성일: {html.escape(d['doc_date'])}</span></div>
+        <h1 class="doc-title">기타전출금 지출 품의서</h1>
+        <div class="doc-sub">회계 철 보관용 · 사회복지법인 및 사회복지시설 재무·회계 규칙</div>
+        <div class="doc-meta"><span>문서번호: {html.escape(d['doc_no'])} · 기관명: {html.escape(d['agency_name'])} ({html.escape(d['facility_type'])})</span><span>작성일: {html.escape(d['doc_date'])}</span></div>
     </div>
 
     <div class="approval-wrap">
@@ -1969,31 +2000,103 @@ def render_form_transfer_a4(d):
         </table>
     </div>
 
-    <h3>1. 지출 품의 개요</h3>
+    {warn_html}
+
+    <h3>1. 예산 대비 집행 내역표</h3>
     <table>
-        <tr><th style="width:22%;">회계 과목 (목)</th><td style="width:28%;"><strong>기타전출금 (세출예산)</strong></td><th style="width:22%;">전출 예정일</th><td style="width:28%;">{html.escape(d['transfer_date'])}</td></tr>
-        <tr><th>당월 기관 예상 순수익</th><td class="num">{int(d['net_profit']):,}원</td><th>금회 전출 예정 금액</th><td class="num" style="font-size:13px; font-weight:bold; color:#1F4E78;">{int(d['transfer_amount']):,}원</td></tr>
-        <tr><th>법정 인건비 의무비율</th><td colspan="3">{ratio_txt}</td></tr>
+        <thead>
+            <tr><th style="width:22%;">회계과목 (관·항·목)</th><th style="width:19%;">연간 예산액</th><th style="width:19%;">기집행 누계액</th><th style="width:20%;">금회 품의액</th><th style="width:20%;">집행 후 예산 잔액</th></tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td class="center"><strong>세출 &gt; 기타전출금</strong></td>
+                <td class="num">{annual_budget:,}원</td>
+                <td class="num">{prior_spent:,}원</td>
+                <td class="num" style="color:#1F4E78; font-weight:800;">{transfer_amt:,}원</td>
+                <td class="num"><span class="{remain_cls}">{remain_budget:,}원{remain_note}</span></td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h3>2. 지급 계좌 정보</h3>
+    <table>
+        <tr><th style="width:18%;">지급 방법</th><td class="center" style="width:32%;"><strong>계좌이체</strong> (전출 예정일: {html.escape(d['transfer_date'])})</td><th style="width:18%;">은행명</th><td class="center" style="width:32%;">{html.escape(d['bank_name'])}</td></tr>
+        <tr><th>계좌번호</th><td class="center"><strong>{html.escape(d['account_no'])}</strong></td><th>예금주 (대표자)</th><td class="center"><strong>{html.escape(d['account_holder'])}</strong></td></tr>
         <tr><th>전출 사유 및 내역</th><td colspan="3">{html.escape(d['reason'])}</td></tr>
     </table>
 
-    <h3>2. 운영위원회 보고서 초안</h3>
-    <div class="clause-box">
-        <strong>1) 보고 안건</strong>: {html.escape(d['doc_date'][:7])} 장기요양기관 운영 수익금(기타전출금) 집행 보고의 건<br>
-        <strong>2) 재정 건전성 검토</strong>: 본 기관은 당월 기준 법정 인건비 의무 지출 비율 및 종사자 법정 배치기준을 점검하였으며, 비급여 식재료비·후원금·퇴직적립금 전용계좌 자금은 전출 재원에서 일체 제외하였음.<br>
-        <strong>3) 집행 계획</strong>: 세출예산(또는 추가경정예산)에 편성된 '기타전출금' 범위 내에서 금 <strong>{int(d['transfer_amount']):,}원</strong>을 대표자 지정 계좌로 적법하게 지출결의 및 이체하고자 함.<br>
-        <strong>4) 비고</strong>: 관할 지자체 예산·결산 승인 및 희망이음(W4C) 회계 보고 절차 준수.
+    <h3>3. 재정 건전성 및 법정 기준 사전 검증</h3>
+    <table>
+        <thead><tr><th style="width:8%;">확인</th><th style="width:34%;">사전 검증 항목</th><th style="width:58%;">점검 결과 및 확인 내용</th></tr></thead>
+        <tbody>
+            <tr><td class="center">{'☑' if ratio_ok else '☐'}</td><td><strong>법정 인건비 의무비율 충족 여부</strong></td><td>{ratio_txt}</td></tr>
+            <tr><td class="center">☑</td><td><strong>전출 금지 재원 제외 확인</strong></td><td>비급여 식재료비 · 후원금 · 퇴직적립금 전용계좌 자금 일체 미포함 확인</td></tr>
+            <tr><td class="center">☑</td><td><strong>예산 편성 및 증빙 보관 확인</strong></td><td>세출예산(또는 추경) 편성 범위 내 집행 · 지출결의서 및 이체확인증 5년 보관</td></tr>
+        </tbody>
+    </table>
+
+    <div class="footer-note">※ 본 지출 품의서는 회계 철에 지출결의서·통장 이체확인증과 함께 편철하여 5년간 보관하십시오.</div>
+    """
+
+    ym_parts = d["doc_date"].split("-")
+    ym_kor = f"{ym_parts[0]}년 {int(ym_parts[1])}월" if len(ym_parts) >= 2 else d["doc_date"][:7]
+    small_note = ""
+    if d.get("facility_type") == "노인요양공동생활가정" or int(d.get("current_n", 0)) < 10:
+        small_note = "<div class='footer-note' style='color:#1F4E78; font-weight:600;'>※ 정원 10인 미만 시설은 운영위원회 의무 설치 대상은 아니나, 감사 대비 투명성 확보를 위해 내부 회의록·보고서 비치를 권장합니다.</div>"
+
+    page2 = f"""
+    <div class="doc-header">
+        <h1 class="doc-title">제 {int(d['meeting_no'])}차 운영위원회 보고 안건서 및 회의록</h1>
+        <div class="doc-sub">운영위원회 철 보관용 · 장기요양기관 투명 회계 운영 보고</div>
+        <div class="doc-meta"><span>기관명: {html.escape(d['agency_name'])} ({html.escape(d['facility_type'])})</span><span>회의일: {html.escape(d['meeting_datetime'])}</span></div>
     </div>
 
-    <h3>3. 필수 사전 체크 확인</h3>
+    <h3>1. 회의 개요 및 안건</h3>
     <table>
-        <tr><td class="center" style="width:8%;">☑</td><td>세출예산(또는 추경예산) '기타전출금' 과목 편성 및 관할 지자체 보고 완료</td></tr>
-        <tr><td class="center">☑</td><td>비급여 식재료비 · 후원금 · 퇴직적립금 전용계좌 자금 미포함 확인</td></tr>
-        <tr><td class="center">☑</td><td>운영위원회 보고 회의록 및 지출결의서 · 통장 이체 확인증 5년 보관 예정</td></tr>
+        <tr><th style="width:18%;">회의 일시</th><td style="width:32%;">{html.escape(d['meeting_datetime'])}</td><th style="width:18%;">회의 장소</th><td style="width:32%;">{html.escape(d['meeting_place'])}</td></tr>
+        <tr><th>참석 현황</th><td>재적 위원 <strong>{int(d['total_members'])}명</strong> 중 참석 <strong>{int(d['present_members'])}명</strong></td><th>보고 안건명</th><td><strong>{ym_kor} 운영 잉여금(기타전출금) 집행 보고의 건</strong></td></tr>
     </table>
-    <div class="footer-note">※ 본 문서는 지자체 지도점검 대비 적법 회계처리용 초안이며, 실제 이체 전 관할 시·군·구 예산 승인 여부를 반드시 확인하십시오.</div>
+
+    <h3>2. 당월 수지 현황 및 전출 보고 내용</h3>
+    <table>
+        <thead><tr><th style="width:25%;">당월 총매출</th><th style="width:25%;">당월 총지출</th><th style="width:25%;">당월 예상 순수익</th><th style="width:25%;">금회 기타전출금 예정액</th></tr></thead>
+        <tbody>
+            <tr>
+                <td class="num">{int(d['total_revenue']):,}원</td>
+                <td class="num">{int(d['total_expense']):,}원</td>
+                <td class="num" style="font-weight:700;">{int(d['net_profit']):,}원</td>
+                <td class="num" style="color:#1F4E78; font-weight:800;">{transfer_amt:,}원</td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="clause-box">
+        • <strong>전출 근거</strong>: 관할 지자체에 보고된 세출예산 '기타전출금' 편성 범위(연간 {annual_budget:,}원 / 집행 후 잔액 {remain_budget:,}원) 내 적법 집행.<br>
+        • <strong>법정 기준 준수 여부</strong>: 법정 인건비 의무비율 {ratio_txt}, 종사자 법정 배치기준 점검 완료, 비급여 식재료비·후원금·퇴직적립금 미포함.<br>
+        • <strong>심의·보고 결과 및 위원 주요 의견</strong>: {html.escape(d['committee_opinion'])}
+    </div>
+
+    <h3>3. 참석 운영위원 성명 및 서명(날인)</h3>
+    <table>
+        <thead><tr><th style="width:22%;">직위 / 구분</th><th style="width:28%;">성명</th><th style="width:22%;">서명 (날인)</th><th style="width:28%;">비고</th></tr></thead>
+        <tbody>
+            <tr><td class="center">위원장</td><td></td><td class="center">(인)</td><td></td></tr>
+            <tr><td class="center">시설 대표</td><td></td><td class="center">(인)</td><td></td></tr>
+            <tr><td class="center">보호자 대표 1</td><td></td><td class="center">(인)</td><td></td></tr>
+            <tr><td class="center">보호자 대표 2</td><td></td><td class="center">(인)</td><td></td></tr>
+            <tr><td class="center">종사자 대표</td><td></td><td class="center">(인)</td><td></td></tr>
+            <tr><td class="center">지역사회 인사</td><td></td><td class="center">(인)</td><td></td></tr>
+        </tbody>
+    </table>
+    {small_note}
+    <div class="footer-note">※ 본 회의록은 운영위원회 철에 보관하며, 지자체 지도점검 및 평가 시 투명한 회계 운영 증빙으로 활용합니다.</div>
     """
-    return wrap_a4_html(inner)
+
+    scope = d.get("doc_scope", "2종 일괄 출력 (A4 2장)")
+    if scope.startswith("품의서만"):
+        return wrap_a4_pages_html([page1])
+    if scope.startswith("운영위"):
+        return wrap_a4_pages_html([page2])
+    return wrap_a4_pages_html([page1, page2])
 
 def render_form_care_contract_a4(d):
     care_total = int(d["care_total"])
@@ -2048,7 +2151,7 @@ def show_saved_form_dialog(doc_no, form_type, target_title, saved_at, html_conte
     components.html(html_content, height=780, scrolling=True)
 
 def render_forms_center_tab(
-    gsheets_connected, facility_type, net_profit, director_gross_pay,
+    gsheets_connected, facility_type, total_revenue, total_expense, net_profit, current_n, director_gross_pay,
     direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees
 ):
     if "active_form_idx" not in st.session_state:
@@ -2150,23 +2253,70 @@ def render_forms_center_tab(
 
     elif active_idx == 2:
         with st.container(border=True):
-            st.markdown(f'<div class="section-title"><span class="section-num">3</span> 기타전출금 품의서 입력 ({facility_type})</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="section-title"><span class="section-num">3</span> 기타전출금 품의서 · 운영위원회 보고서 입력 ({facility_type})</div>', unsafe_allow_html=True)
+            t_scope = st.radio(
+                "출력 양식 선택",
+                ["2종 일괄 출력 (A4 2장)", "품의서만 출력 (회계 철)", "운영위 보고서만 출력 (운영위 철)"],
+                horizontal=True,
+                key="ft_doc_scope",
+            )
             r1c1, r1c2, r1c3, r1c4 = st.columns(4)
             with r1c1:
                 t_agency = st.text_input("기관명", value=default_agency, key=f"ft_agency_{facility_type}")
             with r1c2:
-                t_date = st.date_input("품의·보고일", value=date.today(), key="ft_date")
+                t_date = st.date_input("작성일 (품의일)", value=date.today(), key="ft_date")
             with r1c3:
                 t_tr_date = st.date_input("전출 예정일", value=date.today(), key="ft_tr_date")
             with r1c4:
-                t_amt = st.number_input("전출 예정 금액 (원)", min_value=0, value=max(0, int(net_profit)), step=100000, key=f"ft_amt_{facility_type}")
+                t_amt = st.number_input("금회 전출 품의액 (원)", min_value=0, value=max(0, int(net_profit)), step=100000, key=f"ft_amt_{facility_type}")
                 st.markdown(f'<div class="sidebar-amt">{t_amt:,} 원</div>', unsafe_allow_html=True)
-            r2c1, r2c2 = st.columns([2.4, 1.6], vertical_alignment="bottom")
+
+            r2c1, r2c2, r2c3, r2c4 = st.columns(4)
             with r2c1:
-                t_reason = st.text_input("전출 사유", value="당월 장기요양기관 정상 운영에 따른 결산 잉여금(기타전출금)의 적법한 대표자 전출 집행", key="ft_reason")
-            d_obj = {"agency_name": t_agency, "facility_type": facility_type, "doc_date": t_date.strftime("%Y-%m-%d"), "transfer_date": t_tr_date.strftime("%Y-%m-%d"), "net_profit": int(net_profit), "transfer_amount": int(t_amt), "direct_ratio": float(direct_ratio_val), "mandatory_ratio_pct": float(mandatory_ratio_pct), "reason": t_reason}
-            a4_html = render_form_transfer_a4(d_obj)
+                default_annual = max(int(net_profit) * 12, 12000000)
+                t_budget = st.number_input("연간 기타전출금 예산액 (원)", min_value=0, value=default_annual, step=1000000, key=f"ft_budget_{facility_type}")
+                st.markdown(f'<div class="sidebar-amt">{t_budget:,} 원</div>', unsafe_allow_html=True)
             with r2c2:
+                t_prior = st.number_input("기집행 누계액 (원)", min_value=0, value=0, step=500000, key=f"ft_prior_{facility_type}")
+                st.markdown(f'<div class="sidebar-amt">{t_prior:,} 원</div>', unsafe_allow_html=True)
+            with r2c3:
+                t_bank = st.text_input("지급 은행명", value="국민은행", key="ft_bank")
+            with r2c4:
+                t_acct = st.text_input("계좌번호", value="123456-01-789012", key="ft_acct")
+
+            r3c1, r3c2, r3c3, r3c4 = st.columns(4)
+            with r3c1:
+                t_holder = st.text_input("예금주 (대표자)", value="홍대표", key="ft_holder")
+            with r3c2:
+                t_meet_no = st.number_input("운영위원회 회차 (제 O차)", min_value=1, max_value=100, value=4, step=1, key="ft_meet_no")
+            with r3c3:
+                t_meet_dt = st.text_input("회의 일시", value=f"{date.today().strftime('%Y-%m-%d')} 14:00", key="ft_meet_dt")
+            with r3c4:
+                t_meet_place = st.text_input("회의 장소", value="기관 회의실", key="ft_meet_place")
+
+            r4c1, r4c2, r4c3, r4c4 = st.columns([0.7, 0.7, 1.8, 1.4], vertical_alignment="bottom")
+            with r4c1:
+                t_tot_m = st.number_input("재적 위원 (명)", min_value=1, max_value=20, value=6, step=1, key="ft_tot_m")
+            with r4c2:
+                t_pre_m = st.number_input("참석 위원 (명)", min_value=1, max_value=20, value=5, step=1, key="ft_pre_m")
+            with r4c3:
+                t_reason = st.text_input("전출 사유", value="당월 장기요양기관 정상 운영에 따른 결산 잉여금(기타전출금)의 적법한 대표자 전출 집행", key="ft_reason")
+            t_opinion = st.text_input("운영위원회 심의·보고 결과 및 주요 의견", value="세출예산 편성 범위 및 법정 기준 준수 여부를 확인하고 원안대로 보고·접수함.", key="ft_opinion")
+
+            t_doc_no = f"TR-{t_date.strftime('%Y%m%d')}-001"
+            d_obj = {
+                "doc_no": t_doc_no, "doc_scope": t_scope, "agency_name": t_agency, "facility_type": facility_type,
+                "current_n": int(current_n), "doc_date": t_date.strftime("%Y-%m-%d"), "transfer_date": t_tr_date.strftime("%Y-%m-%d"),
+                "total_revenue": int(total_revenue), "total_expense": int(total_expense), "net_profit": int(net_profit),
+                "transfer_amount": int(t_amt), "annual_budget": int(t_budget), "prior_spent": int(t_prior),
+                "bank_name": t_bank, "account_no": t_acct, "account_holder": t_holder,
+                "meeting_no": int(t_meet_no), "meeting_datetime": t_meet_dt, "meeting_place": t_meet_place,
+                "total_members": int(t_tot_m), "present_members": int(t_pre_m),
+                "direct_ratio": float(direct_ratio_val), "mandatory_ratio_pct": float(mandatory_ratio_pct),
+                "reason": t_reason, "committee_opinion": t_opinion,
+            }
+            a4_html = render_form_transfer_a4(d_obj)
+            with r4c4:
                 bc1, bc2 = st.columns(2)
                 with bc1:
                     if st.button("📝 임시저장 (미리보기)", key="draft_form_2", use_container_width=True):
@@ -2174,10 +2324,11 @@ def render_forms_center_tab(
                         st.info(f"📝 임시저장 및 미리보기 반영 완료 ({st.session_state['form_drafts'][f'2_{facility_type}']}) — 확인 후 [최종 누적 저장]을 누르세요.")
                 with bc2:
                     if st.button("💾 최종 누적 저장", key="save_form_2", use_container_width=True, type="primary"):
-                        doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{t_agency} ({t_date.strftime('%Y-%m')})", f"전출 {t_amt:,}원", d_obj, a4_html)
+                        doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, f"{form_type_full} ({t_scope.split(' ')[0]})", f"{t_agency} ({t_date.strftime('%Y-%m')})", f"전출 {t_amt:,}원", d_obj, a4_html)
                         st.session_state["form_drafts"].pop(f"2_{facility_type}", None)
                         st.success(f"✅ 최종 누적 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
-        components.html(a4_html, height=1120, scrolling=True)
+        preview_h = 1520 if t_scope.startswith("2종") else 1120
+        components.html(a4_html, height=preview_h, scrolling=True)
 
     else:
         with st.container(border=True):
@@ -2748,6 +2899,6 @@ with tab_audit:
 
 with tab_forms:
     render_forms_center_tab(
-        gsheets_connected, facility_type, net_profit, director_gross_pay,
+        gsheets_connected, facility_type, total_revenue, total_expense, net_profit, current_n, director_gross_pay,
         direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees
     )
