@@ -1380,12 +1380,12 @@ def render_a4_report(
         .no-print {{ text-align: right; max-width: 210mm; margin: 0 auto 10px auto; }}
         .print-btn {{ background: {accent}; color: #fff; border: none; padding: 10px 22px; font-size: 14.5px; font-weight: bold; border-radius: 7px; cursor: pointer; }}
         .a4-sheet {{ width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 14mm 14mm; box-sizing: border-box; box-shadow: 0 4px 18px rgba(15,23,42,0.16); border-radius: 4px; }}
-        .doc-header {{ border-bottom: 3px solid {accent}; padding-bottom: 10px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; }}
-        .doc-title {{ font-size: 23px; font-weight: 800; color: {accent}; margin: 0; }}
-        .doc-meta {{ font-size: 12.5px; color: #334155; text-align: right; line-height: 1.6; }}
-        h3 {{ font-size: 15.5px; color: {accent}; margin: 16px 0 8px 0; border-left: 5px solid {accent}; padding-left: 8px; }}
-        table {{ width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 10px; }}
-        th, td {{ border: 1px solid #94A3B8; padding: 7px 10px; line-height: 1.5; }}
+        .doc-header {{ text-align: center; border-bottom: 2.5px solid {accent}; padding: 6px 10px 12px 10px; margin-bottom: 16px; background: {sub_bg}; border-radius: 4px 4px 0 0; }}
+        .doc-title {{ font-size: 24px; font-weight: 800; color: {accent}; margin: 0; letter-spacing: 0.03em; }}
+        .doc-meta {{ display: flex; justify-content: space-between; font-size: 12px; color: #334155; font-weight: 600; margin-top: 8px; padding-top: 6px; border-top: 1px solid #CBD5E1; }}
+        h3 {{ font-size: 15px; color: {accent}; margin: 16px 0 8px 0; border-left: 5px solid {accent}; padding: 3px 0 3px 10px; background: {sub_bg}; }}
+        table {{ width: 100%; border-collapse: collapse; border: 1.5px solid #334155 !important; font-size: 13px; margin-bottom: 10px; }}
+        th, td {{ border: 1px solid #475569 !important; padding: 7px 10px; line-height: 1.45; }}
         th {{ background: {sub_bg}; font-weight: bold; text-align: center; }}
         .num {{ text-align: right; }} .center {{ text-align: center; }} .total-row {{ background: {sub_bg}; font-weight: bold; }}
         .profit-box {{ margin-top: 14px; border: 2px solid {accent}; border-radius: 6px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; background: {sub_bg}; }}
@@ -1395,7 +1395,7 @@ def render_a4_report(
     </style></head><body>
         <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
         <div class="a4-sheet">
-            <div class="doc-header"><h1 class="doc-title">{facility_name} 월간 수지분석 리포트</h1><div class="doc-meta">작성일: {today_str}<br>적용기준: 2026년 장기요양급여 고시</div></div>
+            <div class="doc-header"><h1 class="doc-title">{facility_name} 월간 수지분석 리포트</h1><div class="doc-meta"><span>적용기준: 2026년 장기요양급여 고시</span><span>작성일: {today_str}</span></div></div>
             <h3>1. 기관 개요 및 운영 기준</h3>
             <table><tr><th style="width:20%;">기관 유형</th><td class="center" style="width:30%;">{facility_type}</td><th style="width:20%;">기준 수급자(현원)</th><td class="center" style="width:30%;"><strong>{current_n}명</strong></td></tr>
             <tr><th>월 평균 이용일수</th><td class="center">{avg_days}일</td><th>인건비 비중</th><td class="center"><strong>{labor_ratio:.1f}%</strong> (총매출 대비)</td></tr></table>
@@ -1661,38 +1661,39 @@ FORM_ARCHIVE_COLUMNS = ["저장일시", "문서번호", "기관유형", "서식�
 
 A4_BASE_CSS = """
 @page { size: A4 portrait; margin: 10mm; }
+* { box-sizing: border-box; }
 body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .no-print { text-align: right; max-width: 210mm; margin: 0 auto 10px auto; }
 .print-btn { background: #1F4E78; color: #fff; border: none; padding: 10px 22px; font-size: 14.5px; font-weight: bold; border-radius: 7px; cursor: pointer; box-shadow: 0 2px 6px rgba(15,23,42,0.2); }
 .print-btn:hover { background: #163A59; }
-.a4-sheet { width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 14mm 14mm; box-sizing: border-box; box-shadow: 0 4px 18px rgba(15,23,42,0.16); border-radius: 4px; }
-.doc-header { border-bottom: 3px solid #1F4E78; padding-bottom: 10px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
-.doc-title { font-size: 23px; font-weight: 800; color: #1F4E78; margin: 0; letter-spacing: -0.4px; }
-.doc-sub { font-size: 13px; color: #475569; margin-top: 5px; }
-.doc-meta { font-size: 12.5px; color: #334155; text-align: right; line-height: 1.6; white-space: nowrap; }
-h3 { font-size: 15.5px; color: #1F4E78; margin: 18px 0 8px 0; border-left: 5px solid #1F4E78; padding-left: 9px; }
-table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 12px; }
-th, td { border: 1px solid #94A3B8; padding: 8px 10px; line-height: 1.55; }
-th { background: #EDF4FA; font-weight: bold; text-align: center; color: #0F172A; }
-.num { text-align: right; } .center { text-align: center; }
-.total-row { background: #E2EEF9; font-weight: bold; }
-.kpi-strip { display: flex; gap: 10px; margin: 14px 0; }
-.kpi-box { flex: 1; border: 1px solid #94A3B8; border-top: 4px solid #1F4E78; border-radius: 6px; padding: 10px 12px; background: #F8FAFC; }
-.kpi-box .kl { font-size: 11.5px; color: #475569; font-weight: 600; }
-.kpi-box .kv { font-size: 17px; font-weight: 800; color: #0F172A; margin-top: 4px; }
-.clause-box { border: 1px solid #94A3B8; border-radius: 6px; padding: 12px 14px; background: #F8FAFC; font-size: 13px; line-height: 1.75; margin-bottom: 12px; }
-.badge-ok { color: #0B6E4F; font-weight: bold; }
-.badge-warn { color: #C0392B; font-weight: bold; }
-.sign-grid { margin-top: 22px; display: flex; justify-content: space-between; gap: 16px; font-size: 13px; }
-.sign-card { flex: 1; border: 1px solid #94A3B8; padding: 14px 16px; border-radius: 6px; line-height: 2.0; }
-.approval-wrap { display: flex; justify-content: flex-end; margin-bottom: 14px; }
-.approval-tbl { width: 56%; }
-.approval-tbl td { height: 44px; text-align: center; }
-.footer-note { margin-top: 16px; font-size: 11.5px; color: #475569; line-height: 1.6; border-top: 1px dashed #94A3B8; padding-top: 8px; }
+.a4-sheet { width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 13mm 13mm; border: 1.5px solid #CBD5E1; border-top: 6px solid #1F4E78; box-shadow: 0 6px 22px rgba(15,23,42,0.16); border-radius: 4px; }
+.doc-header { text-align: center; padding: 6px 10px 14px 10px; margin-bottom: 16px; border-bottom: 2.5px solid #1F4E78; background: linear-gradient(180deg, #F8FBFF 0%, #FFFFFF 100%); }
+.doc-title { font-size: 24px; font-weight: 800; color: #0F2942; margin: 0; letter-spacing: 0.04em; line-height: 1.3; }
+.doc-sub { display: inline-block; font-size: 12px; font-weight: 600; color: #1F4E78; background: #E8F1FA; border: 1px solid #BFDBFE; border-radius: 999px; padding: 3px 14px; margin-top: 8px; }
+.doc-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid #CBD5E1; font-size: 12px; color: #334155; font-weight: 600; }
+h3 { font-size: 15px; color: #0F2942; margin: 16px 0 8px 0; border-left: 5px solid #1F4E78; padding: 3px 0 3px 10px; background: #F1F6FB; }
+table { width: 100%; border-collapse: collapse; border: 1.5px solid #334155 !important; font-size: 13px; margin-bottom: 12px; }
+th, td { border: 1px solid #475569 !important; padding: 7px 10px; line-height: 1.45; vertical-align: middle; }
+th { background: #EDF4FA; font-weight: 700; text-align: center; color: #0F172A; white-space: nowrap; }
+.num { text-align: right; white-space: nowrap; } .center { text-align: center; } .nowrap { white-space: nowrap; }
+.total-row { background: #E2EEF9; font-weight: 700; }
+.kpi-strip { display: flex; gap: 10px; margin: 12px 0; }
+.kpi-box { flex: 1; border: 1.5px solid #475569; border-top: 4px solid #1F4E78; border-radius: 6px; padding: 10px 12px; background: #F8FAFC; text-align: center; }
+.kpi-box .kl { font-size: 11.5px; color: #475569; font-weight: 700; }
+.kpi-box .kv { font-size: 16.5px; font-weight: 800; color: #0F172A; margin-top: 4px; white-space: nowrap; }
+.clause-box { border: 1.5px solid #475569; border-radius: 6px; padding: 12px 14px; background: #F8FAFC; font-size: 12.8px; line-height: 1.75; margin-bottom: 12px; }
+.badge-ok { color: #0B6E4F; font-weight: 700; }
+.badge-warn { color: #C0392B; font-weight: 700; }
+.sign-grid { margin-top: 18px; display: flex; justify-content: space-between; gap: 14px; font-size: 12.8px; }
+.sign-card { flex: 1; border: 1.5px solid #475569; padding: 13px 15px; border-radius: 6px; line-height: 1.95; background: #FFFFFF; }
+.approval-wrap { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.approval-tbl { width: 54%; border: 1.5px solid #334155 !important; }
+.approval-tbl td { height: 42px; text-align: center; }
+.footer-note { margin-top: 14px; font-size: 11.5px; color: #475569; line-height: 1.55; border-top: 1.5px dashed #94A3B8; padding-top: 8px; }
 @media print {
     html, body { width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .no-print { display: none !important; }
-    .a4-sheet { width: 100%; max-width: none; min-height: 277mm; padding: 0; box-shadow: none; border-radius: 0; }
+    .a4-sheet { width: 100%; max-width: none; min-height: 277mm; padding: 4mm 3mm; border: none; border-top: 5px solid #1F4E78; box-shadow: none; border-radius: 0; }
 }
 """
 
@@ -1794,11 +1795,9 @@ def render_feasibility_proposal_a4(
 
     inner = f"""
     <div class="doc-header">
-        <div>
-            <h1 class="doc-title">{html.escape(facility_name)} 창업·인수 타당성 검토 제안서</h1>
-            <div class="doc-sub">장기요양기관 수익성 · 손익분기점(BEP) · 가산 최적화 · 감사 리스크 종합 진단</div>
-        </div>
-        <div class="doc-meta">작성일: {today_str}<br>기관 유형: {html.escape(facility_type)} · 현원 {current_n}명</div>
+        <h1 class="doc-title">{html.escape(facility_name)} 창업·인수 타당성 검토 제안서</h1>
+        <div class="doc-sub">장기요양기관 수익성 · 손익분기점(BEP) · 가산 최적화 · 감사 리스크 종합 진단</div>
+        <div class="doc-meta"><span>기관 유형: {html.escape(facility_type)} (현원 {current_n}명)</span><span>작성일: {today_str}</span></div>
     </div>
 
     <div class="kpi-strip">
@@ -1871,11 +1870,9 @@ def render_form_contract_a4(d):
 
     inner = f"""
     <div class="doc-header">
-        <div>
-            <h1 class="doc-title">방문요양 요양보호사 표준 근로계약서</h1>
-            <div class="doc-sub">근로유형 자동 판별: {emp_type_lbl}</div>
-        </div>
-        <div class="doc-meta">작성일: {date.today().strftime('%Y-%m-%d')}<br>기관명: {html.escape(d['agency_name'])}</div>
+        <h1 class="doc-title">방문요양 요양보호사 표준 근로계약서</h1>
+        <div class="doc-sub">{emp_type_lbl}</div>
+        <div class="doc-meta"><span>기관명: {html.escape(d['agency_name'])}</span><span>작성일: {date.today().strftime('%Y-%m-%d')}</span></div>
     </div>
 
     <p style="font-size:11px; line-height:1.6;"><strong>{html.escape(d['agency_name'])}</strong>(이하 "사용자"라 함)과 <strong>{html.escape(d['worker_name'])}</strong>(이하 "근로자"라 함)은 다음과 같이 근로계약을 체결한다.</p>
@@ -1884,9 +1881,9 @@ def render_form_contract_a4(d):
     <table>
         <tr><th style="width:20%;">근로자 성명</th><td style="width:30%;">{html.escape(d['worker_name'])}</td><th style="width:20%;">생년월일</th><td style="width:30%;">{html.escape(d['birth_date'])}</td></tr>
         <tr><th>근로자 주소</th><td colspan="3">{html.escape(d['address'])}</td></tr>
-        <tr><th>근무 개시일</th><td>{html.escape(d['start_date'])}</td><th>담당 업무</th><td>방문요양 급여 제공 (신체·가사·인지 지원)</td></tr>
-        <tr><th>주 소정근로시간</th><td><strong>주 {d['weekly_hours']:.1f}시간</strong> (월 약 {row['monthly_h']}시간)</td><th>기준 기본시급</th><td><strong>{int(d['base_wage']):,}원</strong> (월 기본급 약 {row['base_pay']:,}원)</td></tr>
-        <tr><th>임금 지급일</th><td>매월 말일 마감 · 익월 10일 계좌이체</td><th>월 예상 세전급여</th><td><strong>{row['gross_pay']:,}원</strong> (주휴 {row['holiday_pay']:,}원 · 연차 {row['annual_pay']:,}원 포함)</td></tr>
+        <tr><th>근무 개시일</th><td class="nowrap">{html.escape(d['start_date'])}</td><th>담당 업무</th><td class="nowrap">방문요양 (신체·가사·인지 지원)</td></tr>
+        <tr><th>주 소정근로시간</th><td class="nowrap"><strong>주 {d['weekly_hours']:.1f}시간</strong> (월 {row['monthly_h']}시간)</td><th>기준 기본시급</th><td class="nowrap"><strong>{int(d['base_wage']):,}원</strong> (기본급 {row['base_pay']:,}원)</td></tr>
+        <tr><th>임금 지급일</th><td class="nowrap">말일 마감 · 익월 10일 지급</td><th>월 예상 세전급여</th><td class="nowrap"><strong>{row['gross_pay']:,}원</strong> (주휴·연차 포함)</td></tr>
     </table>
 
     <h3>2. 근로시간 기준 법정 제수당 · 사회보험 · 퇴직금 적용 조항</h3>
@@ -1922,11 +1919,9 @@ def render_form_payslip_a4(d):
 
     inner = f"""
     <div class="doc-header">
-        <div>
-            <h1 class="doc-title">상세 급여명세서 및 퇴직금 산정 정산서</h1>
-            <div class="doc-sub">근로기준법 제48조 임금명세서 교부 의무 기준 준수</div>
-        </div>
-        <div class="doc-meta">지급 귀속월: {html.escape(d['pay_ym'])}<br>기관명: {html.escape(d['agency_name'])}</div>
+        <h1 class="doc-title">상세 급여명세서 및 퇴직금 산정 정산서</h1>
+        <div class="doc-sub">근로기준법 제48조 임금명세서 교부 의무 기준</div>
+        <div class="doc-meta"><span>기관명: {html.escape(d['agency_name'])}</span><span>지급 귀속월: {html.escape(d['pay_ym'])}</span></div>
     </div>
 
     <h3>1. 근로자 인적사항 및 근무 기준</h3>
@@ -1962,11 +1957,9 @@ def render_form_transfer_a4(d):
     ratio_txt = f"<span class='badge-ok'>충족 ({d['direct_ratio']:.1f}% ≥ {d['mandatory_ratio_pct']:.1f}%)</span>" if ratio_ok else f"<span class='badge-warn'>미달 주의 ({d['direct_ratio']:.1f}% < {d['mandatory_ratio_pct']:.1f}%)</span>"
     inner = f"""
     <div class="doc-header">
-        <div>
-            <h1 class="doc-title">기타전출금 지출 품의서 및 운영위원회 보고서</h1>
-            <div class="doc-sub">사회복지법인 및 사회복지시설 재무·회계 규칙 준수 양식</div>
-        </div>
-        <div class="doc-meta">작성일: {html.escape(d['doc_date'])}<br>기관명: {html.escape(d['agency_name'])} ({html.escape(d['facility_type'])})</div>
+        <h1 class="doc-title">기타전출금 지출 품의서 및 운영위원회 보고서</h1>
+        <div class="doc-sub">사회복지법인 및 사회복지시설 재무·회계 규칙 준수 양식</div>
+        <div class="doc-meta"><span>기관명: {html.escape(d['agency_name'])} ({html.escape(d['facility_type'])})</span><span>작성일: {html.escape(d['doc_date'])}</span></div>
     </div>
 
     <div class="approval-wrap">
@@ -2011,11 +2004,9 @@ def render_form_care_contract_a4(d):
     guardian_total = copay_amt + non_cov_total
     inner = f"""
     <div class="doc-header">
-        <div>
-            <h1 class="doc-title">장기요양급여 이용계약서 및 본인부담금 수납 안내서</h1>
-            <div class="doc-sub">노인장기요양보험법 기준 표준 이용계약 및 월 예상 보호자 납부액 안내</div>
-        </div>
-        <div class="doc-meta">계약일: {date.today().strftime('%Y-%m-%d')}<br>기관명: {html.escape(d['agency_name'])} ({html.escape(d['facility_type'])})</div>
+        <h1 class="doc-title">장기요양급여 이용계약서 및 본인부담금 수납 안내서</h1>
+        <div class="doc-sub">노인장기요양보험법 기준 표준 이용계약 · 월 예상 보호자 납부액 안내</div>
+        <div class="doc-meta"><span>기관명: {html.escape(d['agency_name'])} ({html.escape(d['facility_type'])})</span><span>계약일: {date.today().strftime('%Y-%m-%d')}</span></div>
     </div>
 
     <h3>1. 수급자 및 계약 기본정보</h3>
@@ -2062,6 +2053,8 @@ def render_forms_center_tab(
 ):
     if "active_form_idx" not in st.session_state:
         st.session_state["active_form_idx"] = 0
+    if "form_drafts" not in st.session_state:
+        st.session_state["form_drafts"] = {}
 
     FORM_MENUS = [
         ("📝 표준 근로계약서", "방문요양 요양보호사 표준 근로계약서"),
@@ -2096,7 +2089,7 @@ def render_forms_center_tab(
                 f_birth = st.text_input("생년월일", value="1968-05-12", key="fc_birth")
             with r1c4:
                 f_start = st.date_input("근무 시작일", value=date.today(), key="fc_start")
-            r2c1, r2c2, r2c3, r2c4 = st.columns([2, 1, 1, 1.2], vertical_alignment="bottom")
+            r2c1, r2c2, r2c3, r2c4 = st.columns([1.8, 0.9, 0.9, 1.8], vertical_alignment="bottom")
             with r2c1:
                 f_addr = st.text_input("주소", value="서울특별시 강남구 테헤란로 123", key="fc_addr")
             with r2c2:
@@ -2106,9 +2099,16 @@ def render_forms_center_tab(
             d_obj = {"agency_name": f_agency, "worker_name": f_name, "birth_date": f_birth, "address": f_addr, "start_date": f_start.strftime("%Y-%m-%d"), "weekly_hours": f_wh, "base_wage": f_wage}
             a4_html = render_form_contract_a4(d_obj)
             with r2c4:
-                if st.button("💾 구글 시트에 누적 저장", key="save_form_0", use_container_width=True, type="primary"):
-                    doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{f_name} (주 {f_wh:.0f}h)", f"시급 {f_wage:,}원", d_obj, a4_html)
-                    st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
+                bc1, bc2 = st.columns(2)
+                with bc1:
+                    if st.button("📝 임시저장 (미리보기)", key="draft_form_0", use_container_width=True):
+                        st.session_state["form_drafts"][f"0_{facility_type}"] = datetime.now().strftime("%H:%M:%S")
+                        st.info(f"📝 임시저장 및 미리보기 반영 완료 ({st.session_state['form_drafts'][f'0_{facility_type}']}) — 확인 후 [최종 누적 저장]을 누르세요.")
+                with bc2:
+                    if st.button("💾 최종 누적 저장", key="save_form_0", use_container_width=True, type="primary"):
+                        doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{f_name} (주 {f_wh:.0f}h)", f"시급 {f_wage:,}원", d_obj, a4_html)
+                        st.session_state["form_drafts"].pop(f"0_{facility_type}", None)
+                        st.success(f"✅ 최종 누적 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
             is_15_badge = "✅ 주 15시간 이상 (주휴·연차·4대보험·퇴직금 적용)" if f_wh >= 15 else "ℹ️ 주 15시간 미만 초단시간 (주휴·연차·퇴직금 제외 조항 자동 적용)"
             st.caption(is_15_badge)
         components.html(a4_html, height=1120, scrolling=True)
@@ -2125,7 +2125,7 @@ def render_forms_center_tab(
                 p_ym = st.text_input("지급 귀속월 (YYYY-MM)", value=date.today().strftime("%Y-%m"), key="fp_ym")
             with r1c4:
                 p_wh = st.number_input("주 소정근로시간 (시간)", min_value=1.0, max_value=40.0, value=float(home_avg_visit_hours * home_weekly_days), step=1.0, key="fp_wh")
-            r2c1, r2c2, r2c3, r2c4 = st.columns([1, 1, 1, 1.2], vertical_alignment="bottom")
+            r2c1, r2c2, r2c3, r2c4 = st.columns([1, 1, 1, 1.8], vertical_alignment="bottom")
             with r2c1:
                 p_wage = st.number_input("기준 기본시급 (원)", min_value=9860, max_value=30000, value=int(home_base_wage), step=100, key="fp_wage")
             with r2c2:
@@ -2136,9 +2136,16 @@ def render_forms_center_tab(
             p_row = calc_home_caregiver_row(p_wh, p_wage)
             a4_html = render_form_payslip_a4(d_obj)
             with r2c4:
-                if st.button("💾 구글 시트에 누적 저장", key="save_form_1", use_container_width=True, type="primary"):
-                    doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{p_name} ({p_ym})", f"실수령 {p_row['net_pay']:,}원", d_obj, a4_html)
-                    st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
+                bc1, bc2 = st.columns(2)
+                with bc1:
+                    if st.button("📝 임시저장 (미리보기)", key="draft_form_1", use_container_width=True):
+                        st.session_state["form_drafts"][f"1_{facility_type}"] = datetime.now().strftime("%H:%M:%S")
+                        st.info(f"📝 임시저장 및 미리보기 반영 완료 ({st.session_state['form_drafts'][f'1_{facility_type}']}) — 확인 후 [최종 누적 저장]을 누르세요.")
+                with bc2:
+                    if st.button("💾 최종 누적 저장", key="save_form_1", use_container_width=True, type="primary"):
+                        doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{p_name} ({p_ym})", f"실수령 {p_row['net_pay']:,}원", d_obj, a4_html)
+                        st.session_state["form_drafts"].pop(f"1_{facility_type}", None)
+                        st.success(f"✅ 최종 누적 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
         components.html(a4_html, height=1120, scrolling=True)
 
     elif active_idx == 2:
@@ -2154,15 +2161,22 @@ def render_forms_center_tab(
             with r1c4:
                 t_amt = st.number_input("전출 예정 금액 (원)", min_value=0, value=max(0, int(net_profit)), step=100000, key=f"ft_amt_{facility_type}")
                 st.markdown(f'<div class="sidebar-amt">{t_amt:,} 원</div>', unsafe_allow_html=True)
-            r2c1, r2c2 = st.columns([3.2, 1.0], vertical_alignment="bottom")
+            r2c1, r2c2 = st.columns([2.4, 1.6], vertical_alignment="bottom")
             with r2c1:
                 t_reason = st.text_input("전출 사유", value="당월 장기요양기관 정상 운영에 따른 결산 잉여금(기타전출금)의 적법한 대표자 전출 집행", key="ft_reason")
             d_obj = {"agency_name": t_agency, "facility_type": facility_type, "doc_date": t_date.strftime("%Y-%m-%d"), "transfer_date": t_tr_date.strftime("%Y-%m-%d"), "net_profit": int(net_profit), "transfer_amount": int(t_amt), "direct_ratio": float(direct_ratio_val), "mandatory_ratio_pct": float(mandatory_ratio_pct), "reason": t_reason}
             a4_html = render_form_transfer_a4(d_obj)
             with r2c2:
-                if st.button("💾 구글 시트에 누적 저장", key="save_form_2", use_container_width=True, type="primary"):
-                    doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{t_agency} ({t_date.strftime('%Y-%m')})", f"전출 {t_amt:,}원", d_obj, a4_html)
-                    st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
+                bc1, bc2 = st.columns(2)
+                with bc1:
+                    if st.button("📝 임시저장 (미리보기)", key="draft_form_2", use_container_width=True):
+                        st.session_state["form_drafts"][f"2_{facility_type}"] = datetime.now().strftime("%H:%M:%S")
+                        st.info(f"📝 임시저장 및 미리보기 반영 완료 ({st.session_state['form_drafts'][f'2_{facility_type}']}) — 확인 후 [최종 누적 저장]을 누르세요.")
+                with bc2:
+                    if st.button("💾 최종 누적 저장", key="save_form_2", use_container_width=True, type="primary"):
+                        doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{t_agency} ({t_date.strftime('%Y-%m')})", f"전출 {t_amt:,}원", d_obj, a4_html)
+                        st.session_state["form_drafts"].pop(f"2_{facility_type}", None)
+                        st.success(f"✅ 최종 누적 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
         components.html(a4_html, height=1120, scrolling=True)
 
     else:
@@ -2177,7 +2191,7 @@ def render_forms_center_tab(
                 c_guard = st.text_input("보호자 성명", value="홍보호자", key="fk_guard")
             with r1c4:
                 c_grade = st.selectbox("장기요양등급", ["1등급", "2등급", "3등급", "4등급", "5등급", "인지지원등급"], index=2, key=f"fk_grade_{facility_type}")
-            r2c1, r2c2, r2c3, r2c4 = st.columns([1.1, 0.9, 1.1, 1.1], vertical_alignment="bottom")
+            r2c1, r2c2, r2c3, r2c4 = st.columns([1.0, 0.8, 1.0, 1.6], vertical_alignment="bottom")
             copay_options = [(0.20, "일반 시설 20%"), (0.15, "일반 재가 15%"), (0.09, "감경 9%"), (0.06, "감경 6%"), (0.00, "기초수급자 0%")]
             default_cp_idx = 0 if facility_type in ["요양원", "노인요양공동생활가정"] else 1
             with r2c1:
@@ -2201,9 +2215,16 @@ def render_forms_center_tab(
             d_obj = {"agency_name": c_agency, "facility_type": facility_type, "client_name": c_client, "guardian_name": c_guard, "grade": c_grade, "copay_rate": c_copay_pair[0], "copay_label": c_copay_pair[1], "monthly_days": int(c_days), "unit_fee": int(c_unit_fee), "unit_desc": c_unit_desc, "care_total": c_care_total, "daily_non_cov": int(c_non_cov_daily), "non_cov_total": c_non_cov_total}
             a4_html = render_form_care_contract_a4(d_obj)
             with r2c4:
-                if st.button("💾 구글 시트에 누적 저장", key="save_form_3", use_container_width=True, type="primary"):
-                    doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{c_client} ({c_grade})", f"보호자 납부 {c_guard_total:,}원", d_obj, a4_html)
-                    st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
+                bc1, bc2 = st.columns(2)
+                with bc1:
+                    if st.button("📝 임시저장 (미리보기)", key="draft_form_3", use_container_width=True):
+                        st.session_state["form_drafts"][f"3_{facility_type}"] = datetime.now().strftime("%H:%M:%S")
+                        st.info(f"📝 임시저장 및 미리보기 반영 완료 ({st.session_state['form_drafts'][f'3_{facility_type}']}) — 확인 후 [최종 누적 저장]을 누르세요.")
+                with bc2:
+                    if st.button("💾 최종 누적 저장", key="save_form_3", use_container_width=True, type="primary"):
+                        doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{c_client} ({c_grade})", f"보호자 납부 {c_guard_total:,}원", d_obj, a4_html)
+                        st.session_state["form_drafts"].pop(f"3_{facility_type}", None)
+                        st.success(f"✅ 최종 누적 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
         components.html(a4_html, height=1120, scrolling=True)
 
     # 📚 누적 저장된 서식 보관함
