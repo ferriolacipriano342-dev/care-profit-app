@@ -684,7 +684,7 @@ def render_mandatory_labor_alert(direct_labor_cost, total_care_revenue, mandator
         )
     return direct_ratio
 
-def build_audit_a4_html(facility_type, check_ym, common_records, facility_records, direct_ratio, mandatory_ratio_pct):
+def build_audit_a4_html(facility_type, check_ym, common_records, facility_records, direct_ratio, mandatory_ratio_pct, agency_info=None):
     today_str = date.today().strftime("%Y년 %m월 %d일")
     all_recs = common_records + facility_records
     done_cnt = sum(1 for r in all_recs if r["checked"])
@@ -743,18 +743,19 @@ def build_audit_a4_html(facility_type, check_ym, common_records, facility_record
                     <tr><td style="height:36px;"></td><td></td><td></td></tr>
                 </table>
             </div>
+            {build_official_footer_html(agency_info)}
         </div>
     </body></html>"""
 
 @st.dialog("🖨️ 감사 점검표 A4 인쇄용 요약", width="large")
-def show_audit_a4_dialog(facility_type, check_ym, common_records, facility_records, direct_ratio, mandatory_ratio_pct):
+def show_audit_a4_dialog(facility_type, check_ym, common_records, facility_records, direct_ratio, mandatory_ratio_pct, agency_info=None):
     components.html(
-        build_audit_a4_html(facility_type, check_ym, common_records, facility_records, direct_ratio, mandatory_ratio_pct),
+        build_audit_a4_html(facility_type, check_ym, common_records, facility_records, direct_ratio, mandatory_ratio_pct, agency_info=agency_info),
         height=780,
         scrolling=True,
     )
 
-def render_audit_checklist_tab(facility_type, total_labor_cost, total_care_revenue, mandatory_ratio_pct):
+def render_audit_checklist_tab(facility_type, total_labor_cost, total_care_revenue, mandatory_ratio_pct, agency_info=None):
     check_ym = date.today().strftime("%Y-%m")
     fac_items = AUDIT_FACILITY_ITEMS.get(facility_type, [])
     total_cnt = len(AUDIT_COMMON_ITEMS) + len(fac_items)
@@ -820,7 +821,7 @@ def render_audit_checklist_tab(facility_type, total_labor_cost, total_care_reven
             facility_records.append({"item": item, "checked": checked, "memo": memo.strip()})
 
     if st.button("🖨️ 감사 점검표 A4 인쇄용 요약 보기", use_container_width=True, key=f"btn_audit_a4_{facility_type}"):
-        show_audit_a4_dialog(facility_type, check_ym, common_records, facility_records, direct_ratio, mandatory_ratio_pct)
+        show_audit_a4_dialog(facility_type, check_ym, common_records, facility_records, direct_ratio, mandatory_ratio_pct, agency_info=agency_info)
 
 HOME_CARE_TIME_FEES = {
     60: 25320,
@@ -1299,7 +1300,7 @@ def render_a4_report(
     facility_name, facility_type, current_n, avg_days, legal_staff, actual_staff, salaries, rates,
     total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
     total_labor_cost, fixed_rent, fixed_util, total_var_cost, total_expense, net_profit, labor_ratio, bw_mode=False,
-    home_grade_summary=None, facility_grade_summary=None, owner_concurrent=False, director_gross_pay=0, direct_ratio=0.0, mandatory_ratio_pct=60.0
+    home_grade_summary=None, facility_grade_summary=None, owner_concurrent=False, director_gross_pay=0, direct_ratio=0.0, mandatory_ratio_pct=60.0, agency_info=None
 ):
     today_str = date.today().strftime("%Y년 %m월 %d일")
     accent = "#222222" if bw_mode else "#1F4E78"
@@ -1420,6 +1421,7 @@ def render_a4_report(
             {owner_box_html}
             {accounting_guide_html}
             <div class="footer-note">※ 본 리포트는 입력된 수급자 현원 및 2026년 기준정보를 바탕으로 산출된 결과입니다.</div>
+            {build_official_footer_html(agency_info, override_name=facility_name)}
         </div></body></html>"""
 
 BASIC_LAWS = ["노인장기요양보험법", "노인장기요양보험법 시행규칙", "노인복지법", "노인복지법 시행규칙", "사회복지사업법"]
@@ -1697,10 +1699,41 @@ th { background: #EDF4FA; font-weight: 700; text-align: center; color: #0F172A; 
 }
 """
 
-def wrap_a4_html(inner_html):
+def build_official_footer_html(agency_info=None, override_name=None):
+    info = agency_info or {}
+    name = (override_name or info.get("name") or "").strip()
+    code = str(info.get("code") or "").strip()
+    addr = str(info.get("addr") or "").strip()
+    tel = str(info.get("tel") or "").strip()
+    fax = str(info.get("fax") or "").strip()
+    line1 = html.escape(name) if name else ""
+    if code:
+        line1 = f"{line1} (장기요양기관기호: {html.escape(code)})" if line1 else f"장기요양기관기호: {html.escape(code)}"
+    parts = []
+    if addr:
+        parts.append(f"주소: {html.escape(addr)}")
+    if tel:
+        parts.append(f"TEL: {html.escape(tel)}")
+    if fax:
+        parts.append(f"FAX: {html.escape(fax)}")
+    line2 = " &nbsp;|&nbsp; ".join(parts)
+    if not line1 and not line2:
+        return ""
+    rows = []
+    if line1:
+        rows.append(f"<div style='font-weight:700; color:#1F4E78; font-size:11.5px;'>{line1}</div>")
+    if line2:
+        rows.append(f"<div style='color:#475569; font-size:10.8px; margin-top:2px;'>{line2}</div>")
+    return (
+        "<div class='official-footer' style='margin-top:16px; padding-top:9px; border-top:1.5px solid #94A3B8; "
+        "text-align:center; line-height:1.55;'>" + "".join(rows) + "</div>"
+    )
+
+def wrap_a4_html(inner_html, agency_info=None, override_name=None):
+    footer_html = build_official_footer_html(agency_info, override_name=override_name)
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>{A4_BASE_CSS}</style></head><body>
     <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
-    <div class="a4-sheet">{inner_html}</div></body></html>"""
+    <div class="a4-sheet">{inner_html}{footer_html}</div></body></html>"""
 
 def generate_doc_number(prefix="DOC"):
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -1774,7 +1807,7 @@ def render_feasibility_proposal_a4(
     bonus_revenue, penalty_amount, total_revenue, total_labor_cost, fixed_rent, fixed_util,
     total_var_cost, total_expense, net_profit, labor_ratio, bonus_info,
     owner_concurrent, director_gross_pay, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
-    variable_caregiver_cost=0
+    variable_caregiver_cost=0, agency_info=None
 ):
     today_str = date.today().strftime("%Y년 %m월 %d일")
     rev_per_n = (total_revenue / current_n) if current_n > 0 else 0.0
@@ -1851,7 +1884,7 @@ def render_feasibility_proposal_a4(
     </table>
     <div class="footer-note">※ 본 제안서는 2026년 장기요양급여 고시 및 입력된 시뮬레이션 조건을 바탕으로 산출된 컨설팅 검토 자료입니다.</div>
     """
-    return wrap_a4_html(inner)
+    return wrap_a4_html(inner, agency_info=agency_info, override_name=facility_name)
 
 def render_form_contract_a4(d):
     is_15 = float(d["weekly_hours"]) >= 15.0
@@ -1899,11 +1932,22 @@ def render_form_contract_a4(d):
     <p style="font-size:11px; text-align:center; font-weight:bold;">{date.today().strftime('%Y년 %m월 %d일')}</p>
 
     <div class="sign-grid">
-        <div class="sign-card"><strong>[사용자 (기관)]</strong><br>기관명: {html.escape(d['agency_name'])}<br>대표자(시설장): ________________ (인)</div>
-        <div class="sign-card"><strong>[근로자 (요양보호사)]</strong><br>성명: {html.escape(d['worker_name'])} (서명/인)<br>연락처: ________________</div>
+        <div class="sign-card">
+            <strong>[사용자 (기관)]</strong><br>
+            기관명: {html.escape(d['agency_name'])}<br>
+            소재지: {html.escape(d.get('agency_addr') or '-')}<br>
+            전화번호: {html.escape(d.get('agency_tel') or '-')}<br>
+            대표자(시설장): <strong>{html.escape(d.get('rep_name') or '________________')}</strong> (인)
+        </div>
+        <div class="sign-card">
+            <strong>[근로자 (요양보호사)]</strong><br>
+            성명: <strong>{html.escape(d['worker_name'])}</strong> (서명/인)<br>
+            연락처: {html.escape(d.get('worker_phone') or '________________')}<br>
+            주소: {html.escape(d['address'])}
+        </div>
     </div>
     """
-    return wrap_a4_html(inner)
+    return wrap_a4_html(inner, agency_info=d.get("agency_info"), override_name=d["agency_name"])
 
 def render_form_payslip_a4(d):
     row = calc_home_caregiver_row(float(d["weekly_hours"]), int(d["base_wage"]))
@@ -1950,13 +1994,14 @@ def render_form_payslip_a4(d):
     </table>
     <div class="footer-note">※ 기관 사업주 부담 참고: 4대보험 사업주 부담금 약 {row['employer_ins']:,}원 + 월 퇴직급여충당금 {row['severance']:,}원 → 기관 총부담액 {row['agency_total']:,}원 (실질 시급 {row['effective_hourly']:,}원).</div>
     """
-    return wrap_a4_html(inner)
+    return wrap_a4_html(inner, agency_info=d.get("agency_info"), override_name=d["agency_name"])
 
-def wrap_a4_pages_html(pages_list):
+def wrap_a4_pages_html(pages_list, agency_info=None, override_name=None):
+    footer_html = build_official_footer_html(agency_info, override_name=override_name)
     sheets = []
     for idx, inner in enumerate(pages_list):
         cls = "a4-sheet page-break" if idx > 0 else "a4-sheet"
-        sheets.append(f'<div class="{cls}">{inner}</div>')
+        sheets.append(f'<div class="{cls}">{inner}{footer_html}</div>')
     extra_css = """
     .page-break { margin-top: 18px; }
     .warn-banner { border: 2px solid #C0392B; background: #FEF2F2; color: #991B1B; padding: 10px 13px; border-radius: 6px; font-size: 12.5px; font-weight: 700; line-height: 1.55; margin-bottom: 12px; }
@@ -2093,10 +2138,10 @@ def render_form_transfer_a4(d):
 
     scope = d.get("doc_scope", "2종 일괄 출력 (A4 2장)")
     if scope.startswith("품의서만"):
-        return wrap_a4_pages_html([page1])
+        return wrap_a4_pages_html([page1], agency_info=d.get("agency_info"), override_name=d["agency_name"])
     if scope.startswith("운영위"):
-        return wrap_a4_pages_html([page2])
-    return wrap_a4_pages_html([page1, page2])
+        return wrap_a4_pages_html([page2], agency_info=d.get("agency_info"), override_name=d["agency_name"])
+    return wrap_a4_pages_html([page1, page2], agency_info=d.get("agency_info"), override_name=d["agency_name"])
 
 def render_form_care_contract_a4(d):
     care_total = int(d["care_total"])
@@ -2139,11 +2184,22 @@ def render_form_care_contract_a4(d):
     </div>
 
     <div class="sign-grid">
-        <div class="sign-card"><strong>[장기요양기관]</strong><br>기관명: {html.escape(d['agency_name'])}<br>시설장: ________________ (인)</div>
-        <div class="sign-card"><strong>[수급자 / 보호자]</strong><br>성명: {html.escape(d['guardian_name'])} (서명/인)<br>수급자와의 관계: ________________</div>
+        <div class="sign-card">
+            <strong>[장기요양기관]</strong><br>
+            기관명: {html.escape(d['agency_name'])}<br>
+            소재지: {html.escape(d.get('agency_addr') or '-')}<br>
+            전화번호: {html.escape(d.get('agency_tel') or '-')}<br>
+            대표자(시설장): <strong>{html.escape(d.get('rep_name') or '________________')}</strong> (인)
+        </div>
+        <div class="sign-card">
+            <strong>[수급자 / 보호자]</strong><br>
+            수급자 성명: <strong>{html.escape(d['client_name'])}</strong><br>
+            보호자 성명: <strong>{html.escape(d['guardian_name'])}</strong> (서명/인)<br>
+            수급자와의 관계: ________________
+        </div>
     </div>
     """
-    return wrap_a4_html(inner)
+    return wrap_a4_html(inner, agency_info=d.get("agency_info"), override_name=d["agency_name"])
 
 @st.dialog("📂 저장된 서식 A4 미리보기", width="large")
 def show_saved_form_dialog(doc_no, form_type, target_title, saved_at, html_content):
@@ -2152,7 +2208,7 @@ def show_saved_form_dialog(doc_no, form_type, target_title, saved_at, html_conte
 
 def render_forms_center_tab(
     gsheets_connected, facility_type, total_revenue, total_expense, net_profit, current_n, director_gross_pay,
-    direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees
+    direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees, agency_info
 ):
     if "active_form_idx" not in st.session_state:
         st.session_state["active_form_idx"] = 0
@@ -2178,28 +2234,37 @@ def render_forms_center_tab(
 
     active_idx = st.session_state["active_form_idx"]
     form_type_full = FORM_MENUS[active_idx][1]
-    default_agency = f"행복 {facility_type}"
+    default_agency = agency_info["name"]
 
     if active_idx == 0:
         with st.container(border=True):
             st.markdown(f'<div class="section-title"><span class="section-num">1</span> 표준 근로계약서 입력 ({facility_type})</div>', unsafe_allow_html=True)
             r1c1, r1c2, r1c3, r1c4 = st.columns(4)
             with r1c1:
-                f_agency = st.text_input("기관명", value=default_agency, key=f"fc_agency_{facility_type}")
+                f_agency = st.text_input("기관명", value=default_agency, key=f"fc_agency_{facility_type}_{default_agency}")
             with r1c2:
-                f_name = st.text_input("요양보호사 성명", value="김요양", key="fc_name")
+                f_rep = st.text_input("대표자(시설장) 성명", value=agency_info["rep"], key=f"fc_rep_{facility_type}_{agency_info['rep']}")
             with r1c3:
-                f_birth = st.text_input("생년월일", value="1968-05-12", key="fc_birth")
+                f_name = st.text_input("요양보호사 성명", value="김요양", key="fc_name")
             with r1c4:
+                f_phone = st.text_input("종사자(근로자) 전화번호", value="010-0000-0000", key="fc_phone")
+            r1b1, r1b2, r1b3 = st.columns([1, 1, 2])
+            with r1b1:
+                f_birth = st.text_input("생년월일", value="1968-05-12", key="fc_birth")
+            with r1b2:
                 f_start = st.date_input("근무 시작일", value=date.today(), key="fc_start")
-            r2c1, r2c2, r2c3, r2c4 = st.columns([1.8, 0.9, 0.9, 1.8], vertical_alignment="bottom")
-            with r2c1:
-                f_addr = st.text_input("주소", value="서울특별시 강남구 테헤란로 123", key="fc_addr")
+            with r1b3:
+                f_addr = st.text_input("근로자 주소", value="서울특별시 강남구 테헤란로 123", key="fc_addr")
+            r2c2, r2c3, r2c4 = st.columns([1.1, 1.1, 1.8], vertical_alignment="bottom")
             with r2c2:
                 f_wh = st.number_input("주 소정근로시간 (시간)", min_value=1.0, max_value=40.0, value=float(home_avg_visit_hours * home_weekly_days), step=1.0, key="fc_wh")
             with r2c3:
                 f_wage = st.number_input("기준 기본시급 (원)", min_value=9860, max_value=30000, value=int(home_base_wage), step=100, key="fc_wage")
-            d_obj = {"agency_name": f_agency, "worker_name": f_name, "birth_date": f_birth, "address": f_addr, "start_date": f_start.strftime("%Y-%m-%d"), "weekly_hours": f_wh, "base_wage": f_wage}
+            d_obj = {
+                "agency_name": f_agency, "rep_name": f_rep, "agency_addr": agency_info["addr"], "agency_tel": agency_info["tel"],
+                "worker_name": f_name, "worker_phone": f_phone, "birth_date": f_birth, "address": f_addr,
+                "start_date": f_start.strftime("%Y-%m-%d"), "weekly_hours": f_wh, "base_wage": f_wage, "agency_info": agency_info,
+            }
             a4_html = render_form_contract_a4(d_obj)
             with r2c4:
                 bc1, bc2 = st.columns(2)
@@ -2221,7 +2286,7 @@ def render_forms_center_tab(
             st.markdown(f'<div class="section-title"><span class="section-num">2</span> 급여명세서·퇴직금 입력 ({facility_type})</div>', unsafe_allow_html=True)
             r1c1, r1c2, r1c3, r1c4 = st.columns(4)
             with r1c1:
-                p_agency = st.text_input("기관명", value=default_agency, key=f"fp_agency_{facility_type}")
+                p_agency = st.text_input("기관명", value=default_agency, key=f"fp_agency_{facility_type}_{default_agency}")
             with r1c2:
                 p_name = st.text_input("근로자 성명", value="김요양", key="fp_name")
             with r1c3:
@@ -2235,7 +2300,7 @@ def render_forms_center_tab(
                 p_hire = st.date_input("입사일", value=date(date.today().year - 1, date.today().month, min(date.today().day, 28)), key="fp_hire")
             with r2c3:
                 p_ret = st.date_input("퇴사예정일 (정산 기준일)", value=date.today(), key="fp_ret")
-            d_obj = {"agency_name": p_agency, "worker_name": p_name, "pay_ym": p_ym, "weekly_hours": p_wh, "base_wage": p_wage, "hire_date": p_hire.strftime("%Y-%m-%d"), "retire_date": p_ret.strftime("%Y-%m-%d")}
+            d_obj = {"agency_name": p_agency, "worker_name": p_name, "pay_ym": p_ym, "weekly_hours": p_wh, "base_wage": p_wage, "hire_date": p_hire.strftime("%Y-%m-%d"), "retire_date": p_ret.strftime("%Y-%m-%d"), "agency_info": agency_info}
             p_row = calc_home_caregiver_row(p_wh, p_wage)
             a4_html = render_form_payslip_a4(d_obj)
             with r2c4:
@@ -2262,7 +2327,7 @@ def render_forms_center_tab(
             )
             r1c1, r1c2, r1c3, r1c4 = st.columns(4)
             with r1c1:
-                t_agency = st.text_input("기관명", value=default_agency, key=f"ft_agency_{facility_type}")
+                t_agency = st.text_input("기관명", value=default_agency, key=f"ft_agency_{facility_type}_{default_agency}")
             with r1c2:
                 t_date = st.date_input("작성일 (품의일)", value=date.today(), key="ft_date")
             with r1c3:
@@ -2286,7 +2351,7 @@ def render_forms_center_tab(
 
             r3c1, r3c2, r3c3, r3c4 = st.columns(4)
             with r3c1:
-                t_holder = st.text_input("예금주 (대표자)", value="홍대표", key="ft_holder")
+                t_holder = st.text_input("예금주 (대표자)", value=agency_info["rep"], key=f"ft_holder_{facility_type}_{agency_info['rep']}")
             with r3c2:
                 t_meet_no = st.number_input("운영위원회 회차 (제 O차)", min_value=1, max_value=100, value=4, step=1, key="ft_meet_no")
             with r3c3:
@@ -2313,7 +2378,7 @@ def render_forms_center_tab(
                 "meeting_no": int(t_meet_no), "meeting_datetime": t_meet_dt, "meeting_place": t_meet_place,
                 "total_members": int(t_tot_m), "present_members": int(t_pre_m),
                 "direct_ratio": float(direct_ratio_val), "mandatory_ratio_pct": float(mandatory_ratio_pct),
-                "reason": t_reason, "committee_opinion": t_opinion,
+                "reason": t_reason, "committee_opinion": t_opinion, "agency_info": agency_info,
             }
             a4_html = render_form_transfer_a4(d_obj)
             with r4c4:
@@ -2335,7 +2400,7 @@ def render_forms_center_tab(
             st.markdown(f'<div class="section-title"><span class="section-num">4</span> 이용계약서·본인부담금 입력 ({facility_type})</div>', unsafe_allow_html=True)
             r1c1, r1c2, r1c3, r1c4 = st.columns(4)
             with r1c1:
-                c_agency = st.text_input("기관명", value=default_agency, key=f"fk_agency_{facility_type}")
+                c_agency = st.text_input("기관명", value=default_agency, key=f"fk_agency_{facility_type}_{default_agency}")
             with r1c2:
                 c_client = st.text_input("수급자 성명", value="홍어르신", key="fk_client")
             with r1c3:
@@ -2363,7 +2428,7 @@ def render_forms_center_tab(
             c_care_total = int(round_half_up(c_unit_fee * c_days, -1))
             c_non_cov_total = int(c_non_cov_daily * c_days)
             c_guard_total = int(round_half_up(c_care_total * c_copay_pair[0], -1)) + c_non_cov_total
-            d_obj = {"agency_name": c_agency, "facility_type": facility_type, "client_name": c_client, "guardian_name": c_guard, "grade": c_grade, "copay_rate": c_copay_pair[0], "copay_label": c_copay_pair[1], "monthly_days": int(c_days), "unit_fee": int(c_unit_fee), "unit_desc": c_unit_desc, "care_total": c_care_total, "daily_non_cov": int(c_non_cov_daily), "non_cov_total": c_non_cov_total}
+            d_obj = {"agency_name": c_agency, "rep_name": agency_info["rep"], "agency_addr": agency_info["addr"], "agency_tel": agency_info["tel"], "facility_type": facility_type, "client_name": c_client, "guardian_name": c_guard, "grade": c_grade, "copay_rate": c_copay_pair[0], "copay_label": c_copay_pair[1], "monthly_days": int(c_days), "unit_fee": int(c_unit_fee), "unit_desc": c_unit_desc, "care_total": c_care_total, "daily_non_cov": int(c_non_cov_daily), "non_cov_total": c_non_cov_total, "agency_info": agency_info}
             a4_html = render_form_care_contract_a4(d_obj)
             with r2c4:
                 bc1, bc2 = st.columns(2)
@@ -2451,6 +2516,22 @@ with st.sidebar.expander("⚖️ 법정 인건비 의무비율 기준", expanded
         key=f"mandatory_ratio_{facility_type}",
     )
     st.caption("※ 보건복지부 고시 장기요양급여비용 대비 직접인건비 지출비율 기준")
+with st.sidebar.expander("🏢 기관 기본 정보 설정", expanded=False):
+    st.caption("※ 입력한 정보는 모든 A4 서식·리포트와 하단 공식 푸터에 자동 반영됩니다.")
+    org_name = st.text_input("기관명", value=f"행복 {facility_type}", key=f"org_name_{facility_type}")
+    org_code = st.text_input("장기요양기관기호 (선택)", value="", placeholder="예: 2-41000-00001", key=f"org_code_{facility_type}")
+    org_rep = st.text_input("대표자(시설장) 성명", value="홍대표", key=f"org_rep_{facility_type}")
+    org_tel = st.text_input("기관 전화번호", value="031-000-0000", key=f"org_tel_{facility_type}")
+    org_fax = st.text_input("기관 팩스번호 (선택)", value="", placeholder="예: 031-000-0001", key=f"org_fax_{facility_type}")
+    org_addr = st.text_input("기관 주소 (소재지)", value="경기도 성남시 분당구 판교로 123", key=f"org_addr_{facility_type}")
+agency_info = {
+    "name": org_name.strip() or f"행복 {facility_type}",
+    "code": org_code.strip(),
+    "rep": org_rep.strip(),
+    "tel": org_tel.strip(),
+    "fax": org_fax.strip(),
+    "addr": org_addr.strip(),
+}
 
 active_salaries = dict(DEFAULT_SALARIES)
 owner_concurrent = False
@@ -2774,7 +2855,7 @@ with tab2:
     )
     c1, c2, c3 = st.columns([2.6, 1.0, 1.4], vertical_alignment="bottom")
     with c1:
-        facility_name = st.text_input("리포트 상단 기관명", value=f"행복 {facility_type}", key=f"tab2_fac_name_{facility_type}")
+        facility_name = st.text_input("리포트 상단 기관명", value=agency_info["name"], key=f"tab2_fac_name_{facility_type}_{agency_info['name']}")
     with c2:
         bw_mode = st.checkbox("흑백 인쇄 모드", value=False, disabled=(report_type != "📊 기본 수지분석 리포트"))
     report_rates = {**rates, "hourly_caregiver_ratio": effective_hourly_ratio} if (app_mode == "시뮬레이션 모드" and facility_type == "방문요양") else rates
@@ -2789,6 +2870,7 @@ with tab2:
             director_gross_pay=director_gross_pay,
             direct_ratio=direct_ratio_val,
             mandatory_ratio_pct=mandatory_ratio_pct,
+            agency_info=agency_info,
         )
         rep_form_name = "기본 수지분석 리포트"
     else:
@@ -2797,7 +2879,7 @@ with tab2:
             bonus_revenue, penalty_amount, total_revenue, total_labor_cost, fixed_rent, fixed_util,
             total_var_cost, total_expense, net_profit, labor_ratio, bonus_info,
             (app_mode == "시뮬레이션 모드" and owner_concurrent), director_gross_pay,
-            direct_labor_cost, direct_ratio_val, mandatory_ratio_pct, variable_caregiver_cost=variable_caregiver_cost,
+            direct_labor_cost, direct_ratio_val, mandatory_ratio_pct, variable_caregiver_cost=variable_caregiver_cost, agency_info=agency_info,
         )
         rep_form_name = "창업·인수 타당성 검토 제안서"
     with c3:
@@ -2895,10 +2977,10 @@ if tab_home is not None:
         )
 
 with tab_audit:
-    render_audit_checklist_tab(facility_type, direct_labor_cost, total_care_revenue, mandatory_ratio_pct)
+    render_audit_checklist_tab(facility_type, direct_labor_cost, total_care_revenue, mandatory_ratio_pct, agency_info=agency_info)
 
 with tab_forms:
     render_forms_center_tab(
         gsheets_connected, facility_type, total_revenue, total_expense, net_profit, current_n, director_gross_pay,
-        direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees
+        direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees, agency_info
     )
