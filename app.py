@@ -718,45 +718,55 @@ def build_audit_a4_html(facility_type, check_ym, common_records, facility_record
 
     ratio_txt = f"{direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}% ({'충족' if direct_ratio >= mandatory_ratio_pct else '미달 주의'})"
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>
-        @page {{ size: A4 portrait; margin: 12mm; }}
-        body {{ font-family: 'Malgun Gothic', sans-serif; margin: 0; padding: 10px; background: #F5F6F8; color: #222; }}
+        @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;800&display=swap');
+        @page {{ size: A4 portrait; margin: 10mm; }}
+        * {{ box-sizing: border-box; }}
+        body {{ font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
         .no-print {{ text-align: right; max-width: 210mm; margin: 0 auto 10px auto; }}
-        .print-btn {{ background: #1F4E78; color: #fff; border: none; padding: 9px 18px; font-size: 13.5px; font-weight: bold; border-radius: 6px; cursor: pointer; }}
-        .a4-sheet {{ width: 190mm; min-height: 255mm; margin: 0 auto; background: #fff; padding: 12mm; box-sizing: border-box; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }}
-        .doc-header {{ border-bottom: 2.5px solid #1F4E78; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; }}
-        .doc-title {{ font-size: 19px; font-weight: bold; color: #1F4E78; margin: 0; }}
-        .doc-meta {{ font-size: 11px; color: #555; text-align: right; }}
-        h3 {{ font-size: 13px; color: #1F4E78; margin: 14px 0 6px 0; border-left: 4px solid #1F4E78; padding-left: 6px; }}
-        table {{ width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 10px; }}
-        th, td {{ border: 1px solid #CCC; padding: 6px 8px; }}
-        th {{ background: #EDF4FA; font-weight: bold; text-align: center; }}
-        .center {{ text-align: center; }}
-        .ok {{ color: #0B6E4F; font-weight: bold; }}
-        .pending {{ color: #C0392B; font-weight: bold; }}
-        .sign-box {{ margin-top: 18px; display: flex; justify-content: flex-end; }}
-        .sign-table {{ width: 55%; }}
-        @media print {{ body {{ background: #fff; padding: 0; }} .no-print {{ display: none; }} .a4-sheet {{ width: 100%; min-height: auto; padding: 0; box-shadow: none; }} }}
+        .print-btn {{ background: #1F4E78; color: #fff; border: none; padding: 10px 22px; font-size: 14.5px; font-weight: 700; border-radius: 7px; cursor: pointer; }}
+        .a4-sheet {{ width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 13mm 13mm; border: 1.5px solid #CBD5E1; border-top: 6px solid #1F4E78; box-shadow: 0 6px 22px rgba(15,23,42,0.16); border-radius: 4px; display: flex; flex-direction: column; }}
+        .doc-header {{ text-align: center; padding: 8px 12px 14px 12px; margin-bottom: 16px; border-bottom: 2.5px solid #1F4E78; background: linear-gradient(180deg, #F8FBFF 0%, #FFFFFF 100%); }}
+        .doc-title {{ font-size: 25px; font-weight: 800; color: #0F2942; margin: 0; letter-spacing: 0.04em; line-height: 1.3; }}
+        .doc-sub {{ display: inline-block; font-size: 12px; font-weight: 600; color: #1F4E78; background: #E8F1FA; border: 1px solid #BFDBFE; border-radius: 999px; padding: 3px 14px; margin-top: 8px; }}
+        .doc-meta {{ display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid #CBD5E1; font-size: 12px; color: #334155; font-weight: 600; }}
+        h3 {{ font-size: 15px; color: #0F2942; margin: 16px 0 8px 0; border-left: 5px solid #1F4E78; padding: 4px 0 4px 10px; background: #F1F6FB; }}
+        table {{ width: 100%; border-collapse: collapse; border: 1.5px solid #334155 !important; font-size: 13px; margin-bottom: 12px; }}
+        th, td {{ border: 1px solid #475569 !important; padding: 9px 10px; line-height: 1.5; vertical-align: middle; }}
+        th {{ background: #EDF4FA; font-weight: 700; text-align: center; color: #0F172A; white-space: nowrap; }}
+        .center {{ text-align: center; white-space: nowrap; }}
+        .ok {{ color: #0B6E4F; font-weight: 700; }}
+        .pending {{ color: #C0392B; font-weight: 700; }}
+        .opinion-box {{ border: 1.5px solid #475569; border-radius: 6px; padding: 12px 14px; min-height: 68px; background: #F8FAFC; font-size: 12.5px; color: #334155; line-height: 1.65; margin-bottom: 14px; }}
+        .sign-box {{ margin-top: 8px; display: flex; justify-content: flex-end; }}
+        .sign-table {{ width: 58%; }}
+        .sign-table td {{ height: 48px; text-align: center; }}
+        .official-footer {{ margin-top: auto !important; padding-top: 10px !important; }}
+        @media print {{ html, body {{ width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }} .no-print {{ display: none !important; }} .a4-sheet {{ width: 100%; max-width: none; min-height: 276mm; padding: 3mm 2mm; border: none; border-top: 5px solid #1F4E78; box-shadow: none; border-radius: 0; display: flex; flex-direction: column; }} }}
     </style></head><body>
         <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
         <div class="a4-sheet">
             <div class="doc-header">
                 <h1 class="doc-title">{facility_type} 월간 감사 대비 자체점검표</h1>
-                <div class="doc-meta">점검 기준월: {html.escape(check_ym)}<br>작성일: {today_str}</div>
+                <div class="doc-sub">지자체 지도점검 · 재무회계규칙 자체 진단 서식</div>
+                <div class="doc-meta"><span>점검 기준월: {html.escape(check_ym)}</span><span>자문: 정안(正安) 시니어 경영연구소 대표 신동근</span><span>작성일: {today_str}</span></div>
             </div>
             <table>
-                <tr><th style="width:20%;">기관 유형</th><td class="center" style="width:30%;">{facility_type}</td><th style="width:20%;">전체 점검 달성률</th><td class="center" style="width:30%;"><strong>{pct:.0f}%</strong> ({done_cnt}/{total_cnt}건 완료)</td></tr>
+                <tr><th style="width:18%;">기관 유형</th><td class="center" style="width:32%;"><strong>{facility_type}</strong></td><th style="width:18%;">전체 점검 달성률</th><td class="center" style="width:32%;"><strong>{pct:.0f}%</strong> ({done_cnt}/{total_cnt}건 완료)</td></tr>
                 <tr><th>직접인건비 비율</th><td class="center" colspan="3"><strong>{ratio_txt}</strong></td></tr>
             </table>
             <h3>1. 공통 회계·감사 필수 점검 항목</h3>
-            <table><thead><tr><th style="width:7%;">No</th><th style="width:52%;">점검 항목</th><th style="width:14%;">점검 결과</th><th style="width:27%;">비고 / 메모</th></tr></thead>
+            <table><thead><tr><th style="width:7%;">No</th><th style="width:57%;">점검 항목</th><th style="width:13%;">점검 결과</th><th style="width:23%;">비고 / 메모</th></tr></thead>
             <tbody>{rows_html(common_records)}</tbody></table>
             <h3>2. {facility_type} 중점 점검 항목</h3>
-            <table><thead><tr><th style="width:7%;">No</th><th style="width:52%;">점검 항목</th><th style="width:14%;">점검 결과</th><th style="width:27%;">비고 / 메모</th></tr></thead>
+            <table><thead><tr><th style="width:7%;">No</th><th style="width:57%;">점검 항목</th><th style="width:13%;">점검 결과</th><th style="width:23%;">비고 / 메모</th></tr></thead>
             <tbody>{rows_html(facility_records)}</tbody></table>
+            <h3>3. 종합 점검 소견 및 보완 조치 계획</h3>
+            <div class="opinion-box">• 미완료 항목 및 인건비 의무비율 점검 결과에 따른 월말 보완 조치 사항을 기재하십시오.</div>
             <div class="sign-box">
                 <table class="sign-table">
-                    <tr><th style="width:34%;">점검자</th><th style="width:33%;">사무국장</th><th style="width:33%;">시설장(대표)</th></tr>
-                    <tr><td style="height:36px;"></td><td></td><td></td></tr>
+                    <tr><th style="width:34%;">점검자</th><th style="width:33%;">사무국장</th><th style="width:33%;">시설장 (대표)</th></tr>
+                    <tr><td></td><td></td><td></td></tr>
                 </table>
             </div>
             {build_official_footer_html(agency_info)}
@@ -1392,11 +1402,15 @@ def render_a4_report(
     )
 
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>
+        @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;800&display=swap');
         @page {{ size: A4 portrait; margin: 10mm; }}
-        body {{ font-family: 'Malgun Gothic', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+        * {{ box-sizing: border-box; }}
+        body {{ font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
         .no-print {{ text-align: right; max-width: 210mm; margin: 0 auto 10px auto; }}
         .print-btn {{ background: {accent}; color: #fff; border: none; padding: 10px 22px; font-size: 14.5px; font-weight: bold; border-radius: 7px; cursor: pointer; }}
-        .a4-sheet {{ width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 14mm 14mm; box-sizing: border-box; box-shadow: 0 4px 18px rgba(15,23,42,0.16); border-radius: 4px; }}
+        .a4-sheet {{ width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 13mm 13mm; border: 1.5px solid #CBD5E1; border-top: 6px solid {accent}; box-shadow: 0 6px 22px rgba(15,23,42,0.16); border-radius: 4px; display: flex; flex-direction: column; }}
+        .official-footer {{ margin-top: auto !important; padding-top: 10px !important; }}
         .doc-header {{ text-align: center; border-bottom: 2.5px solid {accent}; padding: 6px 10px 12px 10px; margin-bottom: 16px; background: {sub_bg}; border-radius: 4px 4px 0 0; }}
         .doc-title {{ font-size: 24px; font-weight: 800; color: {accent}; margin: 0; letter-spacing: 0.03em; }}
         .doc-meta {{ display: flex; justify-content: space-between; font-size: 12px; color: #334155; font-weight: 600; margin-top: 8px; padding-top: 6px; border-top: 1px solid #CBD5E1; }}
@@ -1408,7 +1422,7 @@ def render_a4_report(
         .profit-box {{ margin-top: 14px; border: 2px solid {accent}; border-radius: 6px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; background: {sub_bg}; }}
         .profit-label {{ font-size: 15px; font-weight: bold; }} .profit-val {{ font-size: 21px; font-weight: 800; color: {profit_color}; }}
         .footer-note {{ margin-top: 14px; font-size: 11.5px; color: #475569; line-height: 1.6; }}
-        @media print {{ html, body {{ width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }} .no-print {{ display: none !important; }} .a4-sheet {{ width: 100%; max-width: none; min-height: 277mm; padding: 0; box-shadow: none; border-radius: 0; }} }}
+        @media print {{ html, body {{ width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }} .no-print {{ display: none !important; }} .a4-sheet {{ width: 100%; max-width: none; min-height: 276mm; padding: 3mm 2mm; border: none; border-top: 5px solid {accent}; box-shadow: none; border-radius: 0; display: flex; flex-direction: column; }} }}
     </style></head><body>
         <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
         <div class="a4-sheet">
@@ -1678,13 +1692,16 @@ def render_law_popover():
 FORM_ARCHIVE_COLUMNS = ["저장일시", "문서번호", "기관유형", "서식종류", "대상자/제목", "주요금액요약", "상세JSON데이터"]
 
 A4_BASE_CSS = """
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;800&display=swap');
 @page { size: A4 portrait; margin: 10mm; }
 * { box-sizing: border-box; }
-body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .no-print { text-align: right; max-width: 210mm; margin: 0 auto 10px auto; }
 .print-btn { background: #1F4E78; color: #fff; border: none; padding: 10px 22px; font-size: 14.5px; font-weight: bold; border-radius: 7px; cursor: pointer; box-shadow: 0 2px 6px rgba(15,23,42,0.2); }
 .print-btn:hover { background: #163A59; }
-.a4-sheet { width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 13mm 13mm; border: 1.5px solid #CBD5E1; border-top: 6px solid #1F4E78; box-shadow: 0 6px 22px rgba(15,23,42,0.16); border-radius: 4px; }
+.a4-sheet { width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 13mm 13mm; border: 1.5px solid #CBD5E1; border-top: 6px solid #1F4E78; box-shadow: 0 6px 22px rgba(15,23,42,0.16); border-radius: 4px; display: flex; flex-direction: column; }
+.official-footer { margin-top: auto !important; padding-top: 10px !important; }
 .doc-header { text-align: center; padding: 6px 10px 14px 10px; margin-bottom: 16px; border-bottom: 2.5px solid #1F4E78; background: linear-gradient(180deg, #F8FBFF 0%, #FFFFFF 100%); }
 .doc-title { font-size: 24px; font-weight: 800; color: #0F2942; margin: 0; letter-spacing: 0.04em; line-height: 1.3; }
 .doc-sub { display: inline-block; font-size: 12px; font-weight: 600; color: #1F4E78; background: #E8F1FA; border: 1px solid #BFDBFE; border-radius: 999px; padding: 3px 14px; margin-top: 8px; }
@@ -1711,7 +1728,7 @@ th { background: #EDF4FA; font-weight: 700; text-align: center; color: #0F172A; 
 @media print {
     html, body { width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .no-print { display: none !important; }
-    .a4-sheet { width: 100%; max-width: none; min-height: 277mm; padding: 4mm 3mm; border: none; border-top: 5px solid #1F4E78; box-shadow: none; border-radius: 0; }
+    .a4-sheet { width: 100%; max-width: none; min-height: 276mm; padding: 3mm 2mm; border: none; border-top: 5px solid #1F4E78; box-shadow: none; border-radius: 0; display: flex; flex-direction: column; }
 }
 """
 
