@@ -7,6 +7,7 @@ import json
 import re
 import html
 import requests
+import uuid
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP, ROUND_DOWN
 
@@ -505,7 +506,7 @@ def get_sample_data():
     df_closing = pd.DataFrame(columns=CLOSING_COLUMNS)
     return df_fees, rates, df_clients, df_staff, df_costs, df_closing
 
-SHEET_NAMES = ["기준정보_수가", "기준정보_요율", "수급자", "종사자", "고정비", "월별마감"]
+SHEET_NAMES = ["수급자_관리", "종사자_관리", "월별_마감", "서식_저장내역"]
 
 def get_apps_script_url():
     try:
@@ -516,26 +517,43 @@ def get_apps_script_url():
 def is_gsheets_configured():
     return bool(get_apps_script_url())
 
+def _ensure_temp_db():
+    if "temp_db" not in st.session_state or not isinstance(st.session_state["temp_db"], dict):
+        st.session_state["temp_db"] = {
+            "beneficiaries": [],
+            "staff": [],
+            "closings": [],
+            "forms": [],
+        }
+    for k in ("beneficiaries", "staff", "closings", "forms"):
+        st.session_state["temp_db"].setdefault(k, [])
+    return st.session_state["temp_db"]
+
 @st.cache_data(ttl=30, show_spinner=False)
 def fetch_all_sheets(url):
-    resp = requests.get(url, params={"action": "all"}, timeout=30)
+    resp = requests.get(url, params={"action": "getAll"}, timeout=30)
     resp.raise_for_status()
     data = resp.json()
     if not isinstance(data, dict):
         raise RuntimeError("Apps Script 응답 형식 오류")
-    if data.get("error"):
-        raise RuntimeError(data["error"])
+    if data.get("status") == "error" or data.get("error"):
+        raise RuntimeError(data.get("message") or data.get("error") or "Apps Script 조회 실패")
     return data
 
 def post_to_apps_script(payload):
     url = get_apps_script_url()
     if not url:
         raise RuntimeError("APPS_SCRIPT_URL이 설정되지 않았습니다.")
-    resp = requests.post(url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers={"Content-Type": "text/plain;charset=utf-8"}, timeout=30)
+    resp = requests.post(
+        url,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "text/plain;charset=utf-8"},
+        timeout=30,
+    )
     resp.raise_for_status()
     result = resp.json()
-    if not result.get("ok"):
-        raise RuntimeError(result.get("error", "Apps Script 저장 실패"))
+    if not (result.get("status") == "success" or result.get("ok")):
+        raise RuntimeError(result.get("message") or result.get("error") or "Apps Script 저장 실패")
     return result
 
 def rows_to_df(rows, columns):
@@ -543,35 +561,170 @@ def rows_to_df(rows, columns):
         return pd.DataFrame(rows).dropna(how="all")
     return pd.DataFrame(columns=columns)
 
+def _safe_float(val, default=0.0):
+    try:
+        s = str(val).strip().replace("%", "").replace(",", "")
+        if not s:
+            return default
+        f = float(s)
+        if "%" in str(val) and f > 1.0:
+            return f / 100.0
+        return f
+    except Exception:
+        return default
+
+def _safe_int(val, default=0):
+    try:
+        s = str(val).strip().replace(",", "")
+        return int(float(s)) if s else default
+    except Exception:
+        return default
+
+def filter_records_by_org(records, org_name, facility_type):
+    oname = str(org_name or "").strip()
+    ftype = str(facility_type or "").strip()
+    out = []
+    for r in (records or []):
+        if not isinstance(r, dict):
+            continue
+        r_org = str(r.get("기관명", "")).strip()
+        r_fac = str(r.get("기관유형", "")).strip()
+        if r_org == oname and r_fac == ftype:
+            out.append(r)
+    return out
+
+def extract_saved_clients_registry(op_db):
+    """모든 시트/세션 데이터에서 저장된 거래처(기관명 + 기관유형) 목록과 기관 기본정보를 추출."""
+    registry = {}
+    for tbl in ("beneficiaries", "staff", "closings", "forms"):
+        for r in (op_db.get(tbl) or []):
+            if not isinstance(r, dict):
+                continue
+            oname = str(r.get("기관명", "")).strip()
+            ftype = str(r.get("기관유형", "")).strip()
+            if not oname or ftype not in ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"]:
+                continue
+            key = (oname, ftype)
+            if key not in registry:
+                registry[key] = {
+                    "기관명": oname,
+                    "기관유형": ftype,
+                    "기관기호": "",
+                    "시설장성명": "",
+                    "기관전화": "",
+                    "기관주소": "",
+                }
+            for field in ("기관기호", "시설장성명", "기관전화", "기관주소"):
+                val = str(r.get(field, "")).strip()
+                if val:
+                    registry[key][field] = val
+    return registry
+
+def save_record_unified(gsheets_connected, table_key, action_name, item_dict):
+    rec = dict(item_dict)
+    if not rec.get("ID"):
+        rec["ID"] = str(uuid.uuid4())
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    rec.setdefault("등록일시", now_str)
+    rec.setdefault("저장일시", now_str)
+
+    if gsheets_connected:
+        res = post_to_apps_script({"action": action_name, "data": rec})
+        if res.get("id"):
+            rec["ID"] = str(res["id"])
+        st.cache_data.clear()
+        return rec["ID"], True
+
+    db = _ensure_temp_db()
+    rows = db[table_key]
+    replaced = False
+    for idx, existing in enumerate(rows):
+        if str(existing.get("ID", "")) == str(rec["ID"]):
+            rows[idx] = rec
+            replaced = True
+            break
+    if not replaced:
+        rows.append(rec)
+    return rec["ID"], False
+
+def delete_record_unified(gsheets_connected, table_key, action_name, record_id):
+    rid = str(record_id or "").strip()
+    if not rid:
+        return False
+    if gsheets_connected:
+        post_to_apps_script({"action": action_name, "id": rid})
+        st.cache_data.clear()
+        return True
+    db = _ensure_temp_db()
+    db[table_key] = [r for r in db[table_key] if str(r.get("ID", "")) != rid]
+    return False
+
+def beneficiaries_to_clients_df(records, fallback_cols):
+    mapped = []
+    for r in (records or []):
+        mapped.append({
+            "client_id": str(r.get("ID", "")),
+            "facility_type": str(r.get("기관유형", "")),
+            "name": str(r.get("수급자성명", "")),
+            "grade": str(r.get("장기요양등급", "3등급")),
+            "copay_rate": _safe_float(r.get("본인부담률", 0.20), 0.20),
+            "status": str(r.get("이용상태", "이용중")),
+            "start_date": str(r.get("입소개시일", "")),
+            "end_date": "",
+            "monthly_days": _safe_int(r.get("월이용일수", 30), 30),
+            "overnight_days": _safe_int(r.get("외박입원일수", 0), 0),
+            "service_unit": str(r.get("주이용단위", "1일")),
+            "room_extra_fee": _safe_int(r.get("상급침실료", 0), 0),
+        })
+    if not mapped:
+        return pd.DataFrame(columns=fallback_cols)
+    return pd.DataFrame(mapped)
+
+def staff_to_staff_df(records, fallback_cols):
+    mapped = []
+    for r in (records or []):
+        emp_type = str(r.get("근무형태", "정규직"))
+        wk_hrs = _safe_float(r.get("주근무시간", 40.0), 40.0)
+        monthly_hrs = round(wk_hrs * 4.345, 1)
+        base_val = _safe_int(r.get("기준급여_시급", 0), 0)
+        if emp_type == "시급제" and base_val < 100000:
+            monthly_base = int(round(base_val * monthly_hrs))
+        else:
+            monthly_base = base_val
+        mapped.append({
+            "staff_id": str(r.get("ID", "")),
+            "facility_type": str(r.get("기관유형", "")),
+            "name": str(r.get("성명", "")),
+            "role": str(r.get("직종", "요양보호사")),
+            "emp_type": emp_type,
+            "status": str(r.get("재직상태", "재직")),
+            "hire_date": str(r.get("입사일", "")),
+            "work_hours": monthly_hrs,
+            "base_salary": monthly_base,
+            "fixed_allowance": 0,
+            "night_shifts": 0,
+        })
+    if not mapped:
+        return pd.DataFrame(columns=fallback_cols)
+    return pd.DataFrame(mapped)
+
 def load_all_data():
+    s_fees, s_rates, s_clients, s_staff, s_costs, s_closing = get_sample_data()
+    temp_db = _ensure_temp_db()
     if not is_gsheets_configured():
-        return (*get_sample_data(), False)
+        return s_fees, s_rates, s_costs, temp_db, False
     try:
         data = fetch_all_sheets(get_apps_script_url())
-        s_fees, _, s_clients, s_staff, s_costs, _ = get_sample_data()
-        df_fees = rows_to_df(data.get("기준정보_수가"), s_fees.columns)
-        df_rates_raw = rows_to_df(data.get("기준정보_요율"), ["item_key", "value"])
-        df_clients = rows_to_df(data.get("수급자"), s_clients.columns)
-        df_staff = rows_to_df(data.get("종사자"), s_staff.columns)
-        df_costs = rows_to_df(data.get("고정비"), s_costs.columns)
-        df_closing = rows_to_df(data.get("월별마감"), CLOSING_COLUMNS)
-        if df_fees.empty or df_rates_raw.empty:
-            raise ValueError("기준정보_수가 / 기준정보_요율 시트가 비어 있습니다.")
-        if not df_closing.empty:
-            df_closing["close_ym"] = df_closing["close_ym"].astype(str)
-        rates = dict(zip(df_rates_raw["item_key"], df_rates_raw["value"]))
-        return df_fees, rates, df_clients, df_staff, df_costs, df_closing, True
+        op_db = {
+            "beneficiaries": data.get("beneficiaries") if isinstance(data.get("beneficiaries"), list) else [],
+            "staff": data.get("staff") if isinstance(data.get("staff"), list) else [],
+            "closings": data.get("closings") if isinstance(data.get("closings"), list) else [],
+            "forms": data.get("forms") if isinstance(data.get("forms"), list) else [],
+        }
+        return s_fees, s_rates, s_costs, op_db, True
     except Exception as e:
-        st.sidebar.warning(f"구글 시트 연결 실패(샘플 모드 전환): {e}")
-        return (*get_sample_data(), False)
-
-def append_row_to_sheet(worksheet_name, new_row_dict):
-    post_to_apps_script({"action": "append", "sheet": worksheet_name, "row": new_row_dict})
-    st.cache_data.clear()
-
-def save_monthly_closing(record_dict, existing_closing_df):
-    post_to_apps_script({"action": "upsert", "sheet": "월별마감", "keys": ["close_ym", "facility_type"], "row": record_dict})
-    st.cache_data.clear()
+        st.sidebar.warning(f"구글 시트 연결 실패(임시 저장 모드 전환): {e}")
+        return s_fees, s_rates, s_costs, temp_db, False
 
 def calc_legal_staff(facility_type, n):
     staff = {}
@@ -2192,7 +2345,7 @@ def render_grade_criteria_section(facility_type):
                 if st.button("⚖️ 근거 법령 실시간 조회 (시행령 제7조 · 법 제15조)", key=f"btn_grade_law_api_{facility_type}", use_container_width=True):
                     show_grade_law_dialog()
 
-FORM_ARCHIVE_COLUMNS = ["저장일시", "문서번호", "기관유형", "서식종류", "대상자/제목", "주요금액요약", "상세JSON데이터"]
+FORM_ARCHIVE_COLUMNS = ["ID", "저장일시", "문서번호", "기관명", "기관유형", "서식종류", "대상자/제목", "주요금액요약", "상세JSON데이터"]
 
 A4_BASE_CSS = """
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
@@ -2287,68 +2440,70 @@ def generate_doc_number(prefix="DOC"):
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     return f"{prefix}-{ts}"
 
-def load_saved_forms(gsheets_connected):
-    if "local_saved_forms" not in st.session_state:
-        st.session_state["local_saved_forms"] = []
-    rows = []
+def load_saved_forms(gsheets_connected, org_name=None, facility_type=None):
+    target_org = (org_name if org_name is not None else st.session_state.get("active_org_name", "")).strip()
+    target_fac = (facility_type if facility_type is not None else st.session_state.get("active_facility_type", "")).strip()
+    raw_rows = []
     if gsheets_connected:
         try:
             data = fetch_all_sheets(get_apps_script_url())
-            sheet_rows = data.get("서식_저장내역") or []
+            sheet_rows = data.get("forms") or data.get("서식_저장내역") or []
             if isinstance(sheet_rows, list):
-                rows.extend(sheet_rows)
+                raw_rows.extend(sheet_rows)
         except Exception:
             pass
-    # Merge session-only records not yet in sheet rows
-    existing_ids = {str(r.get("문서번호", "")) for r in rows}
-    for r in st.session_state["local_saved_forms"]:
-        if str(r.get("문서번호", "")) not in existing_ids:
-            rows.append(r)
-    if not rows:
+    else:
+        db = _ensure_temp_db()
+        raw_rows.extend(db.get("forms") or [])
+
+    if target_org and target_fac:
+        raw_rows = filter_records_by_org(raw_rows, target_org, target_fac)
+
+    norm_rows = []
+    for r in raw_rows:
+        norm_rows.append({
+            "ID": str(r.get("ID") or r.get("문서번호") or ""),
+            "저장일시": str(r.get("저장일시", "")),
+            "문서번호": str(r.get("문서번호", "")),
+            "기관명": str(r.get("기관명", "")),
+            "기관유형": str(r.get("기관유형", "")),
+            "서식종류": str(r.get("서식종류", "")),
+            "대상자/제목": str(r.get("대상자_제목") or r.get("대상자/제목") or ""),
+            "주요금액요약": str(r.get("주요금액요약", "")),
+            "상세JSON데이터": str(r.get("상세JSON") or r.get("상세JSON데이터") or ""),
+        })
+    if not norm_rows:
         return pd.DataFrame(columns=FORM_ARCHIVE_COLUMNS)
-    df = pd.DataFrame(rows)
-    for col in FORM_ARCHIVE_COLUMNS:
-        if col not in df.columns:
-            df[col] = ""
+    df = pd.DataFrame(norm_rows)
     return df[FORM_ARCHIVE_COLUMNS].sort_values(by="저장일시", ascending=False).reset_index(drop=True)
 
-def save_form_record(gsheets_connected, facility_type, form_type, target_title, amount_summary, detail_dict, html_content):
+def save_form_record(gsheets_connected, facility_type, form_type, target_title, amount_summary, detail_dict, html_content, org_name=None):
     doc_no = generate_doc_number("FORM")
+    active_org = (org_name if org_name is not None else st.session_state.get("active_org_name", "")).strip() or f"행복 {facility_type}"
     payload_obj = {"meta": detail_dict, "html": html_content}
     record = {
+        "ID": str(uuid.uuid4()),
         "저장일시": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "문서번호": doc_no,
+        "기관명": active_org,
         "기관유형": facility_type,
         "서식종류": form_type,
-        "대상자/제목": target_title,
+        "대상자_제목": target_title,
         "주요금액요약": amount_summary,
-        "상세JSON데이터": json.dumps(payload_obj, ensure_ascii=False),
+        "상세JSON": json.dumps(payload_obj, ensure_ascii=False),
     }
-    saved_to_sheet = False
-    if gsheets_connected:
-        try:
-            post_to_apps_script({"action": "append", "sheet": "서식_저장내역", "row": record})
-            st.cache_data.clear()
-            saved_to_sheet = True
-        except Exception:
-            saved_to_sheet = False
-    if "local_saved_forms" not in st.session_state:
-        st.session_state["local_saved_forms"] = []
-    st.session_state["local_saved_forms"].insert(0, record)
+    try:
+        _, saved_to_sheet = save_record_unified(gsheets_connected, "forms", "saveForm", record)
+    except Exception:
+        # Fallback to temp_db if remote call fails
+        _, saved_to_sheet = save_record_unified(False, "forms", "saveForm", record)
     return doc_no, saved_to_sheet
 
-def delete_form_record(gsheets_connected, doc_no):
-    deleted_from_sheet = False
-    if gsheets_connected:
-        try:
-            post_to_apps_script({"action": "delete", "sheet": "서식_저장내역", "keys": ["문서번호"], "row": {"문서번호": doc_no}})
-            st.cache_data.clear()
-            deleted_from_sheet = True
-        except Exception:
-            deleted_from_sheet = False
-    if "local_saved_forms" in st.session_state:
-        st.session_state["local_saved_forms"] = [r for r in st.session_state["local_saved_forms"] if str(r.get("문서번호", "")) != str(doc_no)]
-    return deleted_from_sheet
+def delete_form_record(gsheets_connected, record_id_or_doc_no):
+    try:
+        return delete_record_unified(gsheets_connected, "forms", "deleteForm", record_id_or_doc_no)
+    except Exception:
+        return delete_record_unified(False, "forms", "deleteForm", record_id_or_doc_no)
 
 def render_feasibility_proposal_a4(
     facility_name, facility_type, current_n, avg_days, total_care_revenue, non_covered_revenue,
@@ -2994,7 +3149,9 @@ def render_forms_center_tab(
     # 📚 누적 저장된 서식 보관함
     with st.container(border=True):
         st.markdown('<div class="section-title"><span class="section-num">📚</span> 누적 저장된 서식 보관함</div>', unsafe_allow_html=True)
-        df_arch = load_saved_forms(gsheets_connected)
+        _arch_org = (agency_info or {}).get("name", f"행복 {facility_type}")
+        st.caption(f"📂 현재 조회 거래처: **{_arch_org}** · {facility_type} (동일 기관명·유형 서식만 분리 보관)")
+        df_arch = load_saved_forms(gsheets_connected, org_name=_arch_org, facility_type=facility_type)
         fc1, fc2 = st.columns([0.4, 0.6])
         with fc1:
             type_opts = ["전체"] + sorted(df_arch["서식종류"].dropna().unique().tolist()) if not df_arch.empty else ["전체"]
@@ -3036,19 +3193,38 @@ def render_forms_center_tab(
                         st.warning("저장된 미리보기 HTML을 찾을 수 없습니다.")
             with ac2:
                 if st.button("🗑️ 선택 서식 삭제", use_container_width=True, key="arch_del_btn"):
-                    delete_form_record(gsheets_connected, picked_row["문서번호"])
+                    delete_form_record(gsheets_connected, picked_row.get("ID") or picked_row["문서번호"])
                     st.success(f"🗑️ [{picked_row['문서번호']}] 삭제 완료")
                     st.rerun()
 
-df_fees, rates, df_clients, df_staff, df_costs, df_closing, gsheets_connected = load_all_data()
+df_fees, rates, df_costs, op_db, gsheets_connected = load_all_data()
+saved_clients_registry = extract_saved_clients_registry(op_db)
+
+def _on_select_saved_client():
+    sel = st.session_state.get("sidebar_saved_client_pick", "➕ 신규 거래처 직접 입력")
+    if sel == "➕ 신규 거래처 직접 입력":
+        return
+    for (oname, ftype), info in saved_clients_registry.items():
+        if f"{oname} · {ftype}" == sel:
+            st.session_state["sidebar_facility_type"] = ftype
+            st.session_state[f"org_name_{ftype}"] = info["기관명"]
+            if info.get("기관기호"):
+                st.session_state[f"org_code_{ftype}"] = info["기관기호"]
+            if info.get("시설장성명"):
+                st.session_state[f"org_rep_{ftype}"] = info["시설장성명"]
+            if info.get("기관전화"):
+                st.session_state[f"org_tel_{ftype}"] = info["기관전화"]
+            if info.get("기관주소"):
+                st.session_state[f"org_addr_{ftype}"] = info["기관주소"]
+            break
 
 st.sidebar.header("⚙️ 실행 모드 및 기관 설정")
 if gsheets_connected:
     st.sidebar.success("🟢 구글 시트 실시간 연동 중")
 else:
-    st.sidebar.info("🟡 샘플 데이터 모드 (Secrets 미설정)")
+    st.sidebar.info("🟡 임시 저장 모드 (영구 저장은 Secrets 연결)")
 app_mode = st.sidebar.radio("실행 모드", ["시뮬레이션 모드", "실제 운영 모드 (구글 시트)"])
-facility_type = st.sidebar.radio("기관 유형 선택", ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"])
+facility_type = st.sidebar.radio("기관 유형 선택", ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"], key="sidebar_facility_type")
 if st.sidebar.button("🔄 구글 시트 최신 데이터 새로고침", use_container_width=True):
     st.cache_data.clear()
     st.rerun()
@@ -3065,7 +3241,16 @@ with st.sidebar.expander("⚖️ 법정 인건비 의무비율 기준", expanded
     )
     st.caption("※ 보건복지부 고시 장기요양급여비용 대비 직접인건비 지출비율 기준")
 with st.sidebar.expander("🏢 기관 기본 정보 설정", expanded=False):
-    st.caption("※ 입력한 정보는 모든 A4 서식·리포트와 하단 공식 푸터에 자동 반영됩니다.")
+    saved_client_opts = ["➕ 신규 거래처 직접 입력"] + [
+        f"{oname} · {ftype}" for (oname, ftype) in sorted(saved_clients_registry.keys())
+    ]
+    st.selectbox(
+        "📂 저장된 거래처 불러오기",
+        saved_client_opts,
+        key="sidebar_saved_client_pick",
+        on_change=_on_select_saved_client,
+    )
+    st.caption("※ 기관명 + 기관유형 조합으로 수급자·종사자·마감·서식이 거래처별 완전 분리 저장됩니다.")
     org_name = st.text_input("기관명", value=f"행복 {facility_type}", key=f"org_name_{facility_type}")
     org_code = st.text_input("장기요양기관기호 (선택)", value="", placeholder="예: 2-41000-00001", key=f"org_code_{facility_type}")
     org_rep = st.text_input("대표자(시설장) 성명", value="홍대표", key=f"org_rep_{facility_type}")
@@ -3080,6 +3265,18 @@ agency_info = {
     "fax": org_fax.strip(),
     "addr": org_addr.strip(),
 }
+st.session_state["active_org_name"] = agency_info["name"]
+st.session_state["active_facility_type"] = facility_type
+
+# 현재 선택된 거래처(기관명 + 기관유형) 데이터만 엄격히 필터링
+org_beneficiaries = filter_records_by_org(op_db.get("beneficiaries", []), agency_info["name"], facility_type)
+org_staff_rows = filter_records_by_org(op_db.get("staff", []), agency_info["name"], facility_type)
+org_closings_rows = filter_records_by_org(op_db.get("closings", []), agency_info["name"], facility_type)
+_s_clients_cols = ["client_id", "facility_type", "name", "grade", "copay_rate", "status", "start_date", "end_date", "monthly_days", "overnight_days", "service_unit", "room_extra_fee"]
+_s_staff_cols = ["staff_id", "facility_type", "name", "role", "emp_type", "status", "hire_date", "work_hours", "base_salary", "fixed_allowance", "night_shifts"]
+df_clients = beneficiaries_to_clients_df(org_beneficiaries, _s_clients_cols)
+df_staff = staff_to_staff_df(org_staff_rows, _s_staff_cols)
+df_closing = pd.DataFrame(org_closings_rows) if org_closings_rows else pd.DataFrame()
 
 active_salaries = dict(DEFAULT_SALARIES)
 owner_concurrent = False
@@ -3444,81 +3641,225 @@ with tab2:
     components.html(active_report_html, height=1260, scrolling=True)
 
 with tab3:
-    if not gsheets_connected:
-        st.warning("⚠️ 구글 시트 Secrets 연결 후 등록/수정 저장 기능이 활성화됩니다.")
-    reg_tab1, reg_tab2 = st.tabs(["👴 수급자 신규 등록", "👩‍⚕️ 종사자 신규 등록"])
+    _mode_badge = (
+        '<span style="background:rgba(16,185,129,0.2); border:1px solid #34D399; color:#A7F3D0; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700;">🟢 구글 시트 영구 저장 연동</span>'
+        if gsheets_connected else
+        '<span style="background:rgba(245,158,11,0.2); border:1px solid #FBBF24; color:#FDE68A; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700;">🟡 임시 저장 모드 (영구 저장은 Secrets 연결)</span>'
+    )
+    st.markdown(
+        f"""
+        <div class="bonus-bar bonus-none" style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div>📂 현재 관리 대상: <b style="color:#93C5FD;">[{html.escape(agency_info['name'])}]</b> · <b>{html.escape(facility_type)}</b> <span style="color:#94A3B8; font-size:12px;">(수급자 {len(org_beneficiaries)}명 · 종사자 {len(org_staff_rows)}명)</span></div>
+            <div>{_mode_badge}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    reg_tab1, reg_tab2 = st.tabs(["👴 수급자 등록 · 관리", "👩‍⚕️ 종사자 등록 · 관리"])
     with reg_tab1:
         default_unit = "1일" if facility_type in ["요양원", "노인요양공동생활가정"] else ("8~10시간" if facility_type == "주간보호" else "180분")
         default_days = 30 if facility_type in ["요양원", "노인요양공동생활가정"] else (22 if facility_type == "주간보호" else 20)
-        with st.form("form_add_client", clear_on_submit=True):
+        edit_b_opts = ["➕ 신규 수급자 등록"] + [
+            f"{r.get('수급자성명', '')} ({r.get('장기요양등급', '')} · {r.get('이용상태', '')}) [{str(r.get('ID', ''))[:6]}]"
+            for r in org_beneficiaries
+        ]
+        sel_b_lbl = st.selectbox("등록 / 수정 대상 선택", edit_b_opts, key=f"sel_edit_b_{agency_info['name']}_{facility_type}")
+        editing_b = None
+        if sel_b_lbl != "➕ 신규 수급자 등록":
+            editing_b = org_beneficiaries[edit_b_opts.index(sel_b_lbl) - 1]
+
+        grade_opts_b = ["1등급", "2등급", "3등급", "4등급", "5등급", "인지지원"]
+        copay_opts_b = ["20%", "15%", "12%", "9%", "6%", "0%"]
+        copay_map_b = {"20%": 0.20, "15%": 0.15, "12%": 0.12, "9%": 0.09, "6%": 0.06, "0%": 0.00}
+        status_opts_b = ["이용중", "입원중", "대기", "퇴소"]
+
+        def _copay_to_label(val):
+            fv = _safe_float(val, 0.20)
+            pct = int(round(fv * 100)) if fv <= 1.0 else int(round(fv))
+            lbl = f"{pct}%"
+            return lbl if lbl in copay_opts_b else "20%"
+
+        with st.form("form_add_client", clear_on_submit=(editing_b is None)):
             c1, c2, c3 = st.columns(3)
             with c1:
-                c_name = st.text_input("수급자 성명*")
-                c_grade = st.selectbox("장기요양등급*", ["1등급", "2등급", "3등급", "4등급", "5등급", "인지지원"])
-                c_copay = st.selectbox("본인부담률*", [0.20, 0.15, 0.12, 0.09, 0.06, 0.00], format_func=lambda x: f"{int(x*100)}%")
+                c_name = st.text_input("수급자 성명*", value=(str(editing_b.get("수급자성명", "")) if editing_b else ""))
+                _g_def = str(editing_b.get("장기요양등급", "3등급")) if editing_b else "3등급"
+                c_grade = st.selectbox("장기요양등급*", grade_opts_b, index=(grade_opts_b.index(_g_def) if _g_def in grade_opts_b else 2))
+                _cp_def = _copay_to_label(editing_b.get("본인부담률", 0.20)) if editing_b else "20%"
+                c_copay_lbl = st.selectbox("본인부담률*", copay_opts_b, index=copay_opts_b.index(_cp_def))
             with c2:
-                c_status = st.selectbox("이용상태", ["이용중", "입원중", "대기", "퇴소"])
-                c_start = st.date_input("입소/이용 개시일", value=date.today())
-                c_unit = st.text_input("주 이용단위", value=default_unit)
+                _st_def = str(editing_b.get("이용상태", "이용중")) if editing_b else "이용중"
+                c_status = st.selectbox("이용상태", status_opts_b, index=(status_opts_b.index(_st_def) if _st_def in status_opts_b else 0))
+                try:
+                    _d_def = datetime.strptime(str(editing_b.get("입소개시일", ""))[:10], "%Y-%m-%d").date() if editing_b else date.today()
+                except Exception:
+                    _d_def = date.today()
+                c_start = st.date_input("입소/이용 개시일", value=_d_def)
+                c_unit = st.text_input("주 이용단위", value=(str(editing_b.get("주이용단위", default_unit)) if editing_b else default_unit))
             with c3:
-                c_days = st.number_input("월 이용일수", 1, 31, default_days)
-                c_overnight = st.number_input("외박/입원일수", 0, 31, 0)
-                c_room_fee = st.number_input("월 상급침실료 (원)", min_value=0, step=50000, value=0)
-            if st.form_submit_button("💾 수급자 저장", use_container_width=True, disabled=not gsheets_connected):
+                c_days = st.number_input("월 이용일수", 1, 31, _safe_int(editing_b.get("월이용일수", default_days), default_days) if editing_b else default_days)
+                c_overnight = st.number_input("외박/입원일수", 0, 31, _safe_int(editing_b.get("외박입원일수", 0), 0) if editing_b else 0)
+                c_room_fee = st.number_input("월 상급침실료 (원)", min_value=0, step=50000, value=_safe_int(editing_b.get("상급침실료", 0), 0) if editing_b else 0)
+            if st.form_submit_button("💾 수급자 저장", use_container_width=True):
                 if c_name.strip():
-                    new_id = generate_next_id(df_clients, "client_id", "C")
-                    append_row_to_sheet("수급자", {"client_id": new_id, "facility_type": facility_type, "name": c_name.strip(), "grade": c_grade, "copay_rate": c_copay, "status": c_status, "start_date": c_start.strftime("%Y-%m-%d"), "end_date": "", "monthly_days": int(c_days), "overnight_days": int(c_overnight), "service_unit": c_unit.strip(), "room_extra_fee": int(c_room_fee)})
-                    st.success(f"✅ [{new_id}] 저장 완료")
+                    b_payload = {
+                        "ID": str(editing_b.get("ID")) if editing_b else str(uuid.uuid4()),
+                        "기관명": agency_info["name"],
+                        "기관유형": facility_type,
+                        "기관기호": agency_info["code"],
+                        "시설장성명": agency_info["rep"],
+                        "기관전화": agency_info["tel"],
+                        "기관주소": agency_info["addr"],
+                        "수급자성명": c_name.strip(),
+                        "장기요양등급": c_grade,
+                        "이용상태": c_status,
+                        "입소개시일": c_start.strftime("%Y-%m-%d"),
+                        "본인부담률": copay_map_b.get(c_copay_lbl, 0.20),
+                        "주이용단위": c_unit.strip(),
+                        "월이용일수": int(c_days),
+                        "외박입원일수": int(c_overnight),
+                        "상급침실료": int(c_room_fee),
+                    }
+                    saved_id, to_sheet = save_record_unified(gsheets_connected, "beneficiaries", "saveBeneficiary", b_payload)
+                    st.success(f"✅ [{c_name.strip()}] 수급자 저장 완료 ({'구글 시트' if to_sheet else '세션 임시 저장'})")
                     st.rerun()
+                else:
+                    st.warning("수급자 성명을 입력해 주세요.")
+
+        if org_beneficiaries:
+            st.markdown(f"**📋 [{agency_info['name']}] 등록 수급자 명단 ({len(org_beneficiaries)}명)**")
+            b_disp_cols = ["수급자성명", "장기요양등급", "이용상태", "입소개시일", "본인부담률", "주이용단위", "월이용일수", "외박입원일수", "상급침실료"]
+            b_df_show = pd.DataFrame(org_beneficiaries)
+            for col in b_disp_cols:
+                if col not in b_df_show.columns:
+                    b_df_show[col] = ""
+            st.dataframe(b_df_show[b_disp_cols], hide_index=True, use_container_width=True)
+            if editing_b is not None:
+                if st.button(f"🗑️ 선택 수급자 [{editing_b.get('수급자성명', '')}] 삭제", key="btn_del_selected_b"):
+                    delete_record_unified(gsheets_connected, "beneficiaries", "deleteBeneficiary", editing_b.get("ID"))
+                    st.success("🗑️ 수급자 삭제 완료")
+                    st.rerun()
+        else:
+            st.info(f"[{agency_info['name']}] · {facility_type}에 등록된 수급자가 아직 없습니다.")
+
     with reg_tab2:
-        with st.form("form_add_staff", clear_on_submit=True):
+        edit_s_opts = ["➕ 신규 종사자 등록"] + [
+            f"{r.get('성명', '')} ({r.get('직종', '')} · {r.get('재직상태', '')}) [{str(r.get('ID', ''))[:6]}]"
+            for r in org_staff_rows
+        ]
+        sel_s_lbl = st.selectbox("등록 / 수정 대상 선택", edit_s_opts, key=f"sel_edit_s_{agency_info['name']}_{facility_type}")
+        editing_s = None
+        if sel_s_lbl != "➕ 신규 종사자 등록":
+            editing_s = org_staff_rows[edit_s_opts.index(sel_s_lbl) - 1]
+
+        role_opts_s = ["시설장", "사무국장", "사회복지사", "간호사", "간호조무사", "물리치료사", "요양보호사", "영양사", "조리원"]
+        emp_opts_s = ["정규직", "계약직", "시급제"]
+        st_opts_s = ["재직", "휴직", "퇴사"]
+
+        with st.form("form_add_staff", clear_on_submit=(editing_s is None)):
             s1, s2, s3 = st.columns(3)
             with s1:
-                s_name = st.text_input("종사자 성명*")
-                s_role = st.selectbox("직종*", ["시설장", "사무국장", "사회복지사", "간호사", "간호조무사", "물리치료사", "요양보호사", "영양사", "조리원"])
-                s_emp_type = st.selectbox("고용형태", ["정규직", "계약직", "시급제"])
+                s_name = st.text_input("종사자 성명*", value=(str(editing_s.get("성명", "")) if editing_s else ""))
+                _r_def = str(editing_s.get("직종", "요양보호사")) if editing_s else "요양보호사"
+                s_role = st.selectbox("직종*", role_opts_s, index=(role_opts_s.index(_r_def) if _r_def in role_opts_s else 6))
+                _e_def = str(editing_s.get("근무형태", "정규직")) if editing_s else "정규직"
+                s_emp_type = st.selectbox("근무형태", emp_opts_s, index=(emp_opts_s.index(_e_def) if _e_def in emp_opts_s else 0))
             with s2:
-                s_status = st.selectbox("재직상태", ["재직", "휴직", "퇴사"])
-                s_hire = st.date_input("입사일", value=date.today())
-                s_hours = st.number_input("월 소정근로시간", 1, 250, 160)
+                _ss_def = str(editing_s.get("재직상태", "재직")) if editing_s else "재직"
+                s_status = st.selectbox("재직상태", st_opts_s, index=(st_opts_s.index(_ss_def) if _ss_def in st_opts_s else 0))
+                try:
+                    _hd_def = datetime.strptime(str(editing_s.get("입사일", ""))[:10], "%Y-%m-%d").date() if editing_s else date.today()
+                except Exception:
+                    _hd_def = date.today()
+                s_hire = st.date_input("입사일", value=_hd_def)
+                s_wk_hours = st.number_input("주 근무시간 (시간)", min_value=1.0, max_value=60.0, value=_safe_float(editing_s.get("주근무시간", 40.0), 40.0) if editing_s else 40.0, step=1.0)
             with s3:
-                s_base = st.number_input("기본급 / 시급 (원)", min_value=0, step=100000, value=2400000)
-                s_allow = st.number_input("고정수당 (원)", min_value=0, step=50000, value=100000)
-                s_night = st.number_input("월 야간근무 횟수", 0, 20, 0)
-            if st.form_submit_button("💾 종사자 저장", use_container_width=True, disabled=not gsheets_connected):
+                s_base = st.number_input("기준급여 / 시급 (원)", min_value=0, step=100000, value=_safe_int(editing_s.get("기준급여_시급", 2400000), 2400000) if editing_s else 2400000)
+                s_tel = st.text_input("연락처", value=(str(editing_s.get("연락처", "")) if editing_s else ""), placeholder="예: 010-1234-5678")
+            if st.form_submit_button("💾 종사자 저장", use_container_width=True):
                 if s_name.strip():
-                    new_id = generate_next_id(df_staff, "staff_id", "S")
-                    append_row_to_sheet("종사자", {"staff_id": new_id, "facility_type": facility_type, "name": s_name.strip(), "role": s_role, "emp_type": s_emp_type, "status": s_status, "hire_date": s_hire.strftime("%Y-%m-%d"), "work_hours": int(s_hours), "base_salary": int(s_base), "fixed_allowance": int(s_allow), "night_shifts": int(s_night)})
-                    st.success(f"✅ [{new_id}] 저장 완료")
+                    s_payload = {
+                        "ID": str(editing_s.get("ID")) if editing_s else str(uuid.uuid4()),
+                        "기관명": agency_info["name"],
+                        "기관유형": facility_type,
+                        "성명": s_name.strip(),
+                        "직종": s_role,
+                        "입사일": s_hire.strftime("%Y-%m-%d"),
+                        "근무형태": s_emp_type,
+                        "주근무시간": float(s_wk_hours),
+                        "기준급여_시급": int(s_base),
+                        "연락처": s_tel.strip(),
+                        "재직상태": s_status,
+                    }
+                    saved_id, to_sheet = save_record_unified(gsheets_connected, "staff", "saveStaff", s_payload)
+                    st.success(f"✅ [{s_name.strip()}] 종사자 저장 완료 ({'구글 시트' if to_sheet else '세션 임시 저장'})")
                     st.rerun()
+                else:
+                    st.warning("종사자 성명을 입력해 주세요.")
+
+        if org_staff_rows:
+            st.markdown(f"**📋 [{agency_info['name']}] 등록 종사자 명단 ({len(org_staff_rows)}명)**")
+            s_disp_cols = ["성명", "직종", "입사일", "근무형태", "주근무시간", "기준급여_시급", "연락처", "재직상태"]
+            s_df_show = pd.DataFrame(org_staff_rows)
+            for col in s_disp_cols:
+                if col not in s_df_show.columns:
+                    s_df_show[col] = ""
+            st.dataframe(s_df_show[s_disp_cols], hide_index=True, use_container_width=True)
+            if editing_s is not None:
+                if st.button(f"🗑️ 선택 종사자 [{editing_s.get('성명', '')}] 삭제", key="btn_del_selected_s"):
+                    delete_record_unified(gsheets_connected, "staff", "deleteStaff", editing_s.get("ID"))
+                    st.success("🗑️ 종사자 삭제 완료")
+                    st.rerun()
+        else:
+            st.info(f"[{agency_info['name']}] · {facility_type}에 등록된 종사자가 아직 없습니다.")
 
 with tab4:
-    st.subheader(f"🗓️ {facility_type} 월별 실적 마감 저장")
+    st.subheader(f"🗓️ [{agency_info['name']}] {facility_type} 월별 실적 마감 저장")
     with st.form("form_monthly_close"):
         c1, c2 = st.columns([1, 2])
         with c1:
             close_ym = st.text_input("마감 년월 (YYYY-MM)", value=date.today().strftime("%Y-%m"))
         with c2:
-            close_memo = st.text_input("마감 메모")
-        if st.form_submit_button("💾 월별 마감 데이터 저장", use_container_width=True, disabled=not gsheets_connected):
-            save_monthly_closing({
-                "close_ym": close_ym.strip(), "facility_type": facility_type, "client_cnt": int(current_n),
-                "total_revenue": int(total_revenue), "care_revenue": int(total_care_revenue),
-                "non_covered_revenue": int(non_covered_revenue), "bonus_revenue": int(bonus_revenue),
-                "penalty_amount": int(penalty_amount), "labor_cost": int(total_labor_cost),
-                "fixed_cost": int(fixed_rent + fixed_util), "var_cost": int(total_var_cost),
-                "total_expense": int(total_expense), "net_profit": int(net_profit),
-                "labor_ratio": round(float(labor_ratio), 1), "saved_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                "memo": close_memo.strip(),
-            }, df_closing)
-            st.success(f"✅ {close_ym} 마감 저장 완료")
+            close_memo = st.text_input("마감 메모 (참고용)")
+        if st.form_submit_button("💾 월별 마감 데이터 저장", use_container_width=True):
+            # 동일 기관명+기관유형+마감년월 기존 행이 있으면 덮어쓰기(ID 재사용)
+            existing_cid = None
+            for cr in org_closings_rows:
+                if str(cr.get("마감년월", "")).strip() == close_ym.strip():
+                    existing_cid = str(cr.get("ID", ""))
+                    break
+            close_payload = {
+                "ID": existing_cid or str(uuid.uuid4()),
+                "기관명": agency_info["name"],
+                "기관유형": facility_type,
+                "마감년월": close_ym.strip(),
+                "현원": int(current_n),
+                "총매출": int(total_revenue),
+                "급여매출": int(total_care_revenue),
+                "비급여매출": int(non_covered_revenue),
+                "가산금": int(bonus_revenue),
+                "총지출": int(total_expense),
+                "인건비": int(total_labor_cost),
+                "순수익": int(net_profit),
+                "인건비비중": round(float(labor_ratio), 1),
+                "저장일시": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            _, to_sheet = save_record_unified(gsheets_connected, "closings", "saveClosing", close_payload)
+            st.success(f"✅ [{agency_info['name']}] {close_ym} 마감 저장 완료 ({'구글 시트' if to_sheet else '세션 임시 저장'})")
             st.rerun()
 
-    fac_close = df_closing[df_closing["facility_type"] == facility_type].sort_values("close_ym") if not df_closing.empty else pd.DataFrame()
-    if fac_close.empty:
-        st.info("아직 저장된 월별 마감 데이터가 없습니다.")
+    if df_closing.empty:
+        st.info(f"[{agency_info['name']}] · {facility_type}에 저장된 월별 마감 데이터가 아직 없습니다.")
     else:
-        st.line_chart(fac_close.set_index("close_ym")[["total_revenue", "labor_cost", "net_profit"]].rename(columns={"total_revenue": "총매출", "labor_cost": "인건비", "net_profit": "순수익"}))
+        fac_close = df_closing.copy()
+        fac_close["마감년월"] = fac_close["마감년월"].astype(str)
+        for num_col in ("총매출", "인건비", "순수익"):
+            if num_col in fac_close.columns:
+                fac_close[num_col] = pd.to_numeric(fac_close[num_col], errors="coerce").fillna(0)
+        fac_close = fac_close.sort_values("마감년월")
+        st.line_chart(fac_close.set_index("마감년월")[["총매출", "인건비", "순수익"]])
+        disp_c_cols = [c for c in ["마감년월", "현원", "총매출", "급여매출", "비급여매출", "가산금", "총지출", "인건비", "순수익", "인건비비중", "저장일시"] if c in fac_close.columns]
+        st.dataframe(fac_close[disp_c_cols], hide_index=True, use_container_width=True)
 
 if tab_home is not None:
     with tab_home:
