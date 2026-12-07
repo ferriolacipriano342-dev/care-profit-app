@@ -369,6 +369,53 @@ st.markdown(
         color: #FDA4AF;
         border: 1px solid rgba(251, 113, 133, 0.36);
     }
+    .grade-dark-tbl {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        margin-top: 4px;
+    }
+    .grade-dark-tbl th, .grade-dark-tbl td {
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        padding: 7px 8px;
+        line-height: 1.4;
+        vertical-align: middle;
+    }
+    .grade-dark-tbl th {
+        background: rgba(15, 23, 42, 0.85);
+        color: #CBD5E1;
+        font-weight: 700;
+        text-align: center;
+    }
+    .grade-dark-tbl td { color: #E2E8F0; }
+    .grade-dark-tbl .g-grade { text-align: center; font-weight: 700; color: #93C5FD; white-space: nowrap; }
+    .grade-dark-tbl .g-rng { text-align: center; white-space: nowrap; font-weight: 600; }
+    .grade-dark-tbl .g-desc { color: #CBD5E1; font-size: 11.5px; }
+    .grade-dark-tbl .g-elig { text-align: center; white-space: nowrap; }
+    .g-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .g-pill-ok { background: rgba(16, 185, 129, 0.18); color: #6EE7B7; border: 1px solid rgba(16, 185, 129, 0.38); }
+    .g-pill-warn { background: rgba(245, 158, 11, 0.18); color: #FCD34D; border: 1px solid rgba(245, 158, 11, 0.38); }
+    .g-pill-no { background: rgba(244, 63, 94, 0.16); color: #FDA4AF; border: 1px solid rgba(251, 113, 133, 0.36); }
+    .step-flow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        margin: 4px 0 12px 0;
+        flex-wrap: wrap;
+    }
+    .step-chip {
+        flex: 1;
+        min-width: 96px;
+        background: rgba(15, 23, 42, 0.78);
+        border: 1px solid rgba(96, 165, 250, 0.28);
+        border-radius: 9px;
+        padding: 7px 6px;
+        text-align: center;
+    }
+    .step-chip span { display: block; font-size: 11.5px; font-weight: 700; color: #93C5FD; }
+    .step-chip small { display: block; font-size: 10.5px; color: #94A3B8; margin-top: 2px; }
+    .step-arrow { color: #64748B; font-weight: 700; font-size: 13px; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -1689,6 +1736,231 @@ def render_law_popover():
             else:
                 st.warning("검색어를 입력해 주세요.")
 
+GRADE_CRITERIA_ROWS = [
+    ("1등급", "95점 이상", "전적으로 다른 사람의 도움이 필요한 상태"),
+    ("2등급", "75점 이상 ~ 95점 미만", "상당 부분 다른 사람의 도움이 필요한 상태"),
+    ("3등급", "60점 이상 ~ 75점 미만", "부분적으로 다른 사람의 도움이 필요한 상태"),
+    ("4등급", "51점 이상 ~ 60점 미만", "일정 부분 다른 사람의 도움이 필요한 상태"),
+    ("5등급", "45점 이상 ~ 51점 미만", "치매환자 (노인장기요양보험법 시행령 제7조)"),
+    ("인지지원등급", "45점 미만", "치매환자 (인지기능 유지·악화 방지)"),
+]
+
+FALLBACK_LAW_ARTICLES = {
+    "노인장기요양보험법 시행령 제7조": (
+        "제7조(장기요양등급의 판정기준) 법 제15조제2항에 따른 장기요양등급은 심신의 기능상태에 따라 "
+        "일상생활에서 도움이 얼마나 필요한지를 지표화한 장기요양인정점수를 기준으로 다음과 같이 구분한다.\n"
+        "1. 장기요양 1등급: 장기요양인정점수가 95점 이상인 자\n"
+        "2. 장기요양 2등급: 장기요양인정점수가 75점 이상 95점 미만인 자\n"
+        "3. 장기요양 3등급: 장기요양인정점수가 60점 이상 75점 미만인 자\n"
+        "4. 장기요양 4등급: 장기요양인정점수가 51점 이상 60점 미만인 자\n"
+        "5. 장기요양 5등급: 치매환자로서 장기요양인정점수가 45점 이상 51점 미만인 자\n"
+        "6. 장기요양 인지지원등급: 치매환자로서 장기요양인정점수가 45점 미만인 자"
+    ),
+    "노인장기요양보험법 제15조": (
+        "제15조(등급판정 등) ① 공단은 제14조에 따른 조사가 완료된 때에는 조사결과서, 신청서, 의사소견서, "
+        "그 밖에 심의에 필요한 자료를 등급판정위원회에 제출하여야 한다.\n"
+        "② 등급판정위원회는 신청인이 6개월 이상 동안 혼자서 일상생활을 수행하기 어렵다고 인정하는 경우 "
+        "심신상태 및 장기요양이 필요한 정도 등 대통령령으로 정하는 등급판정기준에 따라 장기요양급여를 받을 자(수급자)로 판정한다."
+    ),
+}
+
+def grade_facility_eligibility(grade, facility_type):
+    if facility_type in ["요양원", "노인요양공동생활가정"]:
+        if grade in ["1등급", "2등급"]:
+            return ("✅ 입소 가능 (시설급여)", "ok")
+        if grade in ["3등급", "4등급", "5등급"]:
+            return ("⚠️ 조건부 입소 (예외 인정 시)", "warn")
+        if grade == "인지지원등급":
+            return ("❌ 입소 불가 (주간보호 권장)", "no")
+        return ("❌ 장기요양급여 대상 외", "no")
+    if facility_type == "주간보호":
+        if grade in ["1등급", "2등급", "3등급", "4등급", "5등급", "인지지원등급"]:
+            return ("✅ 이용 가능 (주야간보호)", "ok")
+        return ("❌ 장기요양급여 대상 외", "no")
+    # 방문요양
+    if grade in ["1등급", "2등급", "3등급", "4등급"]:
+        return ("✅ 이용 가능 (방문요양)", "ok")
+    if grade == "5등급":
+        return ("✅ 이용 가능 (인지활동형 중심)", "ok")
+    if grade == "인지지원등급":
+        return ("⚠️ 일반 방문요양 불가 (주간보호)", "warn")
+    return ("❌ 장기요양급여 대상 외", "no")
+
+def fetch_specific_law_article(law_name, article_no):
+    results = search_laws(law_name)
+    if not results:
+        raise RuntimeError(f"{law_name} 검색 결과 없음")
+    results = sorted(results, key=lambda r: 0 if str(r.get("법령명한글", "")).strip() == law_name else 1)
+    chosen = results[0]
+    mst = chosen.get("법령일련번호")
+    detail = get_law_detail(mst)
+    basic = detail.get("기본정보", {})
+    articles = [a for a in _aslist(detail.get("조문", {}).get("조문단위")) if a.get("조문여부") == "조문"]
+    matched = [a for a in articles if str(a.get("조문번호", "")).strip() == str(article_no)]
+    if not matched:
+        raise RuntimeError(f"제{article_no}조를 찾지 못했습니다")
+    body = "\n\n".join(article_to_text(a) for a in matched)
+    html_link = f"{LAW_API_BASE}/lawService.do?OC={get_law_oc()}&target=law&MST={mst}&type=HTML"
+    return {
+        "law_name": chosen.get("법령명한글", law_name),
+        "ef_date": fmt_ymd(basic.get("시행일자") or chosen.get("시행일자")),
+        "body": body,
+        "link": html_link,
+    }
+
+def render_grade_law_articles_inline():
+    targets = [
+        ("노인장기요양보험법 시행령", "7", "노인장기요양보험법 시행령 제7조", "https://www.law.go.kr/법령/노인장기요양보험법시행령"),
+        ("노인장기요양보험법", "15", "노인장기요양보험법 제15조", "https://www.law.go.kr/법령/노인장기요양보험법"),
+    ]
+    for law_name, art_no, fallback_key, fallback_url in targets:
+        try:
+            res = fetch_specific_law_article(law_name, art_no)
+            with st.expander(f"📜 {res['law_name']} 제{art_no}조 (시행 {res['ef_date']} · 실시간 원문)", expanded=True):
+                st.markdown(res["body"].replace("\n", "  \n"))
+                st.link_button(f"🔗 {res['law_name']} 원문 보기", res["link"])
+        except Exception as e:
+            with st.expander(f"📜 {fallback_key} (API 지연으로 기본 요약 표시 · {type(e).__name__})", expanded=True):
+                st.markdown(FALLBACK_LAW_ARTICLES[fallback_key].replace("\n", "  \n"))
+                st.link_button(f"🔗 {law_name} 국가법령정보센터 바로가기", fallback_url)
+
+@st.dialog("⚖️ 등급판정 근거 법령 실시간 조회", width="large")
+def show_grade_law_dialog():
+    st.caption("국가법령정보센터 Open API (law.go.kr) 실시간 연동 · 시행령 제7조 & 법 제15조")
+    render_grade_law_articles_inline()
+
+@st.dialog("🏅 장기요양 1~5등급 판정 기준 및 근거 법령", width="large")
+def show_grade_criteria_dialog(facility_type):
+    st.caption(f"현재 선택 기관: **{facility_type}** · 노인장기요양보험법 시행령 제7조 기준")
+    rows = []
+    for g, rng, desc in GRADE_CRITERIA_ROWS:
+        elig_txt, _ = grade_facility_eligibility(g, facility_type)
+        rows.append({"등급": g, "요양인정점수 구간": rng, "심신 상태 기준": desc, f"{facility_type} 이용 여부": elig_txt})
+    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    if facility_type in ["요양원", "노인요양공동생활가정"]:
+        st.info("🏥 **3~5등급 시설급여 예외 인정 사유**: ① 동일 세대 가족의 수발 곤란(직장·질병·고령 등), ② 주거환경 열악, ③ 치매 문제행동(배회·폭력 등)으로 재가 보호 곤란, ④ 기타 등급판정위원회 인정 사유")
+    st.markdown("---")
+    st.markdown("**⚖️ 근거 법령 최신 원문 (국가법령정보 API 실시간 연동)**")
+    render_grade_law_articles_inline()
+
+def render_grade_criteria_section(facility_type):
+    with st.container(border=True):
+        h_left, h_right = st.columns([0.66, 0.34], vertical_alignment="center")
+        with h_left:
+            st.markdown('<div class="section-title-flat"><span class="section-num">3</span> 장기요양 1~5등급 결정 기준 및 점수 산정 과정 (법령 API 연동)</div>', unsafe_allow_html=True)
+        with h_right:
+            if st.button("⚖️ 근거 법령 실시간 조회 (시행령 제7조 · 법 제15조)", key=f"btn_grade_law_api_{facility_type}", use_container_width=True):
+                show_grade_law_dialog()
+        st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
+
+        left_c, right_c = st.columns([1.0, 1.05], gap="medium")
+
+        with left_c:
+            with st.container(border=True):
+                st.markdown(f'<div class="section-title" style="font-size:15px;">📋 등급별 요양인정점수 구간표 · <span style="color:#60A5FA;">{facility_type}</span> 이용 기준</div>', unsafe_allow_html=True)
+                tbl_rows_html = ""
+                for g, rng, desc in GRADE_CRITERIA_ROWS:
+                    elig_txt, elig_kind = grade_facility_eligibility(g, facility_type)
+                    pill_cls = "g-pill-ok" if elig_kind == "ok" else ("g-pill-warn" if elig_kind == "warn" else "g-pill-no")
+                    tbl_rows_html += (
+                        f"<tr><td class='g-grade'>{g}</td><td class='g-rng'>{rng}</td>"
+                        f"<td class='g-desc'>{desc}</td><td class='g-elig'><span class='g-pill {pill_cls}'>{elig_txt}</span></td></tr>"
+                    )
+                st.markdown(
+                    f"""
+                    <table class="grade-dark-tbl">
+                        <thead><tr><th style="width:18%;">등급</th><th style="width:26%;">인정점수 구간</th><th style="width:28%;">상태 기준</th><th style="width:28%;">{facility_type}</th></tr></thead>
+                        <tbody>{tbl_rows_html}</tbody>
+                    </table>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                if facility_type in ["요양원", "노인요양공동생활가정"]:
+                    st.markdown(
+                        """
+                        <div class="bonus-bar bonus-none" style="margin-top:10px; font-size:12.5px; line-height:1.6;">
+                            <strong style="color:#93C5FD;">🏥 3~5등급 시설급여 예외 인정 사유 (요양원 · 공동생활가정)</strong><br>
+                            • 동일 세대 가족의 수발 곤란 (직장·질병·고령·장애 등)<br>
+                            • 주거환경 열악 (난방·위생·안전 등 재가 생활 곤란)<br>
+                            • 치매 문제행동 (배회·폭력·화재 위험 등)으로 가정 보호 불가<br>
+                            • 기타 등급판정위원회가 시설 입소가 불가피하다고 인정한 경우
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    st.markdown(
+                        f"""
+                        <div class="bonus-bar bonus-none" style="margin-top:10px; font-size:12.5px; line-height:1.55;">
+                            <strong style="color:#6EE7B7;">💡 {facility_type} 상담 핵심 안내</strong><br>
+                            • 1~5등급 수급자는 월 한도액 범위 내에서 재가급여(방문요양·주간보호·방문목욕·방문간호)를 조합하여 이용할 수 있습니다.<br>
+                            • 인지지원등급(45점 미만 치매)은 주간보호(주야간보호) 및 인지활동형 프로그램 이용이 핵심입니다.
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+
+        with right_c:
+            with st.container(border=True):
+                st.markdown('<div class="section-title" style="font-size:15px;">🧭 점수 산정 4단계 &amp; 5개 영역(52항목) 모의 판정 시뮬레이터</div>', unsafe_allow_html=True)
+                st.markdown(
+                    """
+                    <div class="step-flow">
+                        <div class="step-chip"><span>① 공단 방문조사</span><small>5개 영역 52항목</small></div>
+                        <div class="step-arrow">→</div>
+                        <div class="step-chip"><span>② 의사소견서</span><small>질병·치매 확인</small></div>
+                        <div class="step-arrow">→</div>
+                        <div class="step-chip"><span>③ 서비스군 환산</span><small>8개 군 알고리즘</small></div>
+                        <div class="step-arrow">→</div>
+                        <div class="step-chip"><span>④ 위원회 의결</span><small>최종 등급 결정</small></div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                sc1, sc2 = st.columns(2)
+                with sc1:
+                    s_body = st.slider("① 신체기능 (12항목 · 옷입기/이동/식사)", 0, 100, 55, 5, key="gsim_body")
+                    s_cog = st.slider("② 인지기능 (7항목 · 기억력/지남력)", 0, 100, 40, 5, key="gsim_cog")
+                    s_beh = st.slider("③ 행동변화 (14항목 · 망상/배회/불안)", 0, 100, 35, 5, key="gsim_beh")
+                with sc2:
+                    s_nurse = st.slider("④ 간호처치 (9항목 · 욕창/튜브/투약)", 0, 100, 30, 5, key="gsim_nurse")
+                    s_rehab = st.slider("⑤ 재활영역 (10항목 · 관절/운동장애)", 0, 100, 45, 5, key="gsim_rehab")
+                    has_dementia = st.checkbox("🧠 의사소견서상 치매 진단 있음", value=False, key="gsim_dementia")
+
+                raw_score = s_body * 0.45 + s_cog * 0.15 + s_beh * 0.15 + s_nurse * 0.15 + s_rehab * 0.10
+                severe_cnt = sum(1 for v in (s_body, s_cog, s_beh, s_nurse, s_rehab) if v >= 70)
+                est_score = min(100.0, round(raw_score + severe_cnt * 1.5, 1))
+
+                if est_score >= 95.0:
+                    est_grade = "1등급"
+                elif est_score >= 75.0:
+                    est_grade = "2등급"
+                elif est_score >= 60.0:
+                    est_grade = "3등급"
+                elif est_score >= 51.0:
+                    est_grade = "4등급"
+                elif est_score >= 45.0 and has_dementia:
+                    est_grade = "5등급"
+                elif has_dementia:
+                    est_grade = "인지지원등급"
+                else:
+                    est_grade = "등급 외 (미인정)"
+
+                elig_txt, elig_kind = grade_facility_eligibility(est_grade, facility_type)
+                res_cls = "bonus-ok" if elig_kind == "ok" else ("bonus-none" if elig_kind == "warn" else "bonus-blocked")
+                st.markdown(
+                    f"""
+                    <div class="bonus-bar {res_cls}" style="margin-top:8px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                            <div>🎯 모의 산정 결과: <b>예상 {est_score:.1f}점</b> → <b style="font-size:15px;">{est_grade}</b></div>
+                            <div>{facility_type}: <b>{elig_txt}</b></div>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                st.caption("※ 상담용 모의 추정치이며, 실제 등급은 국민건강보험공단 방문조사·의사소견서 및 등급판정위원회 의결로 최종 확정됩니다.")
+
 FORM_ARCHIVE_COLUMNS = ["저장일시", "문서번호", "기관유형", "서식종류", "대상자/제목", "주요금액요약", "상세JSON데이터"]
 
 A4_BASE_CSS = """
@@ -2717,9 +2989,12 @@ else:
 
 with tab1:
     with st.container(border=True):
-        sec1_left, sec1_right = st.columns([0.72, 0.28], vertical_alignment="center")
+        sec1_left, sec1_mid, sec1_right = st.columns([0.56, 0.22, 0.22], vertical_alignment="center")
         with sec1_left:
             st.markdown('<div class="section-title-flat"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
+        with sec1_mid:
+            if st.button("🏅 등급판정 기준", key=f"btn_sec1_grade_dlg_{facility_type}", use_container_width=True):
+                show_grade_criteria_dialog(facility_type)
         with sec1_right:
             render_law_popover()
         st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
@@ -2891,6 +3166,8 @@ with tab1:
         final_chart = (bars + labels).configure_view(strokeWidth=0).configure(background="transparent")
         st.altair_chart(final_chart, use_container_width=True)
         render_legal_accounting_guide(net_profit, director_gross_pay, owner_concurrent, direct_ratio_val, mandatory_ratio_pct)
+
+    render_grade_criteria_section(facility_type)
 
 with tab2:
     report_type = st.radio(
