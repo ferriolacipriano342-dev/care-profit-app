@@ -1996,24 +1996,16 @@ def render_52_item_simulator(facility_type, key_prefix="gsim52_main"):
         _apply_52_preset(key_prefix, "grade3")
         st.session_state[init_flag] = True
 
-    # 상단 원클릭 상태 프리셋 버튼 4종 (균일한 높이의 2x2 또는 컴팩트 4열)
+    # 상단 원클릭 상태 프리셋 버튼 4종 (on_click 콜백으로 팝업 닫힘 없이 즉시 반영)
     p1, p2, p3, p4 = st.columns(4)
     with p1:
-        if st.button("🔄 전체 초기화", key=f"{key_prefix}_pre_reset", use_container_width=True):
-            _apply_52_preset(key_prefix, "reset")
-            st.rerun()
+        st.button("🔄 전체 초기화", key=f"{key_prefix}_pre_reset", use_container_width=True, on_click=_apply_52_preset, args=(key_prefix, "reset"))
     with p2:
-        if st.button("🧠 초기치매 (5등급)", key=f"{key_prefix}_pre_g5", use_container_width=True):
-            _apply_52_preset(key_prefix, "grade5")
-            st.rerun()
+        st.button("🧠 초기치매 (5등급)", key=f"{key_prefix}_pre_g5", use_container_width=True, on_click=_apply_52_preset, args=(key_prefix, "grade5"))
     with p3:
-        if st.button("🦯 거동불편 (3등급)", key=f"{key_prefix}_pre_g3", use_container_width=True):
-            _apply_52_preset(key_prefix, "grade3")
-            st.rerun()
+        st.button("🦯 거동불편 (3등급)", key=f"{key_prefix}_pre_g3", use_container_width=True, on_click=_apply_52_preset, args=(key_prefix, "grade3"))
     with p4:
-        if st.button("🛏️ 중증와상 (1~2등급)", key=f"{key_prefix}_pre_g12", use_container_width=True):
-            _apply_52_preset(key_prefix, "grade12")
-            st.rerun()
+        st.button("🛏️ 중증와상 (1~2등급)", key=f"{key_prefix}_pre_g12", use_container_width=True, on_click=_apply_52_preset, args=(key_prefix, "grade12"))
 
     # 영역별 Expander 제목을 고정하여 항목 클릭 시 절대 접히지 않도록 처리
     sc_now = _calc_52_scores(key_prefix)
@@ -2101,11 +2093,13 @@ def render_52_item_simulator(facility_type, key_prefix="gsim52_main"):
     )
     st.caption("※ 5개 영역 52개 조사표 항목 기반 상담용 모의 추정치이며, 실제 등급은 국민건강보험공단 방문조사·의사소견서 및 등급판정위원회 의결로 최종 확정됩니다.")
 
-@st.dialog("🏅 장기요양 1~5등급 판정 기준 및 근거 법령", width="large")
+@st.dialog("🏅 장기요양 등급판정 기준 · 52개 항목 정밀 시뮬레이터", width="large")
 def show_grade_criteria_dialog(facility_type):
-    st.caption(f"현재 선택 기관: **{facility_type}** · 노인장기요양보험법 시행령 제7조 기준")
-    dtab1, dtab2 = st.tabs(["📋 등급 판정 기준표 · 근거 법령", "🧮 52개 전 항목 모의 판정 시뮬레이터"])
+    st.caption(f"현재 선택 기관: **{facility_type}** · 노인장기요양보험법 시행령 제7조 & 공단 방문조사 52항목 기준")
+    dtab1, dtab2 = st.tabs(["🧮 52개 전 항목 모의 판정 시뮬레이터", "📋 등급 판정 기준표 · 근거 법령"])
     with dtab1:
+        render_52_item_simulator(facility_type, key_prefix="gsim52_dlg")
+    with dtab2:
         rows = []
         for g, rng, desc in GRADE_CRITERIA_ROWS:
             elig_txt, _ = grade_facility_eligibility(g, facility_type)
@@ -2116,20 +2110,13 @@ def show_grade_criteria_dialog(facility_type):
         st.markdown("---")
         st.markdown("**⚖️ 근거 법령 최신 원문 (국가법령정보 API 실시간 연동)**")
         render_grade_law_articles_inline()
-    with dtab2:
-        render_52_item_simulator(facility_type, key_prefix="gsim52_dlg")
 
 def render_grade_criteria_section(facility_type):
     with st.container(border=True):
-        h_left, h_right = st.columns([0.66, 0.34], vertical_alignment="center")
-        with h_left:
-            st.markdown('<div class="section-title-flat"><span class="section-num">3</span> 장기요양 1~5등급 결정 기준 및 점수 산정 과정 (법령 API 연동)</div>', unsafe_allow_html=True)
-        with h_right:
-            if st.button("⚖️ 근거 법령 실시간 조회 (시행령 제7조 · 법 제15조)", key=f"btn_grade_law_api_{facility_type}", use_container_width=True):
-                show_grade_law_dialog()
+        st.markdown('<div class="section-title-flat"><span class="section-num">3</span> 장기요양 1~5등급 결정 기준 및 점수 산정 과정 (법령 API 연동)</div>', unsafe_allow_html=True)
         st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
 
-        left_c, right_c = st.columns([0.95, 1.15], gap="medium")
+        left_c, right_c = st.columns([1.15, 0.85], gap="medium")
 
         with left_c:
             with st.container(border=True):
@@ -2178,7 +2165,7 @@ def render_grade_criteria_section(facility_type):
 
         with right_c:
             with st.container(border=True):
-                st.markdown('<div class="section-title" style="font-size:15px;">🧭 점수 산정 4단계 &amp; 5개 영역 52개 전 항목 모의 판정 시뮬레이터</div>', unsafe_allow_html=True)
+                st.markdown('<div class="section-title" style="font-size:15px;">🧭 요양인정점수 산정 4단계 요약 &amp; 정밀 모의 판정</div>', unsafe_allow_html=True)
                 st.markdown(
                     """
                     <div class="step-flow">
@@ -2190,10 +2177,20 @@ def render_grade_criteria_section(facility_type):
                         <div class="step-arrow">→</div>
                         <div class="step-chip"><span>④ 위원회 의결</span><small>최종 등급 결정</small></div>
                     </div>
+                    <div class="bonus-bar bonus-none" style="margin:10px 0 12px 0; font-size:12.5px; line-height:1.65;">
+                        <strong style="color:#E2E8F0;">📌 공단 방문조사 5개 영역 (총 52개 항목)</strong><br>
+                        • <b>① 신체기능</b>(12항목 · 42점) · <b>② 인지기능</b>(7항목 · 15점)<br>
+                        • <b>③ 행동변화</b>(14항목 · 18점) · <b>④ 간호처치</b>(9항목 · 15점)<br>
+                        • <b>⑤ 재활영역</b>(운동장애 4 + 관절제한 6 · 10점)<br>
+                        <span style="color:#94A3B8; font-size:11.8px;">※ 아래 버튼으로 넓은 전용 팝업에서 52개 전 항목 체크 및 프리셋 모의 판정을 바로 진행할 수 있습니다.</span>
+                    </div>
                     """,
                     unsafe_allow_html=True,
                 )
-                render_52_item_simulator(facility_type, key_prefix="gsim52_main")
+                if st.button("🧮 52항목 정밀 판정 시뮬레이터 열기", key=f"btn_sec3_open_sim_{facility_type}", type="primary", use_container_width=True):
+                    show_grade_criteria_dialog(facility_type)
+                if st.button("⚖️ 근거 법령 실시간 조회 (시행령 제7조 · 법 제15조)", key=f"btn_grade_law_api_{facility_type}", use_container_width=True):
+                    show_grade_law_dialog()
 
 FORM_ARCHIVE_COLUMNS = ["저장일시", "문서번호", "기관유형", "서식종류", "대상자/제목", "주요금액요약", "상세JSON데이터"]
 
@@ -3223,11 +3220,11 @@ else:
 
 with tab1:
     with st.container(border=True):
-        sec1_left, sec1_mid, sec1_right = st.columns([0.56, 0.22, 0.22], vertical_alignment="center")
+        sec1_left, sec1_mid, sec1_right = st.columns([0.48, 0.30, 0.22], vertical_alignment="center")
         with sec1_left:
             st.markdown('<div class="section-title-flat"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
         with sec1_mid:
-            if st.button("🏅 등급판정 기준", key=f"btn_sec1_grade_dlg_{facility_type}", use_container_width=True):
+            if st.button("🏅 등급판정·52항목 시뮬레이터", key=f"btn_sec1_grade_dlg_{facility_type}", use_container_width=True):
                 show_grade_criteria_dialog(facility_type)
         with sec1_right:
             render_law_popover()
