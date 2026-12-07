@@ -508,6 +508,41 @@ def get_sample_data():
 
 SHEET_NAMES = ["수급자_관리", "종사자_관리", "월별_마감", "서식_저장내역"]
 
+LEGAL_DISCLAIMER_TEXT = "※ 본 프로그램의 산출 결과 및 서식은 경영·행정 참고용이며, 최종 법령 해석 및 행정·세무 신고 책임은 해당 기관에 있습니다."
+
+def _get_admin_credentials():
+    code = "CAREADMIN"
+    pin = "0000"
+    try:
+        adm = st.secrets.get("admin", None)
+        if adm:
+            code = str(adm.get("code", code)).strip() or code
+            pin = str(adm.get("pin", pin)).strip() or pin
+    except Exception:
+        pass
+    return code.upper(), pin
+
+def _get_configured_clients():
+    """st.secrets['clients']에서 등록된 고객사 목록을 {CODE: {pin, name, type, url}} 형태로 반환."""
+    clients = {}
+    try:
+        raw = st.secrets.get("clients", None)
+        if raw:
+            for k, v in dict(raw).items():
+                if not isinstance(v, (dict,)) and not hasattr(v, "get"):
+                    continue
+                code = str(k).strip().upper()
+                clients[code] = {
+                    "code": code,
+                    "pin": str(v.get("pin", "")).strip(),
+                    "name": str(v.get("name", code)).strip() or code,
+                    "type": str(v.get("type", "노인요양공동생활가정")).strip() or "노인요양공동생활가정",
+                    "url": str(v.get("url", "")).strip(),
+                }
+    except Exception:
+        pass
+    return clients
+
 def _get_secrets_apps_script_url():
     try:
         for k in ("APPS_SCRIPT_URL", "WEB_APP_URL", "GSHEET_URL"):
@@ -519,10 +554,148 @@ def _get_secrets_apps_script_url():
     return ""
 
 def get_apps_script_url():
+    auth = st.session_state.get("auth_state")
+    if isinstance(auth, dict):
+        role = auth.get("role")
+        if role == "demo":
+            return ""
+        if role == "client":
+            # 일반 고객사는 오직 본인 전용 구글 시트 URL만 사용 (완전 격리)
+            return str(auth.get("url", "")).strip()
+        if role == "admin":
+            custom = str(st.session_state.get("custom_apps_script_url", "")).strip()
+            if custom:
+                return custom
+            sel_client_code = str(st.session_state.get("admin_selected_client_code", "")).strip()
+            if sel_client_code and sel_client_code != "__DEFAULT__":
+                cfg = _get_configured_clients().get(sel_client_code)
+                if cfg and cfg.get("url"):
+                    return cfg["url"]
+            return _get_secrets_apps_script_url()
     custom = str(st.session_state.get("custom_apps_script_url", "")).strip()
     if custom:
         return custom
     return _get_secrets_apps_script_url()
+
+@st.dialog("📖 원장님 사용 가이드 (FAQ)", width="large")
+def show_user_guide_faq_dialog():
+    st.caption("케어인사이트(Care Insight) 컨설팅 · 대표 신동근 | 장기요양기관 수익·인력 통합 관리 시스템 안내")
+    with st.expander("Q1. 처음 접속했을 때 초기 데이터(기관 정보·수급자·종사자)는 어떻게 입력하나요?", expanded=True):
+        st.markdown(
+            "1. 좌측 사이드바 **`🏢 기관 기본 정보 설정`**을 열어 기관명, 기관기호, 시설장 성명, 전화번호, 주소를 입력합니다. (모든 A4 서식·리포트 하단 공식 푸터에 자동 반영됩니다.)\n"
+            "2. 상단 **`➕ 수급자·종사자 등록/수정`** 탭에서 수급자와 종사자를 차례로 등록합니다.\n"
+            "3. 등록된 인원은 하단 다크 카드 목록에서 **`✏️ 수정`**(기존 행 덮어쓰기) 또는 **`🗑️ 삭제`** 버튼으로 즉시 관리할 수 있으며, 좌측 실행 모드를 **`실제 운영 모드 (구글 시트)`**로 전환하면 실제 명단 기준으로 손익이 자동 계산됩니다."
+        )
+    with st.expander("Q2. 법정 인건비 의무비율과 '기타전출금' 경고는 어떻게 해석하나요?"):
+        st.markdown(
+            "- 보건복지부 고시에 따라 장기요양급여비용 대비 직접인건비 지출비율(노인요양공동생활가정 64.9%, 요양원 60.5%, 주간보호 47.4%, 방문요양 86.6% 등)을 충족해야 합니다.\n"
+            "- 의무비율이 **미달**인 상태에서 기타전출금을 집행하면 지자체 지도점검 시 행정처분 위험이 있으므로, 품의서 상단에 붉은색 주의 경고가 자동 표시됩니다.\n"
+            "- 비급여 식재료비·후원금·퇴직적립금은 기타전출금 재원에서 반드시 제외하고, 운영위원회 사전 보고 후 회의록을 함께 보관하시기 바랍니다."
+        )
+    with st.expander("Q3. A4 서식·리포트 인쇄 시 여백이나 글씨 크기가 잘릴 때는 어떻게 설정하나요?"):
+        st.markdown(
+            "1. 미리보기 상단의 **`🖨️ A4 인쇄 / PDF 저장`** 버튼을 클릭합니다.\n"
+            "2. 브라우저 인쇄 창에서 **용지 크기: A4**, **배율: 기본값(100%)**, **여백: 기본값 또는 최소**, **배경 그래픽: 체크(권장)**으로 설정하시면 표 테두리와 색상이 가장 선명하게 출력됩니다.\n"
+            "3. `[서식 3] 기타전출금 지출 품의서 · 운영위원회 보고서`는 2종 일괄 출력 시 자동으로 A4 2페이지로 깔끔하게 분리 인쇄됩니다."
+        )
+    with st.expander("Q4. 기관코드·접속 비밀번호(PIN) 변경이나 전용 구글 시트 연동은 어떻게 문의하나요?"):
+        st.markdown(
+            "- 고객사별 전용 구글 시트 URL 및 기관코드·PIN은 보안 설정(`Secrets`)으로 안전하게 격리 관리됩니다.\n"
+            "- 비밀번호 변경, 신규 지점(기관) 추가, 전용 구글 시트 개설 및 회계·인력 맞춤 컨설팅은 **케어인사이트(Care Insight) 컨설팅(대표 신동근)**으로 문의해 주시면 즉시 반영해 드립니다."
+        )
+    with st.expander("Q5. 무료 체험(시뮬레이션) 모드와 정식 기관 로그인의 차이는 무엇인가요?"):
+        st.markdown(
+            "- **무료 체험 모드**: 구글 시트 연결 없이 브라우저 임시 세션에서만 동작하며, 모든 수익 시뮬레이션·A4 서식 미리보기·52항목 등급판정 시뮬레이터를 자유롭게 체험할 수 있습니다. (브라우저 새로고침 시 임시 데이터 초기화)\n"
+            "- **정식 기관 로그인**: 부여받은 `기관코드`와 `PIN`으로 접속 시 해당 기관 전용 구글 시트에만 단독 연결되어 데이터가 영구 보관되며, 타 기관과 완벽히 격리됩니다."
+        )
+    st.markdown(
+        f'<div style="margin-top:12px; padding:8px 12px; border-radius:6px; background:rgba(15,23,42,0.6); border:1px solid rgba(148,163,184,0.25); font-size:11.5px; color:#94A3B8; text-align:center;">{LEGAL_DISCLAIMER_TEXT}</div>',
+        unsafe_allow_html=True,
+    )
+
+def render_auth_gate():
+    """미인증 시 첫 화면 중앙에 모던 다크 카드 인증 게이트를 렌더링하고 st.stop() 호출."""
+    if st.session_state.get("auth_state"):
+        return
+    st.markdown(
+        """
+        <style>
+        [data-testid="stSidebar"] { display: none; }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    _, mid_col, _ = st.columns([1.0, 1.45, 1.0])
+    with mid_col:
+        st.markdown("<div style='height:28px;'></div>", unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown(
+                """
+                <div style="text-align:center; padding:8px 6px 14px 6px; border-bottom:1px solid rgba(148,163,184,0.2); margin-bottom:16px;">
+                    <div style="font-size:12px; font-weight:700; color:#60A5FA; letter-spacing:0.12em; margin-bottom:6px;">CARE INSIGHT CONSULTING</div>
+                    <div style="font-size:22px; font-weight:800; color:#F8FAFC; line-height:1.35;">🔐 케어인사이트(Care Insight)<br>통합 관리 시스템 인증</div>
+                    <div style="font-size:12.5px; color:#94A3B8; margin-top:8px;">✦ 케어인사이트(Care Insight) 컨설팅 · 대표 신동근</div>
+                    <div style="font-size:11.8px; color:#64748B; margin-top:4px;">고객사별 고유 기관코드·PIN 인증으로 전용 구글 시트가 안전하게 격리 연결됩니다.</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            with st.form("auth_login_form", clear_on_submit=False):
+                in_code = st.text_input("기관코드 (ID)", placeholder="예: HAPPY2026 또는 CAREADMIN")
+                in_pin = st.text_input("접속 비밀번호 (PIN)", type="password", placeholder="부여받은 접속 비밀번호 입력")
+                login_btn = st.form_submit_button("🚀 시스템 접속", type="primary", use_container_width=True)
+
+            if login_btn:
+                code_clean = in_code.strip().upper()
+                pin_clean = in_pin.strip()
+                adm_code, adm_pin = _get_admin_credentials()
+                clients_map = _get_configured_clients()
+                if not code_clean or not pin_clean:
+                    st.error("기관코드(ID)와 접속 비밀번호(PIN)를 모두 입력해 주세요.")
+                elif code_clean == adm_code and pin_clean == adm_pin:
+                    st.session_state["auth_state"] = {
+                        "role": "admin",
+                        "code": adm_code,
+                        "name": "통합 관리자",
+                        "type": "노인요양공동생활가정",
+                        "url": _get_secrets_apps_script_url(),
+                    }
+                    st.session_state["admin_selected_client_code"] = "__DEFAULT__"
+                    st.cache_data.clear()
+                    st.rerun()
+                elif code_clean in clients_map and clients_map[code_clean]["pin"] == pin_clean:
+                    cinfo = clients_map[code_clean]
+                    st.session_state["auth_state"] = {
+                        "role": "client",
+                        "code": cinfo["code"],
+                        "name": cinfo["name"],
+                        "type": cinfo["type"],
+                        "url": cinfo["url"],
+                    }
+                    st.session_state["sidebar_facility_type"] = cinfo["type"]
+                    st.session_state[f"org_name_{cinfo['type']}"] = cinfo["name"]
+                    st.cache_data.clear()
+                    st.rerun()
+                else:
+                    st.error("기관코드 또는 비밀번호(PIN)가 올바르지 않습니다. 담당 컨설턴트에게 확인해 주세요.")
+
+            st.markdown("<div style='text-align:center; color:#64748B; font-size:12px; margin:10px 0 8px 0;'>— 또는 상담 · 시연용 체험 —</div>", unsafe_allow_html=True)
+            if st.button("👀 무료 체험(시뮬레이션) 모드로 둘러보기", key="btn_demo_enter", use_container_width=True):
+                st.session_state["auth_state"] = {
+                    "role": "demo",
+                    "code": "DEMO",
+                    "name": "무료 체험 기관",
+                    "type": "노인요양공동생활가정",
+                    "url": "",
+                }
+                st.cache_data.clear()
+                st.rerun()
+
+            st.markdown(
+                f'<div style="margin-top:14px; padding-top:10px; border-top:1px solid rgba(148,163,184,0.18); font-size:11px; color:#64748B; text-align:center; line-height:1.5;">{LEGAL_DISCLAIMER_TEXT}</div>',
+                unsafe_allow_html=True,
+            )
+    st.stop()
 
 def is_gsheets_configured():
     return bool(get_apps_script_url())
@@ -2435,9 +2608,13 @@ def build_official_footer_html(agency_info=None, override_name=None):
         "<span style='color:#64748B; font-size:10.3px;'>(장기요양기관 경영·회계·인력 컨설팅 자문)</span>"
         "</div>"
     )
+    disclaimer_bar = (
+        f"<div style='margin-top:5px; font-size:9.3px; color:#64748B; line-height:1.4;'>"
+        f"{LEGAL_DISCLAIMER_TEXT}</div>"
+    )
     return (
         "<div class='official-footer' style='margin-top:16px; padding-top:9px; border-top:1.5px solid #94A3B8; "
-        "text-align:center; line-height:1.55;'>" + "".join(rows) + consultant_bar + "</div>"
+        "text-align:center; line-height:1.55;'>" + "".join(rows) + consultant_bar + disclaimer_bar + "</div>"
     )
 
 def wrap_a4_html(inner_html, agency_info=None, override_name=None):
@@ -3207,8 +3384,61 @@ def render_forms_center_tab(
                     st.success(f"🗑️ [{picked_row['문서번호']}] 삭제 완료")
                     st.rerun()
 
+# 0. 첫 화면 기관 인증 게이트 (미인증 시 로그인 화면만 표시하고 중단)
+render_auth_gate()
+
+auth_state = st.session_state.get("auth_state") or {"role": "demo", "code": "DEMO", "name": "무료 체험 기관", "type": "노인요양공동생활가정", "url": ""}
+auth_role = auth_state.get("role", "demo")
+is_admin_user = (auth_role == "admin")
+is_client_user = (auth_role == "client")
+is_demo_user = (auth_role == "demo")
+
+# 좌측 사이드바 최상단: 로그인 기관 배지 + 로그아웃 버튼
+if is_admin_user:
+    _auth_badge_html = f'<div style="background:linear-gradient(135deg, rgba(30,58,138,0.7), rgba(15,23,42,0.9)); border:1px solid #60A5FA; border-radius:10px; padding:10px 12px; margin-bottom:8px;"><div style="font-size:11px; color:#93C5FD; font-weight:700;">👑 통합 컨설팅 관리자</div><div style="font-size:14px; color:#F8FAFC; font-weight:800; margin-top:2px;">{html.escape(auth_state.get("name", "관리자"))} ({html.escape(auth_state.get("code", "CAREADMIN"))})</div></div>'
+elif is_client_user:
+    _auth_badge_html = f'<div style="background:linear-gradient(135deg, rgba(6,78,59,0.65), rgba(15,23,42,0.9)); border:1px solid #34D399; border-radius:10px; padding:10px 12px; margin-bottom:8px;"><div style="font-size:11px; color:#6EE7B7; font-weight:700;">🔐 인증된 전용 기관</div><div style="font-size:14px; color:#F8FAFC; font-weight:800; margin-top:2px;">{html.escape(auth_state.get("name", ""))}</div><div style="font-size:11px; color:#A7F3D0; margin-top:2px;">코드: {html.escape(auth_state.get("code", ""))} · 전용 시트 격리</div></div>'
+else:
+    _auth_badge_html = '<div style="background:linear-gradient(135deg, rgba(120,53,15,0.55), rgba(15,23,42,0.9)); border:1px solid #FBBF24; border-radius:10px; padding:10px 12px; margin-bottom:8px;"><div style="font-size:11px; color:#FDE68A; font-weight:700;">👀 무료 체험 (시뮬레이션)</div><div style="font-size:13.5px; color:#F8FAFC; font-weight:800; margin-top:2px;">브라우저 임시 세션 모드</div></div>'
+
+st.sidebar.markdown(_auth_badge_html, unsafe_allow_html=True)
+if st.sidebar.button("🚪 로그아웃", key="btn_sidebar_logout", use_container_width=True):
+    for _k in ("auth_state", "admin_selected_client_code", "custom_apps_script_url", "edit_b_id", "edit_s_id"):
+        st.session_state.pop(_k, None)
+    st.cache_data.clear()
+    st.rerun()
+
+# 관리자 전용: 등록된 [clients.*] 전용 구글 시트 전환 드롭다운
+if is_admin_user:
+    _cfg_clients = _get_configured_clients()
+    if _cfg_clients:
+        _sheet_codes = ["__DEFAULT__"] + sorted(_cfg_clients.keys())
+        _sheet_labels = {
+            "__DEFAULT__": "🌐 기본 통합 시트 (APPS_SCRIPT_URL)",
+            **{c: f"🏢 {_cfg_clients[c]['name']} ({c})" for c in _cfg_clients},
+        }
+        _cur_code = st.session_state.get("admin_selected_client_code", "__DEFAULT__")
+        if _cur_code not in _sheet_codes:
+            _cur_code = "__DEFAULT__"
+        _picked_label = st.sidebar.selectbox(
+            "🔑 관리자: 고객사 전용 시트 전환",
+            [_sheet_labels[c] for c in _sheet_codes],
+            index=_sheet_codes.index(_cur_code),
+            key="admin_sheet_router_sb",
+        )
+        _new_code = next(c for c in _sheet_codes if _sheet_labels[c] == _picked_label)
+        if _new_code != _cur_code:
+            st.session_state["admin_selected_client_code"] = _new_code
+            st.session_state["custom_apps_script_url"] = ""
+            if _new_code != "__DEFAULT__":
+                _ci = _cfg_clients[_new_code]
+                st.session_state["sidebar_facility_type"] = _ci["type"]
+                st.session_state[f"org_name_{_ci['type']}"] = _ci["name"]
+            st.cache_data.clear()
+            st.rerun()
+
 df_fees, rates, df_costs, op_db, gsheets_connected = load_all_data()
-saved_clients_registry = extract_saved_clients_registry(op_db)
+saved_clients_registry = extract_saved_clients_registry(op_db) if is_admin_user else {}
 
 def _on_select_saved_client():
     sel = st.session_state.get("sidebar_saved_client_pick", "➕ 신규 거래처 직접 입력")
@@ -3229,35 +3459,48 @@ def _on_select_saved_client():
             break
 
 st.sidebar.header("⚙️ 실행 모드 및 기관 설정")
-if gsheets_connected:
+if is_demo_user:
+    st.sidebar.info("👀 무료 체험 모드 (브라우저 임시 저장)")
+elif gsheets_connected:
     st.sidebar.success("🟢 구글 시트 영구 저장 연동 중")
 else:
     st.sidebar.info("🟡 임시 저장 모드 (영구 저장은 Secrets 연결)")
 app_mode = st.sidebar.radio("실행 모드", ["시뮬레이션 모드", "실제 운영 모드 (구글 시트)"])
-facility_type = st.sidebar.radio("기관 유형 선택", ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"], key="sidebar_facility_type")
-if st.sidebar.button("🔄 구글 시트 최신 데이터 새로고침", use_container_width=True):
-    st.cache_data.clear()
-    st.rerun()
-with st.sidebar.expander("🔗 구글 시트 웹 앱 URL 연결 설정", expanded=False):
-    st.caption("※ Secrets(APPS_SCRIPT_URL)가 기본 적용되며, 필요 시 화면에서 직접 확인·재연결할 수 있습니다.")
-    _cur_url = get_apps_script_url()
-    _url_input = st.text_input(
-        "Apps Script 웹 앱 URL",
-        value=_cur_url,
-        placeholder="https://script.google.com/macros/s/.../exec",
-        key="sidebar_gs_url_input",
-    )
-    uc1, uc2 = st.columns(2)
-    with uc1:
-        if st.button("🔗 연결 적용", use_container_width=True, key="btn_apply_gs_url"):
-            st.session_state["custom_apps_script_url"] = _url_input.strip()
-            st.cache_data.clear()
-            st.rerun()
-    with uc2:
-        if st.button("🔄 기본값 복원", use_container_width=True, key="btn_reset_gs_url"):
-            st.session_state["custom_apps_script_url"] = ""
-            st.cache_data.clear()
-            st.rerun()
+
+if is_client_user:
+    facility_type = auth_state.get("type", "노인요양공동생활가정")
+    if facility_type not in ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"]:
+        facility_type = "노인요양공동생활가정"
+    st.sidebar.markdown(f'<div class="sidebar-amt" style="margin-bottom:8px;">기관 유형: {html.escape(facility_type)} (고정)</div>', unsafe_allow_html=True)
+else:
+    facility_type = st.sidebar.radio("기관 유형 선택", ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"], key="sidebar_facility_type")
+
+if not is_demo_user:
+    if st.sidebar.button("🔄 구글 시트 최신 데이터 새로고침", use_container_width=True):
+        st.cache_data.clear()
+        st.rerun()
+
+if is_admin_user:
+    with st.sidebar.expander("🔗 구글 시트 웹 앱 URL 연결 설정", expanded=False):
+        st.caption("※ 관리자 전용: 기본 Secrets(APPS_SCRIPT_URL) 또는 고객사 시트 URL을 확인·재연결할 수 있습니다.")
+        _cur_url = get_apps_script_url()
+        _url_input = st.text_input(
+            "Apps Script 웹 앱 URL",
+            value=_cur_url,
+            placeholder="https://script.google.com/macros/s/.../exec",
+            key="sidebar_gs_url_input",
+        )
+        uc1, uc2 = st.columns(2)
+        with uc1:
+            if st.button("🔗 연결 적용", use_container_width=True, key="btn_apply_gs_url"):
+                st.session_state["custom_apps_script_url"] = _url_input.strip()
+                st.cache_data.clear()
+                st.rerun()
+        with uc2:
+            if st.button("🔄 기본값 복원", use_container_width=True, key="btn_reset_gs_url"):
+                st.session_state["custom_apps_script_url"] = ""
+                st.cache_data.clear()
+                st.rerun()
 
 fac_fees = df_fees[df_fees["facility_type"] == facility_type]
 nhis_rate = float(fac_fees["nhis_rate"].iloc[0]) if not fac_fees.empty else 0.80
@@ -3271,17 +3514,24 @@ with st.sidebar.expander("⚖️ 법정 인건비 의무비율 기준", expanded
     )
     st.caption("※ 보건복지부 고시 장기요양급여비용 대비 직접인건비 지출비율 기준")
 with st.sidebar.expander("🏢 기관 기본 정보 설정", expanded=False):
-    saved_client_opts = ["➕ 신규 거래처 직접 입력"] + [
-        f"{oname} · {ftype}" for (oname, ftype) in sorted(saved_clients_registry.keys())
-    ]
-    st.selectbox(
-        "📂 저장된 거래처 불러오기",
-        saved_client_opts,
-        key="sidebar_saved_client_pick",
-        on_change=_on_select_saved_client,
-    )
-    st.caption("※ 기관명 + 기관유형 조합으로 수급자·종사자·마감·서식이 거래처별 완전 분리 저장됩니다.")
-    org_name = st.text_input("기관명", value=f"행복 {facility_type}", key=f"org_name_{facility_type}")
+    if is_admin_user:
+        saved_client_opts = ["➕ 신규 거래처 직접 입력"] + [
+            f"{oname} · {ftype}" for (oname, ftype) in sorted(saved_clients_registry.keys())
+        ]
+        st.selectbox(
+            "📂 저장된 거래처 불러오기",
+            saved_client_opts,
+            key="sidebar_saved_client_pick",
+            on_change=_on_select_saved_client,
+        )
+        st.caption("※ 기관명 + 기관유형 조합으로 수급자·종사자·마감·서식이 거래처별 완전 분리 저장됩니다.")
+        org_name = st.text_input("기관명", value=f"행복 {facility_type}", key=f"org_name_{facility_type}")
+    elif is_client_user:
+        st.caption("※ 인증된 전용 기관으로 고정 연결되어 본인 기관 데이터만 안전하게 관리됩니다.")
+        org_name = st.text_input("기관명 (인증 고정)", value=auth_state.get("name", f"행복 {facility_type}"), key=f"org_name_locked_{facility_type}", disabled=True)
+    else:
+        st.caption("※ 무료 체험 모드에서는 브라우저 세션에 임시 저장됩니다.")
+        org_name = st.text_input("기관명", value=f"행복 {facility_type}", key=f"org_name_{facility_type}")
     org_code = st.text_input("장기요양기관기호 (선택)", value="", placeholder="예: 2-41000-00001", key=f"org_code_{facility_type}")
     org_rep = st.text_input("대표자(시설장) 성명", value="홍대표", key=f"org_rep_{facility_type}")
     org_tel = st.text_input("기관 전화번호", value="031-000-0000", key=f"org_tel_{facility_type}")
@@ -3447,14 +3697,17 @@ else:
 
 with tab1:
     with st.container(border=True):
-        sec1_left, sec1_mid, sec1_right = st.columns([0.48, 0.30, 0.22], vertical_alignment="center")
+        sec1_left, sec1_mid, sec1_law, sec1_faq = st.columns([0.38, 0.25, 0.19, 0.18], vertical_alignment="center")
         with sec1_left:
             st.markdown('<div class="section-title-flat"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
         with sec1_mid:
             if st.button("🏅 등급판정·52항목 시뮬레이터", key=f"btn_sec1_grade_dlg_{facility_type}", use_container_width=True):
                 show_grade_criteria_dialog(facility_type)
-        with sec1_right:
+        with sec1_law:
             render_law_popover()
+        with sec1_faq:
+            if st.button("📖 사용 가이드(FAQ)", key=f"btn_sec1_faq_{facility_type}", use_container_width=True):
+                show_user_guide_faq_dialog()
         st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
         if app_mode == "시뮬레이션 모드":
             ins_rate = float(rates.get("employer_ins_rate", 0.105))
@@ -4011,3 +4264,13 @@ with tab_forms:
         gsheets_connected, facility_type, total_revenue, total_expense, net_profit, current_n, director_gross_pay,
         direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees, agency_info
     )
+
+st.markdown(
+    f"""
+    <div style="margin-top:26px; padding:12px 16px; border-top:1px solid rgba(148,163,184,0.2); text-align:center; color:#94A3B8; font-size:11.8px; line-height:1.6;">
+        <div style="color:#CBD5E1; font-weight:600; margin-bottom:3px;">✦ 케어인사이트(Care Insight) 컨설팅 · 대표 신동근</div>
+        <div>{LEGAL_DISCLAIMER_TEXT}</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
