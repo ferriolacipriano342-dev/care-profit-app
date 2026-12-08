@@ -84,20 +84,44 @@ st.markdown(
     [data-testid="stVerticalBlock"] { gap: 0.65rem !important; }
     hr { margin: 0.6rem 0 !important; border-color: rgba(148, 163, 184, 0.16) !important; }
 
-    /* 메인 내비게이션 탭 한 줄 정갈 정렬 */
+    /* 메인 내비게이션 탭 잘림 방지 (반응형 균등·줄바꿈 허용 + 통일된 규격) */
     [data-testid="stTabs"] [data-baseweb="tab-list"] {
-        gap: 6px !important;
-        flex-wrap: nowrap !important;
-        overflow-x: auto !important;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.2) !important;
-        padding-bottom: 2px !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        justify-content: center !important;
+        gap: 6px 8px !important;
+        overflow-x: visible !important;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.18) !important;
+        padding: 4px 0 8px 0 !important;
     }
     [data-testid="stTabs"] [data-baseweb="tab"] {
-        padding: 8px 12px !important;
+        height: 36px !important;
+        min-height: 36px !important;
+        padding: 6px 13px !important;
         font-size: 13px !important;
         font-weight: 600 !important;
+        color: #CBD5E1 !important;
+        background: #141b26 !important;
+        border: 1px solid #243044 !important;
+        border-radius: 8px !important;
         white-space: nowrap !important;
-        border-radius: 8px 8px 0 0 !important;
+        letter-spacing: -0.01em !important;
+        transition: all 0.15s ease !important;
+    }
+    [data-testid="stTabs"] [data-baseweb="tab"]:hover {
+        border-color: rgba(52, 211, 153, 0.55) !important;
+        color: #F8FAFC !important;
+        background: #1a2434 !important;
+    }
+    [data-testid="stTabs"] [data-baseweb="tab"][aria-selected="true"] {
+        background: linear-gradient(135deg, #0f3d3e 0%, #134e4a 100%) !important;
+        border-color: #10b981 !important;
+        color: #FFFFFF !important;
+        font-weight: 700 !important;
+        box-shadow: 0 2px 10px rgba(16, 185, 129, 0.22) !important;
+    }
+    [data-testid="stTabs"] [data-baseweb="tab-highlight"] {
+        display: none !important;
     }
     /* 프리미엄 B2B 중앙 메인 헤더 */
     .hero-header {
@@ -1325,7 +1349,7 @@ def build_audit_a4_html(facility_type, check_ym, common_records, facility_record
         .official-footer {{ margin-top: auto !important; padding-top: 10px !important; }}
         @media print {{ html, body {{ width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }} .no-print {{ display: none !important; }} .a4-sheet {{ width: 100%; max-width: none; min-height: 276mm; padding: 3mm 2mm; border: none; border-top: 5px solid #1F4E78; box-shadow: none; border-radius: 0; display: flex; flex-direction: column; }} }}
     </style></head><body>
-        <div class="no-print"><span class="print-meta-chip">📋 <b>문서번호·기관정보·공식 푸터</b> 자동 반영 완료 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">🖨️ A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
+        <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>문서번호·기관정보·공식 푸터</b> 자동 반영 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
         <div class="a4-sheet">
             <div class="doc-header">
                 <h1 class="doc-title">{facility_type} 월간 감사 대비 자체점검표</h1>
@@ -2005,7 +2029,7 @@ def render_a4_report(
         .footer-note {{ margin-top: 14px; font-size: 11.5px; color: #475569; line-height: 1.6; }}
         @media print {{ html, body {{ width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }} .no-print {{ display: none !important; }} .a4-sheet {{ width: 100%; max-width: none; min-height: 276mm; padding: 3mm 2mm; border: none; border-top: 5px solid {accent}; box-shadow: none; border-radius: 0; display: flex; flex-direction: column; }} }}
     </style></head><body>
-        <div class="no-print"><span class="print-meta-chip">📋 <b>문서번호·기관정보·공식 푸터</b> 자동 반영 완료 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">🖨️ A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
+        <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>문서번호·기관정보·공식 푸터</b> 자동 반영 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
         <div class="a4-sheet">
             <div class="doc-header"><h1 class="doc-title">{facility_name} 월간 수지분석 리포트</h1><div class="doc-meta"><span>적용기준: 2026년 장기요양급여 고시</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>작성일: {today_str}</span></div></div>
             <h3>1. 기관 개요 및 운영 기준</h3>
@@ -2823,7 +2847,7 @@ def build_official_footer_html(agency_info=None, override_name=None):
 def wrap_a4_html(inner_html, agency_info=None, override_name=None):
     footer_html = build_official_footer_html(agency_info, override_name=override_name)
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>{A4_BASE_CSS}</style></head><body>
-    <div class="no-print"><span class="print-meta-chip">📋 <b>문서번호·기관정보·공식 푸터</b> 자동 반영 완료 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">🖨️ A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
+    <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>문서번호·기관정보·공식 푸터</b> 자동 반영 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
     <div class="a4-sheet">{inner_html}{footer_html}</div></body></html>"""
 
 def generate_doc_number(prefix="DOC"):
@@ -3103,7 +3127,7 @@ def wrap_a4_pages_html(pages_list, agency_info=None, override_name=None):
     }
     """
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>{A4_BASE_CSS}{extra_css}</style></head><body>
-    <div class="no-print"><span class="print-meta-chip">📋 <b>문서번호·기관정보·공식 푸터</b> 자동 반영 완료 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">🖨️ A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
+    <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>문서번호·기관정보·공식 푸터</b> 자동 반영 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
     {"".join(sheets)}</body></html>"""
 
 def render_form_transfer_a4(d):
@@ -3309,19 +3333,19 @@ def render_forms_center_tab(
         st.session_state["form_drafts"] = {}
 
     FORM_MENUS = [
-        ("📝 표준 근로계약서", "방문요양 요양보호사 표준 근로계약서"),
-        ("💵 급여명세서·퇴직금 정산서", "상세 급여명세서 & 퇴직금 산정 정산서"),
-        ("🏛️ 기타전출금 품의서·보고서", "기타전출금 지출 품의서 & 운영위원회 보고서"),
-        ("🤝 이용계약서·본인부담금 안내", "장기요양급여 이용계약서 & 본인부담금 안내서"),
+        ("01 · 표준 근로계약서", "방문요양 요양보호사 표준 근로계약서"),
+        ("02 · 급여명세서·퇴직금 정산서", "상세 급여명세서 & 퇴직금 산정 정산서"),
+        ("03 · 기타전출금 품의서·보고서", "기타전출금 지출 품의서 & 운영위원회 보고서"),
+        ("04 · 이용계약서·본인부담금 안내", "장기요양급여 이용계약서 & 본인부담금 안내서"),
     ]
 
     with st.container(border=True):
-        st.markdown('<div class="section-title"><span class="section-num">📄</span> 실무 서식·출력 센터 (전문가용 A4 문서 작업실 · 시트 영구 보관)</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">✦</span> 실무서식 · 공식 문서 작업실</div>', unsafe_allow_html=True)
         st.markdown(
             f"""
             <div class="forms-mini-bar">
-                <span>📋 <b style="color:#6EE7B7;">{html.escape(agency_info['name'])}</b> · {html.escape(facility_type)} · 대표 {html.escape(agency_info.get('rep') or '-')} <span style="color:#64748B;">(공식 푸터·면책문구 자동 반영)</span></span>
-                <span style="color:#94A3B8;">🖨️ 미리보기 상단 <b style="color:#A7F3D0;">A4 공식 문서 즉시 인쇄</b></span>
+                <span><span style="color:#F5D08A;">✦</span> <b style="color:#6EE7B7;">{html.escape(agency_info['name'])}</b> <span style="color:#475569;">│</span> 대표 {html.escape(agency_info.get('rep') or '-')} <span style="color:#64748B;">(공식 푸터·면책문구 자동 반영)</span></span>
+                <span style="color:#94A3B8;">미리보기 상단 <b style="color:#F5D08A;">A4 공식 문서 즉시 인쇄</b></span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -3371,11 +3395,11 @@ def render_forms_center_tab(
             with r2c4:
                 bc1, bc2 = st.columns(2)
                 with bc1:
-                    if st.button("📝 임시저장 (미리보기)", key="draft_form_0", use_container_width=True):
+                    if st.button("임시저장 (미리보기)", key="draft_form_0", use_container_width=True):
                         st.session_state["form_drafts"][f"0_{facility_type}"] = datetime.now().strftime("%H:%M:%S")
                         st.info(f"📝 임시저장 및 미리보기 반영 완료 ({st.session_state['form_drafts'][f'0_{facility_type}']}) — 확인 후 [최종 누적 저장]을 누르세요.")
                 with bc2:
-                    if st.button("💾 최종 누적 저장", key="save_form_0", use_container_width=True, type="primary"):
+                    if st.button("최종 누적 저장", key="save_form_0", use_container_width=True, type="primary"):
                         doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{f_name} (주 {f_wh:.0f}h)", f"시급 {f_wage:,}원", d_obj, a4_html)
                         st.session_state["form_drafts"].pop(f"0_{facility_type}", None)
                         st.success(f"✅ 최종 누적 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
@@ -3408,11 +3432,11 @@ def render_forms_center_tab(
             with r2c4:
                 bc1, bc2 = st.columns(2)
                 with bc1:
-                    if st.button("📝 임시저장 (미리보기)", key="draft_form_1", use_container_width=True):
+                    if st.button("임시저장 (미리보기)", key="draft_form_1", use_container_width=True):
                         st.session_state["form_drafts"][f"1_{facility_type}"] = datetime.now().strftime("%H:%M:%S")
                         st.info(f"📝 임시저장 및 미리보기 반영 완료 ({st.session_state['form_drafts'][f'1_{facility_type}']}) — 확인 후 [최종 누적 저장]을 누르세요.")
                 with bc2:
-                    if st.button("💾 최종 누적 저장", key="save_form_1", use_container_width=True, type="primary"):
+                    if st.button("최종 누적 저장", key="save_form_1", use_container_width=True, type="primary"):
                         doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{p_name} ({p_ym})", f"실수령 {p_row['net_pay']:,}원", d_obj, a4_html)
                         st.session_state["form_drafts"].pop(f"1_{facility_type}", None)
                         st.success(f"✅ 최종 누적 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
@@ -3486,11 +3510,11 @@ def render_forms_center_tab(
             with r4c4:
                 bc1, bc2 = st.columns(2)
                 with bc1:
-                    if st.button("📝 임시저장 (미리보기)", key="draft_form_2", use_container_width=True):
+                    if st.button("임시저장 (미리보기)", key="draft_form_2", use_container_width=True):
                         st.session_state["form_drafts"][f"2_{facility_type}"] = datetime.now().strftime("%H:%M:%S")
                         st.info(f"📝 임시저장 및 미리보기 반영 완료 ({st.session_state['form_drafts'][f'2_{facility_type}']}) — 확인 후 [최종 누적 저장]을 누르세요.")
                 with bc2:
-                    if st.button("💾 최종 누적 저장", key="save_form_2", use_container_width=True, type="primary"):
+                    if st.button("최종 누적 저장", key="save_form_2", use_container_width=True, type="primary"):
                         doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, f"{form_type_full} ({t_scope.split(' ')[0]})", f"{t_agency} ({t_date.strftime('%Y-%m')})", f"전출 {t_amt:,}원", d_obj, a4_html)
                         st.session_state["form_drafts"].pop(f"2_{facility_type}", None)
                         st.success(f"✅ 최종 누적 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
@@ -3535,11 +3559,11 @@ def render_forms_center_tab(
             with r2c4:
                 bc1, bc2 = st.columns(2)
                 with bc1:
-                    if st.button("📝 임시저장 (미리보기)", key="draft_form_3", use_container_width=True):
+                    if st.button("임시저장 (미리보기)", key="draft_form_3", use_container_width=True):
                         st.session_state["form_drafts"][f"3_{facility_type}"] = datetime.now().strftime("%H:%M:%S")
                         st.info(f"📝 임시저장 및 미리보기 반영 완료 ({st.session_state['form_drafts'][f'3_{facility_type}']}) — 확인 후 [최종 누적 저장]을 누르세요.")
                 with bc2:
-                    if st.button("💾 최종 누적 저장", key="save_form_3", use_container_width=True, type="primary"):
+                    if st.button("최종 누적 저장", key="save_form_3", use_container_width=True, type="primary"):
                         doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, form_type_full, f"{c_client} ({c_grade})", f"보호자 납부 {c_guard_total:,}원", d_obj, a4_html)
                         st.session_state["form_drafts"].pop(f"3_{facility_type}", None)
                         st.success(f"✅ 최종 누적 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
@@ -4006,41 +4030,29 @@ FACILITY_GRADIENTS = {
     "주간보호": "linear-gradient(135deg, #F59E0B 0%, #F43F5E 100%)",
     "방문요양": "linear-gradient(135deg, #14B8A6 0%, #3B82F6 100%)",
 }
-_FAC_ICONS = {
-    "노인요양공동생활가정": "🏡",
-    "요양원": "🏥",
-    "주간보호": "☀️",
-    "방문요양": "🚗",
-}
-_fac_icon = _FAC_ICONS.get(facility_type, "🏥")
 st.markdown(
     f"""
     <div class="hero-header">
         <div class="hero-sublabel">CARE INSIGHT ENTERPRISE · LONG-TERM CARE MANAGEMENT</div>
         <div class="hero-title" style="font-size:26px; font-weight:800; letter-spacing:-0.025em; margin-bottom:2px;">장기요양기관 통합 경영 · 인사 · 감사 솔루션</div>
         <div class="hero-facility-glass">
-            <span>{_fac_icon} {html.escape(agency_info['name'])}</span>
-            <span class="sep">|</span>
-            <span class="ftype">{html.escape(facility_type)}</span>
+            <span>🏥 {html.escape(agency_info['name'])}</span>
         </div>
     </div>
     """,
     unsafe_allow_html=True,
 )
 if facility_type == "방문요양":
-    tab1, tab2, tab3, tab4, tab_home, tab_audit, tab_forms = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이", "💼 방문요양 상세 보수·퇴직금", "🛡️ 감사 대비 체크리스트", "📄 실무 서식·출력 센터"])
+    tab1, tab2, tab3, tab4, tab_home, tab_audit, tab_forms = st.tabs(["◈ 손익 대시보드", "▤ 수지분석 리포트", "＋ 수급자·종사자 등록/수정", "◷ 월별 마감 및 추이", "₩ 방문요양 보수·퇴직금", "❖ 감사 대비 체크리스트", "✦ 실무서식"])
 else:
-    tab1, tab2, tab3, tab4, tab_audit, tab_forms = st.tabs(["📊 손익 대시보드", "🖨️ A4 수지분석 리포트", "➕ 수급자·종사자 등록/수정", "📈 월별 마감 및 추이", "🛡️ 감사 대비 체크리스트", "📄 실무 서식·출력 센터"])
+    tab1, tab2, tab3, tab4, tab_audit, tab_forms = st.tabs(["◈ 손익 대시보드", "▤ 수지분석 리포트", "＋ 수급자·종사자 등록/수정", "◷ 월별 마감 및 추이", "❖ 감사 대비 체크리스트", "✦ 실무서식"])
     tab_home = None
 
 with tab1:
     with st.container(border=True):
-        sec1_left, sec1_mid, sec1_law = st.columns([0.50, 0.28, 0.22], vertical_alignment="center")
+        sec1_left, sec1_law = st.columns([0.76, 0.24], vertical_alignment="center")
         with sec1_left:
             st.markdown('<div class="section-title-flat"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
-        with sec1_mid:
-            if st.button("🏅 등급판정·52항목 시뮬레이터", key=f"btn_sec1_grade_dlg_{facility_type}", use_container_width=True):
-                show_grade_criteria_dialog(facility_type)
         with sec1_law:
             render_law_popover()
         st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
