@@ -37,6 +37,38 @@ st.markdown(
         background: #0D1526;
         border-right: 1px solid rgba(148, 163, 184, 0.14);
     }
+    [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+        padding-top: 0.75rem !important;
+        padding-bottom: 1rem !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
+        gap: 0.45rem !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stExpander"] {
+        background: #161b26 !important;
+        border: 1px solid #2a3447 !important;
+        border-radius: 10px !important;
+        margin-bottom: 2px !important;
+        overflow: hidden;
+    }
+    [data-testid="stSidebar"] [data-testid="stExpander"] details {
+        background: #161b26 !important;
+        border: none !important;
+        border-radius: 10px !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stExpander"] summary {
+        padding: 0.55rem 0.75rem !important;
+        font-size: 13.2px !important;
+        font-weight: 600 !important;
+        color: #F1F5F9 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stExpander"] summary:hover {
+        background: rgba(59, 130, 246, 0.12) !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stExpanderDetails"] {
+        padding: 0.35rem 0.7rem 0.7rem 0.7rem !important;
+        border-top: 1px solid rgba(42, 52, 71, 0.85) !important;
+    }
 
     .block-container {
         padding-top: 3.8rem !important;
@@ -3425,50 +3457,7 @@ is_admin_user = (auth_role == "admin")
 is_client_user = (auth_role == "client")
 is_demo_user = (auth_role == "demo")
 
-# 좌측 사이드바 최상단: 로그인 기관 배지 + 로그아웃 버튼
-if is_admin_user:
-    _auth_badge_html = f'<div style="background:linear-gradient(135deg, rgba(30,58,138,0.7), rgba(15,23,42,0.9)); border:1px solid #60A5FA; border-radius:10px; padding:10px 12px; margin-bottom:8px;"><div style="font-size:11px; color:#93C5FD; font-weight:700;">👑 통합 컨설팅 관리자</div><div style="font-size:14px; color:#F8FAFC; font-weight:800; margin-top:2px;">{html.escape(auth_state.get("name", "관리자"))} ({html.escape(auth_state.get("code", "CAREADMIN"))})</div></div>'
-elif is_client_user:
-    _auth_badge_html = f'<div style="background:linear-gradient(135deg, rgba(6,78,59,0.65), rgba(15,23,42,0.9)); border:1px solid #34D399; border-radius:10px; padding:10px 12px; margin-bottom:8px;"><div style="font-size:11px; color:#6EE7B7; font-weight:700;">🔐 인증된 전용 기관</div><div style="font-size:14px; color:#F8FAFC; font-weight:800; margin-top:2px;">{html.escape(auth_state.get("name", ""))}</div><div style="font-size:11px; color:#A7F3D0; margin-top:2px;">코드: {html.escape(auth_state.get("code", ""))} · 전용 시트 격리</div></div>'
-else:
-    _auth_badge_html = '<div style="background:linear-gradient(135deg, rgba(120,53,15,0.55), rgba(15,23,42,0.9)); border:1px solid #FBBF24; border-radius:10px; padding:10px 12px; margin-bottom:8px;"><div style="font-size:11px; color:#FDE68A; font-weight:700;">👀 무료 체험 (시뮬레이션)</div><div style="font-size:13.5px; color:#F8FAFC; font-weight:800; margin-top:2px;">브라우저 임시 세션 모드</div></div>'
-
-st.sidebar.markdown(_auth_badge_html, unsafe_allow_html=True)
-if st.sidebar.button("🚪 로그아웃", key="btn_sidebar_logout", use_container_width=True):
-    for _k in ("auth_state", "admin_selected_client_code", "custom_apps_script_url", "edit_b_id", "edit_s_id"):
-        st.session_state.pop(_k, None)
-    st.cache_data.clear()
-    st.rerun()
-
-# 관리자 전용: 등록된 [clients.*] 전용 구글 시트 전환 드롭다운
-if is_admin_user:
-    _cfg_clients = _get_configured_clients()
-    if _cfg_clients:
-        _sheet_codes = ["__DEFAULT__"] + sorted(_cfg_clients.keys())
-        _sheet_labels = {
-            "__DEFAULT__": "🌐 기본 통합 시트 (APPS_SCRIPT_URL)",
-            **{c: f"🏢 {_cfg_clients[c]['name']} ({c})" for c in _cfg_clients},
-        }
-        _cur_code = st.session_state.get("admin_selected_client_code", "__DEFAULT__")
-        if _cur_code not in _sheet_codes:
-            _cur_code = "__DEFAULT__"
-        _picked_label = st.sidebar.selectbox(
-            "🔑 관리자: 고객사 전용 시트 전환",
-            [_sheet_labels[c] for c in _sheet_codes],
-            index=_sheet_codes.index(_cur_code),
-            key="admin_sheet_router_sb",
-        )
-        _new_code = next(c for c in _sheet_codes if _sheet_labels[c] == _picked_label)
-        if _new_code != _cur_code:
-            st.session_state["admin_selected_client_code"] = _new_code
-            st.session_state["custom_apps_script_url"] = ""
-            if _new_code != "__DEFAULT__":
-                _ci = _cfg_clients[_new_code]
-                st.session_state["sidebar_facility_type"] = _ci["type"]
-                st.session_state[f"org_name_{_ci['type']}"] = _ci["name"]
-            st.cache_data.clear()
-            st.rerun()
-
+# 1. 데이터 로드 (관리자/고객사/체험 권한별 라우팅 반영)
 df_fees, rates, df_costs, op_db, gsheets_connected = load_all_data()
 saved_clients_registry = extract_saved_clients_registry(op_db) if is_admin_user else {}
 
@@ -3490,20 +3479,48 @@ def _on_select_saved_client():
                 st.session_state[f"org_addr_{ftype}"] = info["기관주소"]
             break
 
-st.sidebar.header("⚙️ 실행 모드 및 기관 설정")
-if is_demo_user:
-    st.sidebar.info("👀 무료 체험 모드 (브라우저 임시 저장)")
-elif gsheets_connected:
-    st.sidebar.success("🟢 구글 시트 영구 저장 연동 중")
+# ==============================================================================
+# 사이드바 최상단 고정 영역 (슬림화: 배지 + 로그아웃 + 기관 유형 + 새로고침)
+# ==============================================================================
+_conn_pill = (
+    '<span style="color:#FDE68A;">👀 체험 모드</span>' if is_demo_user else (
+        '<span style="color:#6EE7B7;">🟢 시트 영구연동</span>' if gsheets_connected else '<span style="color:#FDE68A;">🟡 임시 저장</span>'
+    )
+)
+if is_admin_user:
+    _auth_badge_html = (
+        f'<div style="background:#161b26; border:1px solid #3B82F6; border-radius:10px; padding:8px 11px; margin-bottom:2px;">'
+        f'<div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#93C5FD; font-weight:700;"><span>👑 관리자</span>{_conn_pill}</div>'
+        f'<div style="font-size:13.5px; color:#F8FAFC; font-weight:800; margin-top:2px;">{html.escape(auth_state.get("name", "통합 관리자"))} ({html.escape(auth_state.get("code", "CAREADMIN"))})</div>'
+        f'</div>'
+    )
+elif is_client_user:
+    _auth_badge_html = (
+        f'<div style="background:#161b26; border:1px solid #34D399; border-radius:10px; padding:8px 11px; margin-bottom:2px;">'
+        f'<div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#6EE7B7; font-weight:700;"><span>🔐 전용 기관</span>{_conn_pill}</div>'
+        f'<div style="font-size:13.5px; color:#F8FAFC; font-weight:800; margin-top:2px;">{html.escape(auth_state.get("name", ""))}</div>'
+        f'</div>'
+    )
 else:
-    st.sidebar.info("🟡 임시 저장 모드 (영구 저장은 Secrets 연결)")
-app_mode = st.sidebar.radio("실행 모드", ["시뮬레이션 모드", "실제 운영 모드 (구글 시트)"])
+    _auth_badge_html = (
+        f'<div style="background:#161b26; border:1px solid #FBBF24; border-radius:10px; padding:8px 11px; margin-bottom:2px;">'
+        f'<div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#FDE68A; font-weight:700;"><span>👀 무료 체험</span>{_conn_pill}</div>'
+        f'<div style="font-size:13px; color:#F8FAFC; font-weight:700; margin-top:2px;">브라우저 임시 세션</div>'
+        f'</div>'
+    )
+
+st.sidebar.markdown(_auth_badge_html, unsafe_allow_html=True)
+if st.sidebar.button("🚪 로그아웃", key="btn_sidebar_logout", use_container_width=True):
+    for _k in ("auth_state", "admin_selected_client_code", "custom_apps_script_url", "edit_b_id", "edit_s_id"):
+        st.session_state.pop(_k, None)
+    st.cache_data.clear()
+    st.rerun()
 
 if is_client_user:
     facility_type = auth_state.get("type", "노인요양공동생활가정")
     if facility_type not in ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"]:
         facility_type = "노인요양공동생활가정"
-    st.sidebar.markdown(f'<div class="sidebar-amt" style="margin-bottom:8px;">기관 유형: {html.escape(facility_type)} (고정)</div>', unsafe_allow_html=True)
+    st.sidebar.markdown(f'<div class="sidebar-amt" style="margin:2px 0;">기관 유형: {html.escape(facility_type)} (고정)</div>', unsafe_allow_html=True)
 else:
     facility_type = st.sidebar.radio("기관 유형 선택", ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"], key="sidebar_facility_type")
 
@@ -3512,9 +3529,52 @@ if not is_demo_user:
         st.cache_data.clear()
         st.rerun()
 
-if is_admin_user:
-    with st.sidebar.expander("🔗 구글 시트 웹 앱 URL 연결 설정", expanded=False):
-        st.caption("※ 관리자 전용: 기본 Secrets(APPS_SCRIPT_URL) 또는 고객사 시트 URL을 확인·재연결할 수 있습니다.")
+fac_fees = df_fees[df_fees["facility_type"] == facility_type]
+nhis_rate = float(fac_fees["nhis_rate"].iloc[0]) if not fac_fees.empty else 0.80
+
+# ==============================================================================
+# [버튼 1] ⚙️ 자체 설정 (모드 · 시트 · 보안 · 법정기준)
+# ==============================================================================
+with st.sidebar.expander("⚙️ 자체 설정 (모드 · 시트 · 보안 · 법정기준)", expanded=False):
+    st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">① 실행 모드 선택</div>', unsafe_allow_html=True)
+    app_mode = st.radio("실행 모드", ["시뮬레이션 모드", "실제 운영 모드 (구글 시트)"], key="sidebar_app_mode", label_visibility="collapsed")
+    if is_demo_user:
+        st.info("👀 무료 체험 모드 (브라우저 임시 저장)")
+    elif gsheets_connected:
+        st.success("🟢 구글 시트 영구 저장 연동 중")
+    else:
+        st.info("🟡 임시 저장 모드 (영구 저장은 Secrets 연결)")
+
+    if is_admin_user:
+        st.markdown("---")
+        st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">② 구글 시트 연결 · 고객사 라우팅</div>', unsafe_allow_html=True)
+        _cfg_clients = _get_configured_clients()
+        if _cfg_clients:
+            _sheet_codes = ["__DEFAULT__"] + sorted(_cfg_clients.keys())
+            _sheet_labels = {
+                "__DEFAULT__": "🌐 기본 통합 시트 (APPS_SCRIPT_URL)",
+                **{c: f"🏢 {_cfg_clients[c]['name']} ({c})" for c in _cfg_clients},
+            }
+            _cur_code = st.session_state.get("admin_selected_client_code", "__DEFAULT__")
+            if _cur_code not in _sheet_codes:
+                _cur_code = "__DEFAULT__"
+            _picked_label = st.selectbox(
+                "🔑 관리자: 고객사 전용 시트 전환",
+                [_sheet_labels[c] for c in _sheet_codes],
+                index=_sheet_codes.index(_cur_code),
+                key="admin_sheet_router_sb",
+            )
+            _new_code = next(c for c in _sheet_codes if _sheet_labels[c] == _picked_label)
+            if _new_code != _cur_code:
+                st.session_state["admin_selected_client_code"] = _new_code
+                st.session_state["custom_apps_script_url"] = ""
+                if _new_code != "__DEFAULT__":
+                    _ci = _cfg_clients[_new_code]
+                    st.session_state["sidebar_facility_type"] = _ci["type"]
+                    st.session_state[f"org_name_{_ci['type']}"] = _ci["name"]
+                st.cache_data.clear()
+                st.rerun()
+
         _cur_url = get_apps_script_url()
         _url_input = st.text_input(
             "Apps Script 웹 앱 URL",
@@ -3533,9 +3593,11 @@ if is_admin_user:
                 st.session_state["custom_apps_script_url"] = ""
                 st.cache_data.clear()
                 st.rerun()
-    with st.sidebar.expander("🔐 관리자 비밀번호 변경 · 계정 설정", expanded=False):
+
+        st.markdown("---")
+        st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">③ 관리자 비밀번호 변경 · 계정 설정</div>', unsafe_allow_html=True)
         _adm_c, _adm_p = _get_admin_credentials()
-        st.caption(f"현재 관리자 코드: `{_adm_c}` (영문·숫자·특수문자 자유 조합 가능)")
+        st.caption(f"관리자 코드: `{_adm_c}` (영문·숫자·특수문자 조합 가능)")
         with st.form("form_change_admin_pin", clear_on_submit=True):
             _cur_in = st.text_input("현재 비밀번호", type="password", placeholder="현재 비밀번호 입력")
             _new_in = st.text_input("새 비밀번호", type="password", placeholder="새 비밀번호 (4자리 이상)")
@@ -3554,17 +3616,15 @@ if is_admin_user:
                 _local_saved = _try_update_local_admin_pin(_adm_c, _np)
                 st.session_state["last_changed_admin_toml"] = f'[admin]\ncode = "{_adm_c}"\npin = "{_np}"'
                 if _local_saved:
-                    st.success("✅ 비밀번호가 변경되었습니다! (로컬 secrets.toml 자동 저장 완료)")
+                    st.success("✅ 비밀번호가 변경되었습니다! (로컬 secrets.toml 자동 저장)")
                 else:
-                    st.success("✅ 현재 세션에 즉시 반영되었습니다! 영구 적용을 위해 아래 문구를 Streamlit Cloud Secrets에 붙여넣어 주세요.")
+                    st.success("✅ 현재 세션에 즉시 반영! 영구 적용은 아래 문구를 Cloud Secrets에 저장하세요.")
         if st.session_state.get("last_changed_admin_toml"):
-            st.caption("📋 Streamlit Cloud [Settings → Secrets] 복사용:")
             st.code(st.session_state["last_changed_admin_toml"], language="toml")
             st.link_button("🔗 Streamlit Cloud Secrets 열기", "https://share.streamlit.io/", use_container_width=True)
 
-fac_fees = df_fees[df_fees["facility_type"] == facility_type]
-nhis_rate = float(fac_fees["nhis_rate"].iloc[0]) if not fac_fees.empty else 0.80
-with st.sidebar.expander("⚖️ 법정 인건비 의무비율 기준", expanded=False):
+    st.markdown("---")
+    st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">④ 법정 인건비 의무비율 기준</div>', unsafe_allow_html=True)
     mandatory_ratio_pct = st.number_input(
         f"{facility_type} 의무 지출 비율 (%)",
         min_value=0.0, max_value=100.0,
@@ -3572,8 +3632,12 @@ with st.sidebar.expander("⚖️ 법정 인건비 의무비율 기준", expanded
         step=0.1, format="%.1f",
         key=f"mandatory_ratio_{facility_type}",
     )
-    st.caption("※ 보건복지부 고시 장기요양급여비용 대비 직접인건비 지출비율 기준")
-with st.sidebar.expander("🏢 기관 기본 정보 설정", expanded=False):
+    st.caption("※ 보건복지부 고시 급여비용 대비 직접인건비 지출비율 기준")
+
+# ==============================================================================
+# [버튼 2] 🏢 기관 정보 및 거래처 불러오기
+# ==============================================================================
+with st.sidebar.expander("🏢 기관 정보 및 거래처 불러오기", expanded=False):
     if is_admin_user:
         saved_client_opts = ["➕ 신규 거래처 직접 입력"] + [
             f"{oname} · {ftype}" for (oname, ftype) in sorted(saved_clients_registry.keys())
@@ -3584,7 +3648,7 @@ with st.sidebar.expander("🏢 기관 기본 정보 설정", expanded=False):
             key="sidebar_saved_client_pick",
             on_change=_on_select_saved_client,
         )
-        st.caption("※ 기관명 + 기관유형 조합으로 수급자·종사자·마감·서식이 거래처별 완전 분리 저장됩니다.")
+        st.caption("※ 기관명 + 기관유형 조합으로 거래처별 완전 분리 저장됩니다.")
         org_name = st.text_input("기관명", value=f"행복 {facility_type}", key=f"org_name_{facility_type}")
     elif is_client_user:
         st.caption("※ 인증된 전용 기관으로 고정 연결되어 본인 기관 데이터만 안전하게 관리됩니다.")
@@ -3597,6 +3661,7 @@ with st.sidebar.expander("🏢 기관 기본 정보 설정", expanded=False):
     org_tel = st.text_input("기관 전화번호", value="031-000-0000", key=f"org_tel_{facility_type}")
     org_fax = st.text_input("기관 팩스번호 (선택)", value="", placeholder="예: 031-000-0001", key=f"org_fax_{facility_type}")
     org_addr = st.text_input("기관 주소 (소재지)", value="경기도 성남시 분당구 판교로 123", key=f"org_addr_{facility_type}")
+
 agency_info = {
     "name": org_name.strip() or f"행복 {facility_type}",
     "code": org_code.strip(),
@@ -3638,9 +3703,11 @@ if app_mode == "실제 운영 모드 (구글 시트)":
     actual_staff, total_labor_cost, direct_labor_cost = res["actual_staff"], res["total_labor_cost"], res["direct_labor_cost"]
     fixed_rent, fixed_util, total_var_cost = res["fixed_rent"], res["fixed_util"], res["total_var_cost"]
     legal_staff = calc_legal_staff(facility_type, current_n)
+    with st.sidebar.expander(f"👥 수급자 등급별 인원 설정 (총 {current_n}명)", expanded=False):
+        st.info(f"실제 운영 모드 적용 중: 현재 [{agency_info['name']}] 이용중·입원중 수급자 {current_n}명 기준으로 자동 집계됩니다.")
+    with st.sidebar.expander("💰 이용일수 · 지출 · 급여 단가 설정", expanded=False):
+        st.info("실제 운영 모드에서는 구글 시트에 등록된 수급자·종사자·고정비 데이터를 기준으로 손익이 계산됩니다.")
 else:
-    st.sidebar.markdown("---")
-    st.sidebar.subheader("🎛️ 시뮬레이션 조건")
     sim_defaults = {
         "노인요양공동생활가정": {"min": 1, "max": 9, "n": 9, "days": 30, "rent": 2000000, "util": 1000000, "var": 220000},
         "요양원": {"min": 5, "max": 100, "n": 29, "days": 30, "rent": 5000000, "util": 2500000, "var": 250000},
@@ -3648,59 +3715,82 @@ else:
         "방문요양": {"min": 5, "max": 100, "n": 22, "days": 22, "rent": 1000000, "util": 500000, "var": 20000},
     }
     dcfg = sim_defaults[facility_type]
-    owner_concurrent = st.sidebar.checkbox(
-        "대표자 시설장 겸직 (시설장 급여 포함 · 수익모델 반영)",
-        value=(facility_type in ["방문요양", "노인요양공동생활가정"]),
-        key=f"sim_owner_concurrent_{facility_type}",
-    )
-    st.sidebar.markdown("**👥 수급자 등급별 인원 설정**")
-    grade_counts = {}
     default_grades = FACILITY_DEFAULT_GRADES[facility_type]
     grade_keys = list(default_grades.keys())
     max_per_grade = 9 if facility_type == "노인요양공동생활가정" else 50
-    for gi in range(0, len(grade_keys), 2):
-        gcols = st.sidebar.columns(2)
-        for gj, gname in enumerate(grade_keys[gi:gi + 2]):
-            with gcols[gj]:
-                short_lbl = "인지지원" if gname == "인지지원등급" else gname
-                grade_counts[gname] = st.number_input(
-                    short_lbl, min_value=0, max_value=max_per_grade,
-                    value=default_grades[gname], step=1,
-                    key=f"sim_grade_{facility_type}_{gname}",
-                )
-    current_n = sum(grade_counts.values())
-    st.sidebar.markdown(f'<div class="sidebar-amt">총 수급자 수 (현원): {current_n}명</div>', unsafe_allow_html=True)
-    if facility_type == "노인요양공동생활가정" and current_n > 9:
-        st.sidebar.warning("⚠️ 공동생활가정은 정원 9인 이하 시설입니다.")
-    avg_days = st.sidebar.number_input("월 평균 이용일수", 1, 31, dcfg["days"], key=f"sim_days_{facility_type}")
-    if facility_type == "방문요양":
-        home_avg_visit_hours = st.sidebar.number_input(
-            "수급자 1인당 일 방문시간 (최대 4시간)",
-            min_value=1.0, max_value=4.0, value=3.0, step=0.5,
-            key="sim_home_visit_hours",
+    total_beneficiaries = sum(
+        int(st.session_state.get(f"sim_grade_{facility_type}_{gname}", default_grades[gname]))
+        for gname in grade_keys
+    )
+    _keep_grade_open_key = f"keep_grade_exp_open_{facility_type}"
+
+    def _mark_grade_exp_open(_k=_keep_grade_open_key):
+        st.session_state[_k] = True
+
+    # ==========================================================================
+    # [버튼 3] 👥 수급자 등급별 인원 설정 (총 O명)
+    # ==========================================================================
+    with st.sidebar.expander(
+        f"👥 수급자 등급별 인원 설정 (총 {total_beneficiaries}명)",
+        expanded=bool(st.session_state.get(_keep_grade_open_key, False)),
+    ):
+        owner_concurrent = st.checkbox(
+            "대표자 시설장 겸직 (시설장 급여 포함 · 수익모델 반영)",
+            value=(facility_type in ["방문요양", "노인요양공동생활가정"]),
+            key=f"sim_owner_concurrent_{facility_type}",
+            on_change=_mark_grade_exp_open,
         )
-        _vmin = int(round(home_avg_visit_hours * 60))
-        _vfee = HOME_CARE_TIME_FEES.get(_vmin, 57020)
-        st.sidebar.markdown(f'<div class="sidebar-amt">{_vmin}분 고시 수가: {_vfee:,} 원 / 회</div>', unsafe_allow_html=True)
-    fixed_rent = st.sidebar.number_input("임대료 / 대출이자 (원)", min_value=0, value=dcfg["rent"], step=500000, key=f"sim_rent_{facility_type}")
-    st.sidebar.markdown(f'<div class="sidebar-amt">{fixed_rent:,} 원</div>', unsafe_allow_html=True)
-    fixed_util = st.sidebar.number_input("공과금 / 차량 / 기타고정비 (원)", min_value=0, value=dcfg["util"], step=100000, key=f"sim_util_{facility_type}")
-    st.sidebar.markdown(f'<div class="sidebar-amt">{fixed_util:,} 원</div>', unsafe_allow_html=True)
-    var_cost_per_n = st.sidebar.number_input("수급자 1인당 변동비 (원)", min_value=0, value=dcfg["var"], step=10000, key=f"sim_var_{facility_type}")
-    st.sidebar.markdown(f'<div class="sidebar-amt">{var_cost_per_n:,} 원</div>', unsafe_allow_html=True)
-    if facility_type == "방문요양":
-        home_pay_mode = st.sidebar.radio(
-            "요양보호사 인건비 계산 방식",
-            ["매출 비율 방식 (%)", "상세 보수표 시급 연동 방식"],
-            key="sim_home_pay_mode",
-        )
-        if home_pay_mode == "매출 비율 방식 (%)":
-            hourly_ratio_pct = st.sidebar.slider("시급제 요양보호사 인건비 비율 (%)", 60, 80, 68, 1, key="sim_hourly_ratio_pct")
-        else:
-            home_base_wage = st.sidebar.number_input("기준 기본시급 (원)", min_value=9860, max_value=30000, value=10500, step=100, key="sim_home_base_wage")
-            st.sidebar.markdown(f'<div class="sidebar-amt">{home_base_wage:,} 원 / 시간</div>', unsafe_allow_html=True)
-            home_weekly_days = st.sidebar.number_input("주 근무일수 (일)", min_value=1, max_value=6, value=5, step=1, key="sim_home_weekly_days")
-    with st.sidebar.expander("💰 직종별 월 급여 단가 설정", expanded=False):
+        grade_counts = {}
+        for gi in range(0, len(grade_keys), 2):
+            gcols = st.columns(2)
+            for gj, gname in enumerate(grade_keys[gi:gi + 2]):
+                with gcols[gj]:
+                    short_lbl = "인지지원" if gname == "인지지원등급" else gname
+                    grade_counts[gname] = st.number_input(
+                        short_lbl, min_value=0, max_value=max_per_grade,
+                        value=default_grades[gname], step=1,
+                        key=f"sim_grade_{facility_type}_{gname}",
+                        on_change=_mark_grade_exp_open,
+                    )
+        current_n = sum(grade_counts.values())
+        st.markdown(f'<div class="sidebar-amt">총 수급자 수 (현원): {current_n}명</div>', unsafe_allow_html=True)
+        if facility_type == "노인요양공동생활가정" and current_n > 9:
+            st.warning("⚠️ 공동생활가정은 정원 9인 이하 시설입니다.")
+
+    # ==========================================================================
+    # [버튼 4] 💰 이용일수 · 지출 · 급여 단가 설정
+    # ==========================================================================
+    with st.sidebar.expander("💰 이용일수 · 지출 · 급여 단가 설정", expanded=False):
+        avg_days = st.number_input("월 평균 이용일수", 1, 31, dcfg["days"], key=f"sim_days_{facility_type}")
+        if facility_type == "방문요양":
+            home_avg_visit_hours = st.number_input(
+                "수급자 1인당 일 방문시간 (최대 4시간)",
+                min_value=1.0, max_value=4.0, value=3.0, step=0.5,
+                key="sim_home_visit_hours",
+            )
+            _vmin = int(round(home_avg_visit_hours * 60))
+            _vfee = HOME_CARE_TIME_FEES.get(_vmin, 57020)
+            st.markdown(f'<div class="sidebar-amt">{_vmin}분 고시 수가: {_vfee:,} 원 / 회</div>', unsafe_allow_html=True)
+        fixed_rent = st.number_input("임대료 / 대출이자 (원)", min_value=0, value=dcfg["rent"], step=500000, key=f"sim_rent_{facility_type}")
+        st.markdown(f'<div class="sidebar-amt">{fixed_rent:,} 원</div>', unsafe_allow_html=True)
+        fixed_util = st.number_input("공과금 / 차량 / 기타고정비 (원)", min_value=0, value=dcfg["util"], step=100000, key=f"sim_util_{facility_type}")
+        st.markdown(f'<div class="sidebar-amt">{fixed_util:,} 원</div>', unsafe_allow_html=True)
+        var_cost_per_n = st.number_input("수급자 1인당 변동비 (원)", min_value=0, value=dcfg["var"], step=10000, key=f"sim_var_{facility_type}")
+        st.markdown(f'<div class="sidebar-amt">{var_cost_per_n:,} 원</div>', unsafe_allow_html=True)
+        if facility_type == "방문요양":
+            home_pay_mode = st.radio(
+                "요양보호사 인건비 계산 방식",
+                ["매출 비율 방식 (%)", "상세 보수표 시급 연동 방식"],
+                key="sim_home_pay_mode",
+            )
+            if home_pay_mode == "매출 비율 방식 (%)":
+                hourly_ratio_pct = st.slider("시급제 요양보호사 인건비 비율 (%)", 60, 80, 68, 1, key="sim_hourly_ratio_pct")
+            else:
+                home_base_wage = st.number_input("기준 기본시급 (원)", min_value=9860, max_value=30000, value=10500, step=100, key="sim_home_base_wage")
+                st.markdown(f'<div class="sidebar-amt">{home_base_wage:,} 원 / 시간</div>', unsafe_allow_html=True)
+                home_weekly_days = st.number_input("주 근무일수 (일)", min_value=1, max_value=6, value=5, step=1, key="sim_home_weekly_days")
+        st.markdown("---")
+        st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">💼 직종별 월 급여 단가 설정</div>', unsafe_allow_html=True)
         st.caption("※ 입력한 월 기본급에 4대보험·퇴직금(18.83%)이 자동 가산됩니다.")
         sal_director = st.number_input("시설장 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["시설장"], step=100000, key="sal_director")
         st.markdown(f'<div class="sidebar-amt">{sal_director:,} 원</div>', unsafe_allow_html=True)
@@ -3716,6 +3806,7 @@ else:
         active_salaries["간호(조무)사"] = sal_nurse
         active_salaries["물리치료사"] = sal_nurse
         active_salaries["요양보호사"] = sal_cg
+
     total_var_cost = current_n * var_cost_per_n
     if facility_type == "방문요양":
         home_grade_sim = calc_home_care_grade_simulation(grade_counts, home_avg_visit_hours, avg_days)
@@ -3728,7 +3819,6 @@ else:
         non_covered_revenue = int(current_n * avg_non_covered_daily * avg_days)
     legal_staff = calc_legal_staff(facility_type, current_n)
     actual_staff, total_labor_cost = {}, 0
-
 FACILITY_GRADIENTS = {
     "노인요양공동생활가정": "linear-gradient(135deg, #0EA5E9 0%, #10B981 100%)",
     "요양원": "linear-gradient(135deg, #3B82F6 0%, #6366F1 100%)",
