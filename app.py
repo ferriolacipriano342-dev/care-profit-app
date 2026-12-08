@@ -3833,6 +3833,43 @@ def _build_ai_system_prompt(ai_ctx):
 4. 기관 맞춤형 수치 반영: 위 [현재 상담 기관 실시간 현황 데이터]의 구체적인 금액과 비율을 인용하여 실무적으로 바로 실행 가능한 자문을 제공하십시오.
 """
 
+def _discover_available_gemini_models(api_key):
+    """현재 API 키에서 실제 generateContent를 지원하는 최신 Gemini 모델 목록을 자동 조회."""
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+        r = requests.get(url, timeout=15)
+        if r.status_code != 200:
+            return []
+        models = r.json().get("models") or []
+        valid = []
+        for m in models:
+            methods = m.get("supportedGenerationMethods") or []
+            name = str(m.get("name", "") or "").replace("models/", "").strip()
+            if "generateContent" not in methods or not name:
+                continue
+            low = name.lower()
+            if "gemini" not in low or "embedding" in low or "imagen" in low or "veo" in low or "tts" in low or "audio" in low:
+                continue
+            # 최신 flash 계열 우선 정렬
+            prio = 0
+            if "2.5-flash" in low and "preview" not in low and "lite" not in low:
+                prio = 100
+            elif "flash-latest" in low:
+                prio = 95
+            elif "2.5-flash-lite" in low:
+                prio = 90
+            elif "3" in low and "flash" in low:
+                prio = 88
+            elif "flash" in low:
+                prio = 70
+            elif "pro" in low:
+                prio = 40
+            valid.append((prio, name))
+        valid.sort(key=lambda x: (-x[0], x[1]))
+        return [n for _, n in valid[:8]]
+    except Exception:
+        return []
+
 def _call_gemini_consult(question, ai_ctx, history=None):
     api_key = _get_gemini_api_key()
     if not api_key:
@@ -3848,8 +3885,33 @@ def _call_gemini_consult(question, ai_ctx, history=None):
     prompt_parts.append(f"[현재 자문 질문]\n{question}")
     full_user_prompt = "\n\n".join(prompt_parts)
 
-    models_to_try = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-2.0-flash"]
-    last_err = None
+    models_to_try = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"]
+    errs = []
+
+    def _try_rest(m_list):
+        for m_name in m_list:
+            try:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent?key={api_key}"
+                payload = {
+                    "systemInstruction": {"parts": [{"text": sys_prompt}]},
+                    "contents": [{"role": "user", "parts": [{"text": full_user_prompt}]}],
+                    "generationConfig": {"temperature": 0.25, "maxOutputTokens": 2048},
+                }
+                r = requests.post(url, json=payload, timeout=35)
+                if r.status_code == 200:
+                    j = r.json()
+                    cands = j.get("candidates") or []
+                    if cands:
+                        parts = (cands[0].get("content") or {}).get("parts") or []
+                        txt = "".join(str(p.get("text", "")) for p in parts).strip()
+                        if txt:
+                            return txt, m_name
+                    errs.append(f"{m_name}: empty response")
+                else:
+                    errs.append(f"{m_name}: HTTP {r.status_code} ({r.text[:140]})")
+            except Exception as e:
+                errs.append(f"{m_name}: {e}")
+        return None, None
 
     # 1) google-genai SDK 우선 시도 (설치된 경우)
     try:
@@ -3870,54 +3932,25 @@ def _call_gemini_consult(question, ai_ctx, history=None):
                 if txt.strip():
                     return txt.strip(), m_name
             except Exception as e:
-                last_err = e
+                errs.append(f"sdk/{m_name}: {e}")
     except ImportError:
         pass
     except Exception as e:
-        last_err = e
+        errs.append(f"sdk: {e}")
 
-    # 2) google-generativeai 구 SDK 시도 (설치된 경우)
-    try:
-        import google.generativeai as old_genai
-        old_genai.configure(api_key=api_key)
-        for m_name in models_to_try:
-            try:
-                mdl = old_genai.GenerativeModel(model_name=m_name, system_instruction=sys_prompt)
-                resp = mdl.generate_content(full_user_prompt)
-                txt = getattr(resp, "text", None) or ""
-                if txt.strip():
-                    return txt.strip(), m_name
-            except Exception as e:
-                last_err = e
-    except ImportError:
-        pass
-    except Exception as e:
-        last_err = e
+    # 2) 표준 Gemini REST API 호출 (기본 우선 모델)
+    txt, used = _try_rest(models_to_try)
+    if txt:
+        return txt, used
 
-    # 3) 표준 Gemini REST API 폴백 (requests 사용 — 추가 패키지 불필요)
-    for m_name in models_to_try:
-        try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent?key={api_key}"
-            payload = {
-                "system_instruction": {"parts": [{"text": sys_prompt}]},
-                "contents": [{"role": "user", "parts": [{"text": full_user_prompt}]}],
-                "generationConfig": {"temperature": 0.25, "maxOutputTokens": 2048},
-            }
-            r = requests.post(url, json=payload, timeout=30)
-            if r.status_code == 200:
-                j = r.json()
-                cands = j.get("candidates") or []
-                if cands:
-                    parts = (cands[0].get("content") or {}).get("parts") or []
-                    txt = "".join(str(p.get("text", "")) for p in parts).strip()
-                    if txt:
-                        return txt, m_name
-            else:
-                last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:180]}")
-        except Exception as e:
-            last_err = e
+    # 3) 기본 모델 실패 시 현재 API 키의 실제 가용 모델 자동 조회(ListModels) 후 재시도
+    discovered = [m for m in _discover_available_gemini_models(api_key) if m not in models_to_try]
+    if discovered:
+        txt, used = _try_rest(discovered)
+        if txt:
+            return txt, used
 
-    raise RuntimeError(f"Gemini API 호출에 실패했습니다: {last_err}")
+    raise RuntimeError("Gemini API 호출 실패 — " + " | ".join(errs[-3:]))
 
 def _build_ai_consult_a4_html(qa_list, ai_ctx):
     c = ai_ctx or {}
