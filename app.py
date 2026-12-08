@@ -2660,7 +2660,13 @@ CANONICAL_BASE_LAWS = {
     "근로자퇴직급여보장법": "근로자퇴직급여보장법",
 }
 
-def _score_law_record(title, dept, query, status_str="", law_type_name=""):
+NOISE_STATUTE_TITLE_KWS = (
+    "건설기술", "건설폐기물", "건축사법", "가맹사업", "방위사업", "해양", "철도", "항공", "선박",
+    "군사", "광업", "수산", "평창", "엑스포", "항만", "어업", "공공주택",
+)
+LEASE_CIVIL_TITLE_KWS = ("주택임대차보호법", "상가건물 임대차보호법", "민법")
+
+def _score_law_record(title, dept, query, status_str="", law_type_name="", from_body_search=False):
     score = 0
     t = str(title or "").strip()
     d = str(dept or "").strip()
@@ -2677,6 +2683,10 @@ def _score_law_record(title, dept, query, status_str="", law_type_name=""):
     t_norm = re.sub(r"\s+", "", t)
     canonical_target = CANONICAL_BASE_LAWS.get(q_norm)
 
+    # 본문검색(search=2) 폴백 시 검색어와 무관한 건설·가맹·해양·군사 등 노이즈 법령 차단
+    if from_body_search and any(nk in t_norm for nk in NOISE_STATUTE_TITLE_KWS) and not any(nk in q_norm for nk in NOISE_STATUTE_TITLE_KWS):
+        return -999
+
     # 1. 기본법·정확 일치 / 접두 일치 최상단 고정 가중치
     if q_norm and (t_norm == q_norm or (canonical_target and t_norm == canonical_target)):
         score += 1500
@@ -2684,6 +2694,11 @@ def _score_law_record(title, dept, query, status_str="", law_type_name=""):
         score += 900
     elif q and q in t:
         score += 240
+
+    # 임대차·계약갱신 관련 개념 검색 시 핵심 임대차법 우선 가중치
+    if any(lk in q_norm for lk in ("계약갱신", "임대차", "보증금", "전세", "월세", "대항력", "우선변제")):
+        if any(bt.replace(" ", "") in t_norm for bt in LEASE_CIVIL_TITLE_KWS):
+            score += 420
 
     # 2. 법률/헌법 > 시행령/시행규칙 > 내부규칙
     if lt in ("헌법", "법률"):
@@ -2712,7 +2727,7 @@ def search_laws_and_rules_ranked(query):
     merged = []
     seen = set()
 
-    def _add_law(r):
+    def _add_law(r, from_body_search=False):
         mst = str(r.get("법령일련번호", "")).strip()
         title = str(r.get("법령명한글", "")).strip()
         if not mst or not title or ("law", mst) in seen:
@@ -2720,7 +2735,7 @@ def search_laws_and_rules_ranked(query):
         dept = str(r.get("소관부처명", "")).strip()
         status_s = str(r.get("현행연혁코드", "") or r.get("현행연혁구분", "")).strip()
         ltype = str(r.get("법령구분명", "법령")).strip() or "법령"
-        sc = _score_law_record(title, dept, q, status_s, law_type_name=ltype)
+        sc = _score_law_record(title, dept, q, status_s, law_type_name=ltype, from_body_search=from_body_search)
         if sc <= -500:
             return
         seen.add(("law", mst))
@@ -2735,14 +2750,14 @@ def search_laws_and_rules_ranked(query):
             "score": sc,
         })
 
-    def _add_admrul(r):
+    def _add_admrul(r, from_body_search=False):
         aid = str(r.get("행정규칙일련번호", "") or r.get("행정규칙ID", "")).strip()
         title = str(r.get("행정규칙명", "")).strip()
         if not aid or not title or ("admrul", aid) in seen:
             return
         dept = str(r.get("소관부처명", "")).strip()
         status_s = str(r.get("현행연혁구분", "")).strip()
-        sc = _score_law_record(title, dept, q, status_s)
+        sc = _score_law_record(title, dept, q, status_s, from_body_search=from_body_search)
         if sc <= -500:
             return
         seen.add(("admrul", aid))
@@ -2762,7 +2777,7 @@ def search_laws_and_rules_ranked(query):
     try:
         for r in search_laws(q, search_scope="1", display="20"):
             before = len(merged)
-            _add_law(r)
+            _add_law(r, from_body_search=False)
             if len(merged) > before:
                 title_hits_cnt += 1
     except Exception:
@@ -2770,22 +2785,30 @@ def search_laws_and_rules_ranked(query):
     try:
         for r in search_admruls(q, search_scope="1", display="20"):
             before = len(merged)
-            _add_admrul(r)
+            _add_admrul(r, from_body_search=False)
             if len(merged) > before:
                 title_hits_cnt += 1
     except Exception:
         pass
 
-    # 2) 명칭 검색 결과가 0건인 개념 키워드(예: 인건비 지출비율, 기타전출금 등)에 한해 본문검색(search=2) 보강
+    # 2) 명칭 검색 결과가 0건인 개념 키워드(예: 계약갱신, 인건비 지출비율 등)에 한해 본문검색(search=2) 보강
     if title_hits_cnt == 0:
+        q_compact = re.sub(r"\s+", "", q)
+        if any(lk in q_compact for lk in ("계약갱신", "임대차", "보증금", "전세", "월세", "대항력", "우선변제")):
+            for core_lease_q in ("주택임대차보호법", "상가건물 임대차보호법"):
+                try:
+                    for r in search_laws(core_lease_q, search_scope="1", display="5"):
+                        _add_law(r, from_body_search=False)
+                except Exception:
+                    pass
         try:
-            for r in search_laws(q, search_scope="2", display="15"):
-                _add_law(r)
+            for r in search_laws(q, search_scope="2", display="20"):
+                _add_law(r, from_body_search=True)
         except Exception:
             pass
         try:
             for r in search_admruls(q, search_scope="2", display="15"):
-                _add_admrul(r)
+                _add_admrul(r, from_body_search=True)
         except Exception:
             pass
 
@@ -3752,14 +3775,11 @@ def render_accounting_law_tab(agency_info=None):
 
     def _toggle_briefing_chip(chip_kw):
         cur = st.session_state.get("law_briefing_chip")
-        if cur == chip_kw:
-            st.session_state["law_briefing_chip"] = None
-        else:
-            st.session_state["law_briefing_chip"] = chip_kw
-            # 대표 키워드 클릭 시 복잡한 API 목록은 비우고 핵심 브리핑 카드 1장만 집중 노출
-            st.session_state["law_search_query"] = ""
-            st.session_state["law_selected_result_idx"] = None
-            st.session_state["law_show_more_results"] = False
+        st.session_state["law_search_query"] = ""
+        st.session_state["law_search_input_box"] = ""
+        st.session_state["law_selected_result_idx"] = None
+        st.session_state["law_show_more_results"] = False
+        st.session_state["law_briefing_chip"] = None if (cur == chip_kw) else chip_kw
 
     def _execute_law_search():
         q_val = str(st.session_state.get("law_search_input_box", "") or "").strip()
@@ -3778,12 +3798,12 @@ def render_accounting_law_tab(agency_info=None):
     # [상단 메인] 🔍 국가 법령 · 판례 통합 검색기 (원클릭 핵심 브리핑 6선 + 상위 5건 정밀 검색)
     # ==========================================================================
     with st.container(border=True):
-        th1, th2 = st.columns([0.76, 0.24], vertical_alignment="center")
+        th1, th2 = st.columns([0.80, 0.20], vertical_alignment="center")
         with th1:
             st.markdown('<div class="section-title" style="margin-bottom:4px;"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">🔍</span> 국가 법령 · 판례 통합 검색기</div>', unsafe_allow_html=True)
         with th2:
             st.button(
-                "↩️ 검색 초기화 · 원래 화면으로",
+                "↩️ 검색 초기화",
                 key="btn_reset_law_search_top",
                 on_click=_reset_law_search,
                 use_container_width=True,
@@ -3797,10 +3817,14 @@ def render_accounting_law_tab(agency_info=None):
             label_visibility="collapsed",
         )
 
-        # 대표 키워드 칩 (1줄 6개 고정 -> 원클릭 핵심 브리핑 카드 1장 즉시 오픈 & 토글)
+        # 대표 키워드 칩 (1줄 6개 고정) + 전문가형 좌측 정렬 검색 결과 목록 CSS
         st.markdown(
             """
             <style>
+            .st-key-btn_reset_law_search_top button,
+            .st-key-btn_reset_law_search_top button p {
+                white-space: nowrap !important;
+            }
             .law-chip-row-marker + div [data-testid="stButton"] button,
             .law-chip-row-marker + div [data-testid="stButton"] button p {
                 white-space: nowrap !important;
@@ -3808,6 +3832,24 @@ def render_accounting_law_tab(agency_info=None):
                 text-overflow: ellipsis !important;
                 font-size: 13px !important;
                 line-height: 1.25 !important;
+            }
+            [class*="st-key-law_res_card_"] button {
+                justify-content: flex-start !important;
+                text-align: left !important;
+                padding: 11px 16px !important;
+                font-size: 14px !important;
+                font-weight: 500 !important;
+                border-left: 3px solid #38bdf8 !important;
+            }
+            [class*="st-key-law_res_card_"] button p {
+                text-align: left !important;
+                width: 100% !important;
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+            }
+            [class*="st-key-law_res_card_prec_"] button {
+                border-left: 3px solid #10b981 !important;
             }
             </style>
             <div class="law-chip-row-marker" style="display:none;"></div>
@@ -3896,13 +3938,15 @@ def render_accounting_law_tab(agency_info=None):
                     raw_title = re.sub(r"\s+", " ", str(it.get("title", "") or "")).strip()
                     short_title = (raw_title[:48].rstrip() + "...") if len(raw_title) > 48 else raw_title
                     if it["kind"] == "prec":
-                        cno_s = f" ({it['case_no']})" if it.get("case_no") else ""
-                        card_lbl = f"{'✅ ' if is_card_sel else ''}[{it['ef_date']} · {it['court']}] {short_title}{cno_s}"
+                        cno_part = f" · {it['case_no']}" if it.get("case_no") else ""
+                        card_lbl = f"{'✅ ' if is_card_sel else ''}[판례 · {it['ef_date']}] {short_title} ({it['court']}{cno_part})"
+                        btn_key = f"law_res_card_prec_{r_idx}"
                     else:
                         card_lbl = f"{'✅ ' if is_card_sel else ''}[{it['badge']}] {short_title} ({it['ef_date']})"
+                        btn_key = f"law_res_card_law_{r_idx}"
                     if st.button(
                         card_lbl,
-                        key=f"law_res_card_{r_idx}",
+                        key=btn_key,
                         type=("primary" if is_card_sel else "secondary"),
                         use_container_width=True,
                     ):
