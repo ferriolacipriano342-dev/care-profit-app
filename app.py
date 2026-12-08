@@ -2537,29 +2537,77 @@ def render_annex_content(raw_text):
         unsafe_allow_html=True,
     )
 
-def _render_annex_accordion_list(annexes, fallback_law_url):
+def _render_annex_accordion_list(annexes, fallback_law_url, in_expander=False, key_prefix="ax"):
     if not annexes:
         st.info("이 법령·고시에는 별도 추출된 별표·서식이 없거나, 국가법령정보센터 원문 링크에서 첨부파일로 제공됩니다.")
         return
+
+    def _render_single_annex_body(ax):
+        has_official_file = any([ax["pdf_link"], ax["hwp_link"], ax["img_link"], ax["pdf_name"], ax["hwp_name"], ax["img_name"]])
+        if has_official_file:
+            primary_url = ax["pdf_link"] or ax["img_link"] or ax["hwp_link"] or fallback_law_url
+            if ax["hwp_link"] and ax["hwp_link"] != primary_url:
+                lc1, lc2 = st.columns(2)
+                with lc1:
+                    st.link_button("📄 공식 별표 PDF/원문 열기", primary_url, use_container_width=True)
+                with lc2:
+                    st.link_button("📎 공식 서식 HWP 다운로드", ax["hwp_link"], use_container_width=True)
+            else:
+                st.link_button("📄 공식 별표 PDF/원문 열기", primary_url)
+        render_annex_content(ax["raw_body"])
+
+    if in_expander:
+        shown = annexes[:20]
+        if len(shown) > 1:
+            ax_labels = [f"{i + 1}. {ax['label']}" for i, ax in enumerate(shown)]
+            picked_ax_lbl = st.selectbox(
+                f"확인할 별표·서식 선택 (총 {len(shown)}건)",
+                ax_labels,
+                key=f"{key_prefix}_inexp_ax_sb",
+            )
+            picked_ax = shown[ax_labels.index(picked_ax_lbl)]
+        else:
+            picked_ax = shown[0]
+        with st.container(border=True):
+            st.markdown(f"**📊 {html.escape(picked_ax['label'])}**")
+            _render_single_annex_body(picked_ax)
+        return
+
     for idx_x, ax in enumerate(annexes[:20]):
         with st.expander(ax["label"], expanded=(idx_x == 0)):
-            has_official_file = any([ax["pdf_link"], ax["hwp_link"], ax["img_link"], ax["pdf_name"], ax["hwp_name"], ax["img_name"]])
-            if has_official_file:
-                primary_url = ax["pdf_link"] or ax["img_link"] or ax["hwp_link"] or fallback_law_url
-                if ax["hwp_link"] and ax["hwp_link"] != primary_url:
-                    lc1, lc2 = st.columns(2)
-                    with lc1:
-                        st.link_button("📄 공식 별표 PDF/원문 열기", primary_url, use_container_width=True)
-                    with lc2:
-                        st.link_button("📎 공식 서식 HWP 다운로드", ax["hwp_link"], use_container_width=True)
-                else:
-                    st.link_button("📄 공식 별표 PDF/원문 열기", primary_url)
-            render_annex_content(ax["raw_body"])
+            _render_single_annex_body(ax)
 
-def _render_law_detail_panel(item, highlight_kw=""):
+def _render_article_accordion_html(title_text, body_text, opened=False):
+    open_attr = " open" if opened else ""
+    body_html = html.escape(body_text).replace("\n", "<br>")
+    st.markdown(
+        f"""
+        <details{open_attr} style="margin:6px 0; background:#0f172a; border:1px solid #334155; border-radius:9px; padding:8px 12px;">
+            <summary style="cursor:pointer; font-weight:700; color:#e2e8f0; font-size:13.5px; list-style:none;">▸ {html.escape(title_text)}</summary>
+            <div style="margin-top:8px; padding-top:8px; border-top:1px solid rgba(148,163,184,0.2); color:#cbd5e1; font-size:13px; line-height:1.65;">{body_html}</div>
+        </details>
+        """,
+        unsafe_allow_html=True,
+    )
+
+def _render_law_detail_panel(item, highlight_kw="", close_key=None, on_close_callback=None, in_expander=False):
     kind = item["kind"]
     oc = get_law_oc()
     kws = [k.strip() for k in re.split(r"[|,\s]+", str(highlight_kw or "")) if len(k.strip()) >= 2]
+    key_prefix = close_key or f"lawdet_{item.get('id', 'x')}"
+
+    def _render_header_with_close(header_html):
+        if close_key:
+            hc1, hc2 = st.columns([0.78, 0.22], vertical_alignment="center")
+            with hc1:
+                st.markdown(header_html, unsafe_allow_html=True)
+            with hc2:
+                if st.button("↩️ 닫기 · 원래 메뉴로", key=close_key, use_container_width=True):
+                    if on_close_callback:
+                        on_close_callback()
+                    st.rerun()
+        else:
+            st.markdown(header_html, unsafe_allow_html=True)
 
     if kind == "law":
         html_link = f"{LAW_API_BASE}/lawService.do?OC={oc}&target=law&MST={item['id']}&type=HTML"
@@ -2576,15 +2624,13 @@ def _render_law_detail_panel(item, highlight_kw=""):
             if not matched and articles:
                 matched = [(a, article_to_text(a)) for a in articles[:8]]
 
-            st.markdown(
-                f"""
+            header_html = f"""
                 <div class="bonus-bar bonus-none" style="margin:8px 0; padding:10px 14px;">
                     <div style="font-size:15px; font-weight:800; color:#F8FAFC;">📜 {html.escape(item['title'])}</div>
                     <div style="font-size:12px; color:#94A3B8; margin-top:3px;">소관부처: {html.escape(item['dept'])} · 시행일: {fmt_ymd(basic.get('시행일자') or item['ef_date'])} · 조문 {len(articles)}건 · 별표·서식 {len(annexes)}건</div>
                 </div>
-                """,
-                unsafe_allow_html=True,
-            )
+            """
+            _render_header_with_close(header_html)
             st.link_button("🔗 국가법령정보센터 원문 전체 보기", html_link)
             vtab1, vtab2 = st.tabs([f"📜 본문 조문 ({min(len(matched), 12)}건)", f"📊 별표·서식 원문 보기 ({len(annexes)}건)"])
             with vtab1:
@@ -2592,11 +2638,21 @@ def _render_law_detail_panel(item, highlight_kw=""):
                     art_no = a.get("조문번호", "")
                     art_title = a.get("조문제목") or ""
                     header_lbl = f"제{art_no}조 {art_title}".strip()
-                    with st.expander(header_lbl, expanded=(idx_a < 2)):
-                        st.markdown(txt.replace("\n", "  \n"))
+                    if in_expander:
+                        _render_article_accordion_html(header_lbl, txt, opened=(idx_a < 2))
+                    else:
+                        with st.expander(header_lbl, expanded=(idx_a < 2)):
+                            st.markdown(txt.replace("\n", "  \n"))
             with vtab2:
-                _render_annex_accordion_list(annexes, html_link)
+                _render_annex_accordion_list(annexes, html_link, in_expander=in_expander, key_prefix=key_prefix)
         except Exception as e:
+            if close_key:
+                ec1, ec2 = st.columns([0.78, 0.22], vertical_alignment="center")
+                with ec2:
+                    if st.button("↩️ 닫기 · 원래 메뉴로", key=f"{close_key}_err", use_container_width=True):
+                        if on_close_callback:
+                            on_close_callback()
+                        st.rerun()
             law_error_box(e, html_link)
     else:
         html_link = f"{LAW_API_BASE}/lawService.do?OC={oc}&target=admrul&ID={item['id']}&type=HTML"
@@ -2610,25 +2666,33 @@ def _render_law_detail_panel(item, highlight_kw=""):
                 matched_blocks = parsed_blocks[:10]
             annexes = _extract_annex_list(detail, kind="admrul")
 
-            st.markdown(
-                f"""
+            header_html = f"""
                 <div class="bonus-bar bonus-none" style="margin:8px 0; padding:10px 14px;">
                     <div style="font-size:15px; font-weight:800; color:#6EE7B7;">📑 [{html.escape(item['badge'])}] {html.escape(item['title'])}</div>
                     <div style="font-size:12px; color:#94A3B8; margin-top:3px;">소관부처: {html.escape(item['dept'])} · 시행일: {fmt_ymd(basic.get('시행일자') or item['ef_date'])} · 조문 {len(matched_blocks)}건 · 별표·서식 {len(annexes)}건</div>
                 </div>
-                """,
-                unsafe_allow_html=True,
-            )
+            """
+            _render_header_with_close(header_html)
             st.link_button("🔗 국가법령정보센터 고시·규칙 원문 전체 보기", html_link)
             vtab1, vtab2 = st.tabs([f"📜 고시 본문 ({min(len(matched_blocks), 12)}건)", f"📊 별표·서식 원문 보기 ({len(annexes)}건)"])
             with vtab1:
                 for idx_b, blk in enumerate(matched_blocks[:12]):
                     first_line = blk.splitlines()[0][:58] if blk.splitlines() else f"조문 {idx_b + 1}"
-                    with st.expander(first_line, expanded=(idx_b < 2)):
-                        st.markdown(blk.replace("\n", "  \n"))
+                    if in_expander:
+                        _render_article_accordion_html(first_line, blk, opened=(idx_b < 2))
+                    else:
+                        with st.expander(first_line, expanded=(idx_b < 2)):
+                            st.markdown(blk.replace("\n", "  \n"))
             with vtab2:
-                _render_annex_accordion_list(annexes, html_link)
+                _render_annex_accordion_list(annexes, html_link, in_expander=in_expander, key_prefix=key_prefix)
         except Exception as e:
+            if close_key:
+                ec1, ec2 = st.columns([0.78, 0.22], vertical_alignment="center")
+                with ec2:
+                    if st.button("↩️ 닫기 · 원래 메뉴로", key=f"{close_key}_err", use_container_width=True):
+                        if on_close_callback:
+                            on_close_callback()
+                        st.rerun()
             law_error_box(e, html_link)
 
 ESSENTIAL_CARE_LAWS = [
@@ -2875,16 +2939,137 @@ def _build_annex_a4_html(ax, agency_info):
     return html_out.replace("A4 공식 문서 즉시 인쇄 (관공서·보관용)", "🖨️ 현재 별표·서식 A4 인쇄")
 
 def render_accounting_law_tab(agency_info=None):
-    # ==========================================================================
-    # 1단: 회계·감사 필수 별표·별지 서식 8선 원클릭 바로가기 (실제 표준 양식 직접 출력 + A4 인쇄)
-    # ==========================================================================
     ESSENTIAL_ANNEXES_8[2]["form_kind"] = "budget_form"
     ESSENTIAL_ANNEXES_8[6]["form_kind"] = "donation_form"
     ESSENTIAL_ANNEXES_8[7]["form_kind"] = "paystub_form"
 
+    # 세션 상태 초기화
+    if "law_search_query" not in st.session_state:
+        st.session_state["law_search_query"] = ""
+    if "law_search_input_box" not in st.session_state:
+        st.session_state["law_search_input_box"] = st.session_state["law_search_query"]
+    if "law_selected_result_idx" not in st.session_state:
+        st.session_state["law_selected_result_idx"] = None
+    if "selected_core_law" not in st.session_state:
+        st.session_state["selected_core_law"] = None
+
+    def _reset_law_search():
+        st.session_state["law_search_query"] = ""
+        st.session_state["law_search_input_box"] = ""
+        st.session_state["law_selected_result_idx"] = None
+
+    def _toggle_law_chip(kw):
+        cur = str(st.session_state.get("law_search_query", "") or "").strip()
+        if cur == kw:
+            st.session_state["law_search_query"] = ""
+            st.session_state["law_search_input_box"] = ""
+            st.session_state["law_selected_result_idx"] = None
+        else:
+            st.session_state["law_search_query"] = kw
+            st.session_state["law_search_input_box"] = kw
+            st.session_state["law_selected_result_idx"] = 0
+
+    def _execute_law_search():
+        q_val = str(st.session_state.get("law_search_input_box", "") or "").strip()
+        st.session_state["law_search_query"] = q_val
+        st.session_state["law_selected_result_idx"] = 0 if q_val else None
+
+    def _close_search_detail():
+        st.session_state["law_selected_result_idx"] = None
+
+    def _close_core_law_detail():
+        st.session_state["selected_core_law"] = None
+
+    # ==========================================================================
+    # [최상단] 통합 법령·고시·지침 정밀 검색기 (키워드 입력 + 추천 칩 토글 + 결과 카드 토글)
+    # ==========================================================================
     with st.container(border=True):
-        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">1</span> 회계·감사 필수 별표·별지 서식 8선 (실제 양식 본문 직접 출력 · A4 인쇄)</div>', unsafe_allow_html=True)
-        st.caption("※ 버튼을 누르면 해당 별표·별지 서식의 실제 표준 양식 본문이 바로 화면에 출력되며, 상단 버튼으로 즉시 A4 인쇄할 수 있습니다.")
+        th1, th2 = st.columns([0.74, 0.26], vertical_alignment="center")
+        with th1:
+            st.markdown('<div class="section-title" style="margin-bottom:4px;"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">🔍</span> 통합 법령 · 고시 · 지침 정밀 검색기 (보건복지부·고용노동부 우선 정렬)</div>', unsafe_allow_html=True)
+        with th2:
+            st.button(
+                "↩️ 검색 초기화 · 원래 화면으로",
+                key="btn_reset_law_search_top",
+                on_click=_reset_law_search,
+                use_container_width=True,
+            )
+
+        active_query = str(st.session_state.get("law_search_query", "") or "").strip()
+        REC_CHIPS = ["인건비 지출비율", "기타전출금", "재무회계", "부당이득 징수", "퇴직적립금", "겸직"]
+        chip_cols = st.columns(len(REC_CHIPS))
+        for idx_c, chip_kw in enumerate(REC_CHIPS):
+            is_chip_on = (active_query == chip_kw)
+            with chip_cols[idx_c]:
+                st.button(
+                    chip_kw,
+                    key=f"law_chip_{idx_c}",
+                    type=("primary" if is_chip_on else "secondary"),
+                    on_click=_toggle_law_chip,
+                    args=(chip_kw,),
+                    use_container_width=True,
+                )
+
+        sq1, sq2 = st.columns([0.80, 0.20], vertical_alignment="bottom")
+        with sq1:
+            st.text_input(
+                "법령·고시·조문 키워드 검색",
+                placeholder="예: 인건비 지출비율, 기타전출금, 재무회계, 부당이득 징수, 퇴직적립금",
+                key="law_search_input_box",
+            )
+        with sq2:
+            st.button(
+                "🔍 정밀 검색 실행",
+                key="btn_run_law_search",
+                type="primary",
+                on_click=_execute_law_search,
+                use_container_width=True,
+            )
+
+        if active_query:
+            with st.spinner(f"'{active_query}' 관련 법령 및 보건복지부 고시·지침을 통합 조회 중..."):
+                ranked_items = search_laws_and_rules_ranked(active_query)
+            if not ranked_items:
+                st.warning(f"'{active_query}'에 대한 현행 법령·고시 검색 결과가 없습니다. 다른 키워드로 검색해 보세요.")
+            else:
+                st.caption(f"🔍 **'{active_query}'** 통합 검색 결과 총 **{len(ranked_items)}건** — 결과 카드를 클릭하면 원문이 열리며, **선택된 카드를 한 번 더 클릭하면 닫힙니다.**")
+                shown_items = ranked_items[:10]
+                cur_res_idx = st.session_state.get("law_selected_result_idx")
+                if cur_res_idx is not None and (cur_res_idx < 0 or cur_res_idx >= len(shown_items)):
+                    cur_res_idx = None
+                    st.session_state["law_selected_result_idx"] = None
+
+                for r_start in range(0, len(shown_items), 2):
+                    rc = st.columns(2)
+                    for ci, r_idx in enumerate(range(r_start, min(r_start + 2, len(shown_items)))):
+                        it = shown_items[r_idx]
+                        is_card_sel = (cur_res_idx == r_idx)
+                        card_lbl = f"{'✅ ' if is_card_sel else ''}[{it['badge']}] {it['title']} · {it['dept']} ({it['ef_date']})"
+                        with rc[ci]:
+                            if st.button(
+                                card_lbl,
+                                key=f"law_res_card_{r_idx}",
+                                type=("primary" if is_card_sel else "secondary"),
+                                use_container_width=True,
+                            ):
+                                st.session_state["law_selected_result_idx"] = None if is_card_sel else r_idx
+                                st.rerun()
+
+                picked_pos = st.session_state.get("law_selected_result_idx")
+                if picked_pos is not None and 0 <= picked_pos < len(shown_items):
+                    _render_law_detail_panel(
+                        shown_items[picked_pos],
+                        highlight_kw=active_query,
+                        close_key="btn_close_search_detail",
+                        on_close_callback=_close_search_detail,
+                        in_expander=False,
+                    )
+
+    # ==========================================================================
+    # [접이식 1] 회계·감사 필수 별표·별지 서식 8선 (실제 양식 본문 출력 · A4 인쇄)
+    # ==========================================================================
+    with st.expander("📑 1. 회계·감사 필수 별표·별지 서식 8선 (실제 양식 본문 출력 · A4 인쇄)", expanded=False):
+        st.caption("※ 버튼을 누르면 해당 별표·별지 서식의 실제 표준 양식 본문이 바로 화면에 출력되며, **이미 선택된 버튼을 한 번 더 클릭하면 닫힙니다.**")
         for row_s in (0, 4):
             c8 = st.columns(4)
             for ci, idx8 in enumerate(range(row_s, row_s + 4)):
@@ -2892,7 +3077,6 @@ def render_accounting_law_tab(agency_info=None):
                 is_sel = (st.session_state.get("law_annex8_idx") == idx8)
                 with c8[ci]:
                     if st.button(ax_item["btn"], key=f"btn_annex8_{idx8}", type=("primary" if is_sel else "secondary"), use_container_width=True):
-                        # 동일 버튼 재클릭 시 닫힘(토글) -> 원래 기본 메뉴로 복귀
                         st.session_state["law_annex8_idx"] = None if is_sel else idx8
                         st.rerun()
 
@@ -2905,28 +3089,27 @@ def render_accounting_law_tab(agency_info=None):
             with h2:
                 st.link_button("🔗 법령정보센터 원문 보기", ax["law_url"], use_container_width=True)
             with h3:
-                if st.button("↩️ 원래 메뉴로 돌아가기", key="btn_annex8_close_back", use_container_width=True):
+                if st.button("↩️ 닫기 · 원래 메뉴로", key="btn_annex8_close_back", use_container_width=True):
                     st.session_state["law_annex8_idx"] = None
                     st.rerun()
             components.html(_build_annex_a4_html(ax, agency_info), height=920, scrolling=True)
 
     # ==========================================================================
-    # 2단: 회계·감사 필수 법령·고시 6선 원클릭 실시간 조회 (조문 + 별표단위)
+    # [접이식 2] 회계·감사 필수 법령·고시 6선 실시간 원문 조회 (조문 + 별표단위 · 토글 복귀)
     # ==========================================================================
-    with st.container(border=True):
-        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">2</span> 회계·감사 필수 법령·고시 6선 실시간 원문 조회</div>', unsafe_allow_html=True)
-        st.caption("※ 클릭 시 국가법령정보센터(law.go.kr)에서 본문 조문과 별표·서식을 실시간으로 동시 추출합니다.")
+    with st.expander("⚖️ 2. 회계·감사 필수 법령·고시 6선 실시간 원문 조회", expanded=False):
+        st.caption("※ 클릭 시 국가법령정보센터(law.go.kr)에서 본문 조문과 별표·서식을 실시간 추출하며, **선택된 버튼을 한 번 더 클릭하면 닫힙니다.**")
         for row_start in (0, 3):
             cols6 = st.columns(3)
             for ci, idx_l in enumerate(range(row_start, row_start + 3)):
                 lbl, kind, q_exact, focus_kws = ESSENTIAL_CARE_LAWS[idx_l]
-                is_active = (st.session_state.get("law_quick_idx") == idx_l)
+                is_active = (st.session_state.get("selected_core_law") == idx_l)
                 with cols6[ci]:
                     if st.button(lbl, key=f"btn_quick_law_{idx_l}", type=("primary" if is_active else "secondary"), use_container_width=True):
-                        st.session_state["law_quick_idx"] = None if is_active else idx_l
+                        st.session_state["selected_core_law"] = None if is_active else idx_l
                         st.rerun()
 
-        active_qidx = st.session_state.get("law_quick_idx")
+        active_qidx = st.session_state.get("selected_core_law")
         if active_qidx is not None and 0 <= active_qidx < len(ESSENTIAL_CARE_LAWS):
             lbl, kind, q_exact, focus_kws = ESSENTIAL_CARE_LAWS[active_qidx]
             try:
@@ -2940,7 +3123,13 @@ def render_accounting_law_tab(agency_info=None):
                             "title": str(h0.get("법령명한글", q_exact)), "dept": str(h0.get("소관부처명", "-")),
                             "ef_date": fmt_ymd(h0.get("시행일자")),
                         }
-                        _render_law_detail_panel(picked_item, highlight_kw=focus_kws)
+                        _render_law_detail_panel(
+                            picked_item,
+                            highlight_kw=focus_kws,
+                            close_key="btn_close_core_law_detail",
+                            on_close_callback=_close_core_law_detail,
+                            in_expander=True,
+                        )
                     else:
                         st.info(f"'{q_exact}' 검색 결과를 찾지 못했습니다.")
                 else:
@@ -2955,26 +3144,38 @@ def render_accounting_law_tab(agency_info=None):
                             "title": str(h0.get("행정규칙명", q_exact)), "dept": str(h0.get("소관부처명", "-")),
                             "ef_date": fmt_ymd(h0.get("시행일자") or h0.get("발령일자")),
                         }
-                        _render_law_detail_panel(picked_item, highlight_kw=focus_kws)
+                        _render_law_detail_panel(
+                            picked_item,
+                            highlight_kw=focus_kws,
+                            close_key="btn_close_core_law_detail",
+                            on_close_callback=_close_core_law_detail,
+                            in_expander=True,
+                        )
                     else:
                         st.info(f"'{q_exact}' 고시 검색 결과를 찾지 못했습니다.")
             except Exception as e:
+                ec1, ec2 = st.columns([0.78, 0.22], vertical_alignment="center")
+                with ec2:
+                    if st.button("↩️ 닫기 · 원래 메뉴로", key="btn_close_core_law_outer_err", use_container_width=True):
+                        st.session_state["selected_core_law"] = None
+                        st.rerun()
                 law_error_box(e, f"https://www.law.go.kr/lsSc.do?query={q_exact}")
 
     # ==========================================================================
-    # 3단: 노인요양기관 회계·감사 핵심 실무 요약 패널 (접이식 4개 카드)
+    # [접이식 3] 노인요양기관 회계·감사 핵심 실무 요약 (예산과목 · 인건비 · 전출금 · 행정처분)
     # ==========================================================================
-    with st.container(border=True):
-        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">3</span> 노인요양기관 회계·감사 핵심 실무 요약</div>', unsafe_allow_html=True)
+    with st.expander("📋 3. 노인요양기관 회계·감사 핵심 실무 요약 (예산과목 · 인건비 · 전출금 · 행정처분)", expanded=False):
         sc_l, sc_r = st.columns(2)
         with sc_l:
-            with st.expander("① 세입·세출 예산과목 구분 (별표 7·8 및 비급여 전용 금지)", expanded=False):
+            with st.container(border=True):
+                st.markdown("##### ① 세입·세출 예산과목 구분 (별표 7·8 및 비급여 전용 금지)")
                 st.markdown(
                     "- **세입(별표 7)**: 장기요양급여수입(공단부담금·본인부담금), 비급여수입(식재료비·상급침실료), 보조금·후원금수입 등으로 구분 기장합니다.\n"
                     "- **세출(별표 8)**: 인건비(급여·제수당·퇴직급여·사회보험부담금), 운영비, 사업비(생계비/식재료비), 재산조성비, 전출금 등으로 명확히 분리합니다.\n"
                     "- **비급여 전용 금지**: 수급자에게 징수한 **식재료비·간식비**는 100% 급식 목적(식자재 구매 등)으로만 집행해야 하며, 인건비·임대료·전출금 전용 시 행정처분 대상입니다."
                 )
-            with st.expander("③ 기타전출금 적법 집행 4대 요건 (지도점검 핵심)", expanded=False):
+            with st.container(border=True):
+                st.markdown("##### ③ 기타전출금 적법 집행 4대 요건 (지도점검 핵심)")
                 st.markdown(
                     "1. **법정 인건비 의무비율 충족**: 고시 기준(공동생활가정 64.9%, 요양원 60.5%, 주간보호 47.4%, 방문요양 86.6%) 미달 시 집행 보류.\n"
                     "2. **전용 불가 재원 제외**: 비급여 식재료비·지정후원금·퇴직적립금은 전출 재원에서 반드시 제외.\n"
@@ -2982,64 +3183,20 @@ def render_accounting_law_tab(agency_info=None):
                     "4. **운영위원회 사전 보고 및 회의록 보관**: 보고 안건서·회의록·참석자 서명부를 회계 철과 함께 5년 이상 보관."
                 )
         with sc_r:
-            with st.expander("② 직종별 인건비 의무비율 및 인정 범위 (고시 제11조의2)", expanded=False):
+            with st.container(border=True):
+                st.markdown("##### ② 직종별 인건비 의무비율 및 인정 범위 (고시 제11조의2)")
                 st.markdown(
                     "- **의무 지출비율(급여비용 대비 직접인건비)**: 노인요양공동생활가정 **64.9%**, 요양원 **60.5%**, 주간보호 **47.4%**, 방문요양 **86.6%**.\n"
                     "- **인정 범위**: 직접 서비스 제공 종사자(요양보호사, 사회복지사, 간호(조무)사, 물리·작업치료사 등)의 급여, 제수당, 퇴직적립금, 기관부담 4대보험료.\n"
                     "- **주의사항**: 대표자가 시설장을 겸직하더라도 법령상 상근 기준을 충족하고 적정 급여를 책정·지급한 증빙이 있어야 인정됩니다."
                 )
-            with st.expander("④ 현지조사 주요 부당청구·행정처분 기준 (환수·업무정지)", expanded=False):
+            with st.container(border=True):
+                st.markdown("##### ④ 현지조사 주요 부당청구·행정처분 기준 (환수·업무정지)")
                 st.markdown(
                     "- **인력배치기준 위반(감산·환수)**: 월 기준근무시간 미달, 휴가·퇴사자 미신고, 겸직 위반 시 급여비용 감산 및 부당이득 전액 환수.\n"
                     "- **본인부담금 불법 면제·할인**: 노인장기요양보험법 위반으로 지정취소 또는 업무정지 + 과태료 대상.\n"
                     "- **허위·증량 청구**: 미제공 급여 청구, 입원·외박 기간 정상 청구 시 부당청구 비율에 따라 업무정지·지정취소 및 명단 공표."
                 )
-
-    # ==========================================================================
-    # 4단: 통합 법령·고시·지침 정밀 검색기 (target=law + target=admrul, search=2, display=20)
-    # ==========================================================================
-    with st.container(border=True):
-        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">4</span> 통합 법령 · 고시 · 지침 정밀 검색기 (보건복지부·고용노동부 우선 정렬)</div>', unsafe_allow_html=True)
-        REC_CHIPS = ["인건비 지출비율", "기타전출금", "재무회계", "부당이득 징수", "퇴직적립금", "겸직"]
-        chip_cols = st.columns(len(REC_CHIPS))
-        for idx_c, chip_kw in enumerate(REC_CHIPS):
-            with chip_cols[idx_c]:
-                if st.button(chip_kw, key=f"law_chip_{idx_c}", use_container_width=True):
-                    st.session_state["law_search_query"] = chip_kw
-                    st.session_state["law_selected_result_idx"] = 0
-                    st.rerun()
-
-        sq1, sq2 = st.columns([0.80, 0.20], vertical_alignment="bottom")
-        with sq1:
-            q_input = st.text_input(
-                "법령·고시·조문 키워드 검색",
-                value=st.session_state.get("law_search_query", "인건비 지출비율"),
-                placeholder="예: 인건비 지출비율, 기타전출금, 재무회계, 부당이득 징수, 퇴직적립금",
-                key="law_search_input_box",
-            )
-        with sq2:
-            if st.button("정밀 검색 실행", key="btn_run_law_search", type="primary", use_container_width=True):
-                st.session_state["law_search_query"] = q_input.strip()
-                st.session_state["law_selected_result_idx"] = 0
-                st.rerun()
-
-        active_query = st.session_state.get("law_search_query", "").strip()
-        if active_query:
-            with st.spinner(f"'{active_query}' 관련 법령 및 보건복지부 고시·지침을 통합 조회 중..."):
-                ranked_items = search_laws_and_rules_ranked(active_query)
-            if not ranked_items:
-                st.warning(f"'{active_query}'에 대한 현행 법령·고시 검색 결과가 없습니다. 다른 키워드로 검색해 보세요.")
-            else:
-                st.caption(f"🔍 **'{active_query}'** 통합 검색 결과 총 **{len(ranked_items)}건** (보건복지부·고용노동부 및 장기요양·사회복지 관련 순 정렬)")
-                opt_labels = [
-                    f"[{it['badge']}] {it['title']} — {it['dept']} (시행 {it['ef_date']})"
-                    for it in ranked_items
-                ]
-                def_idx = min(int(st.session_state.get("law_selected_result_idx", 0)), len(opt_labels) - 1)
-                picked_lbl = st.selectbox("상세 조문 및 별표를 확인할 법령·고시 선택", opt_labels, index=def_idx, key="law_ranked_pick_sb")
-                picked_pos = opt_labels.index(picked_lbl)
-                st.session_state["law_selected_result_idx"] = picked_pos
-                _render_law_detail_panel(ranked_items[picked_pos], highlight_kw=active_query)
 
 def search_precedents(query):
     compact = query.replace(" ", "")
