@@ -150,17 +150,83 @@ st.markdown(
         border: 1px solid rgba(52, 211, 153, 0.45);
         backdrop-filter: blur(8px);
     }
-    .hero-pill-sync {
+    .hero-facility-glass {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding: 5px 13px;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 12px;
+        padding: 9px 24px;
         border-radius: 999px;
-        font-size: 12px;
-        font-weight: 600;
-        color: #E2E8F0;
-        background: rgba(30, 41, 59, 0.72);
-        border: 1px solid rgba(148, 163, 184, 0.32);
+        background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(6, 182, 212, 0.12));
+        border: 1px solid rgba(52, 211, 153, 0.45);
+        box-shadow: 0 4px 20px rgba(16, 185, 129, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(10px);
+        color: #F0FDF4;
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+    }
+    .hero-facility-glass .sep {
+        color: rgba(52, 211, 153, 0.65);
+        font-weight: 400;
+    }
+    .hero-facility-glass .ftype {
+        color: #6EE7B7;
+        font-weight: 700;
+    }
+    /* 프리미엄 딥 슬레이트 & 에메랄드-네이비 슬림 버튼 통일 (원색 빨강 제거) */
+    button[data-testid="stBaseButton-secondary"],
+    button[data-testid="stBaseButton-secondaryFormSubmit"] {
+        background: #141b26 !important;
+        border: 1px solid #263142 !important;
+        color: #cbd5e1 !important;
+        min-height: 38px !important;
+        padding: 6px 12px !important;
+        font-size: 13.5px !important;
+        font-weight: 600 !important;
+        border-radius: 8px !important;
+        transition: all 0.15s ease !important;
+    }
+    button[data-testid="stBaseButton-secondary"]:hover,
+    button[data-testid="stBaseButton-secondaryFormSubmit"]:hover {
+        background: #1b2535 !important;
+        border-color: #10b981 !important;
+        color: #f8fafc !important;
+    }
+    button[data-testid="stBaseButton-primary"],
+    button[data-testid="stBaseButton-primaryFormSubmit"] {
+        background: linear-gradient(135deg, #0f3d3e 0%, #134e4a 100%) !important;
+        border: 1px solid #10b981 !important;
+        color: #ffffff !important;
+        min-height: 38px !important;
+        padding: 6px 12px !important;
+        font-size: 13.5px !important;
+        font-weight: 700 !important;
+        border-radius: 8px !important;
+        box-shadow: 0 3px 12px rgba(16, 185, 129, 0.22) !important;
+        transition: all 0.15s ease !important;
+    }
+    button[data-testid="stBaseButton-primary"]:hover,
+    button[data-testid="stBaseButton-primaryFormSubmit"]:hover {
+        background: linear-gradient(135deg, #115e59 0%, #0f766e 100%) !important;
+        border-color: #34d399 !important;
+        color: #ffffff !important;
+    }
+    .forms-mini-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 7px 12px;
+        margin: 0 0 10px 0;
+        border-radius: 8px;
+        background: #141b26;
+        border: 1px solid #263142;
+        font-size: 12.5px;
+        color: #cbd5e1;
+        line-height: 1.35;
     }
     .hero-title {
         font-size: 25px;
@@ -2671,7 +2737,7 @@ body { font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; m
 .no-print { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 210mm; margin: 0 auto 12px auto; padding: 10px 14px; background: linear-gradient(135deg, #0F172A 0%, #162033 100%); border: 1px solid #2A3A54; border-radius: 10px; box-shadow: 0 4px 14px rgba(2,6,23,0.22); }
 .print-meta-chip { color: #CBD5E1; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
 .print-meta-chip b { color: #6EE7B7; }
-.print-btn { background: linear-gradient(135deg, #059669 0%, #2563EB 100%); color: #fff; border: none; padding: 10px 22px; font-size: 13.8px; font-weight: 800; border-radius: 8px; cursor: pointer; box-shadow: 0 4px 12px rgba(5,150,105,0.32); letter-spacing: -0.01em; }
+.print-btn { background: linear-gradient(135deg, #0f3d3e 0%, #134e4a 100%); color: #fff; border: 1px solid #10b981; height: 38px; padding: 0 18px; font-size: 13.5px; font-weight: 700; border-radius: 8px; cursor: pointer; box-shadow: 0 3px 10px rgba(16,185,129,0.24); letter-spacing: -0.01em; }
 .print-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .a4-sheet { width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 13mm 13mm; border: 1.5px solid #CBD5E1; border-top: 6px solid #1F4E78; box-shadow: 0 6px 22px rgba(15,23,42,0.16); border-radius: 4px; display: flex; flex-direction: column; }
 .official-footer { margin-top: auto !important; padding-top: 10px !important; }
@@ -3253,9 +3319,9 @@ def render_forms_center_tab(
         st.markdown('<div class="section-title"><span class="section-num">📄</span> 실무 서식·출력 센터 (전문가용 A4 문서 작업실 · 시트 영구 보관)</div>', unsafe_allow_html=True)
         st.markdown(
             f"""
-            <div class="bonus-bar bonus-none" style="margin:2px 0 10px 0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12.3px;">
-                <div>📋 <b>문서번호·기관정보 자동 반영 확인</b>: <span style="color:#6EE7B7;">{html.escape(agency_info['name'])}</span> ({html.escape(facility_type)}) · 대표 {html.escape(agency_info.get('rep') or '-')} · 공식 푸터·면책문구 자동 삽입</div>
-                <div style="color:#93C5FD;">🖨️ 각 서식 미리보기 상단 <b>[A4 공식 문서 즉시 인쇄]</b> 버튼으로 즉시 출력</div>
+            <div class="forms-mini-bar">
+                <span>📋 <b style="color:#6EE7B7;">{html.escape(agency_info['name'])}</b> · {html.escape(facility_type)} · 대표 {html.escape(agency_info.get('rep') or '-')} <span style="color:#64748B;">(공식 푸터·면책문구 자동 반영)</span></span>
+                <span style="color:#94A3B8;">🖨️ 미리보기 상단 <b style="color:#A7F3D0;">A4 공식 문서 즉시 인쇄</b></span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -3562,36 +3628,32 @@ def _on_select_saved_client():
             break
 
 # ==============================================================================
-# 사이드바 최상단 고정 영역 (슬림화: 배지 + 로그아웃 + 기관 유형 + 새로고침)
+# 사이드바 최상단 고정 영역 (골드 브랜드 카드 + 연동 상태 배지 + 로그아웃 + 기관유형)
 # ==============================================================================
-_conn_pill = (
-    '<span style="color:#FDE68A;">👀 체험 모드</span>' if is_demo_user else (
-        '<span style="color:#6EE7B7;">🟢 시트 영구연동</span>' if gsheets_connected else '<span style="color:#FDE68A;">🟡 임시 저장</span>'
+_cur_mode_preview = "실제 운영 모드" if str(st.session_state.get("sidebar_app_mode", "시뮬레이션 모드")).startswith("실제") else "시뮬레이션 모드"
+_role_sub = (
+    f"대표 신동근 · 통합 관리자 ({html.escape(auth_state.get('code', 'CAREADMIN'))})" if is_admin_user else (
+        f"전용 기관 · {html.escape(auth_state.get('name', ''))}" if is_client_user else "무료 체험 (브라우저 임시 세션)"
     )
 )
-if is_admin_user:
-    _auth_badge_html = (
-        f'<div style="background:#161b26; border:1px solid #3B82F6; border-radius:10px; padding:8px 11px; margin-bottom:2px;">'
-        f'<div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#93C5FD; font-weight:700;"><span>👑 관리자</span>{_conn_pill}</div>'
-        f'<div style="font-size:13.5px; color:#F8FAFC; font-weight:800; margin-top:2px;">{html.escape(auth_state.get("name", "통합 관리자"))} ({html.escape(auth_state.get("code", "CAREADMIN"))})</div>'
-        f'</div>'
+_sync_badge_txt = (
+    f"👀 무료 체험 모드 · {_cur_mode_preview}" if is_demo_user else (
+        f"🟢 구글 시트 영구 저장 연동 중 · {_cur_mode_preview}" if gsheets_connected else f"🟡 임시 저장 모드 · {_cur_mode_preview}"
     )
-elif is_client_user:
-    _auth_badge_html = (
-        f'<div style="background:#161b26; border:1px solid #34D399; border-radius:10px; padding:8px 11px; margin-bottom:2px;">'
-        f'<div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#6EE7B7; font-weight:700;"><span>🔐 전용 기관</span>{_conn_pill}</div>'
-        f'<div style="font-size:13.5px; color:#F8FAFC; font-weight:800; margin-top:2px;">{html.escape(auth_state.get("name", ""))}</div>'
-        f'</div>'
-    )
-else:
-    _auth_badge_html = (
-        f'<div style="background:#161b26; border:1px solid #FBBF24; border-radius:10px; padding:8px 11px; margin-bottom:2px;">'
-        f'<div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#FDE68A; font-weight:700;"><span>👀 무료 체험</span>{_conn_pill}</div>'
-        f'<div style="font-size:13px; color:#F8FAFC; font-weight:700; margin-top:2px;">브라우저 임시 세션</div>'
-        f'</div>'
-    )
+)
+_sync_border = "rgba(251, 191, 36, 0.35)" if (is_demo_user or not gsheets_connected) else "rgba(52, 211, 153, 0.40)"
+_sync_color = "#FDE68A" if (is_demo_user or not gsheets_connected) else "#A7F3D0"
 
-st.sidebar.markdown(_auth_badge_html, unsafe_allow_html=True)
+_sb_brand_html = f"""
+<div style="background:linear-gradient(135deg, rgba(245, 197, 108, 0.14) 0%, #161b26 70%); border:1px solid rgba(245, 197, 108, 0.42); border-radius:10px; padding:10px 12px; margin-bottom:4px; box-shadow:0 4px 14px rgba(2,6,23,0.35);">
+    <div style="font-size:13.2px; font-weight:800; color:#F5D08A; letter-spacing:-0.01em;">✦ 케어인사이트(Care Insight) 컨설팅</div>
+    <div style="font-size:11.2px; color:#CBD5E1; margin-top:3px;">{_role_sub}</div>
+</div>
+<div style="background:#141b26; border:1px solid {_sync_border}; border-radius:8px; padding:6px 10px; margin-bottom:4px; font-size:11.5px; font-weight:600; color:{_sync_color}; text-align:center;">
+    {_sync_badge_txt}
+</div>
+"""
+st.sidebar.markdown(_sb_brand_html, unsafe_allow_html=True)
 if st.sidebar.button("🚪 로그아웃", key="btn_sidebar_logout", use_container_width=True):
     for _k in ("auth_state", "admin_selected_client_code", "custom_apps_script_url", "edit_b_id", "edit_s_id"):
         st.session_state.pop(_k, None)
@@ -3944,21 +4006,22 @@ FACILITY_GRADIENTS = {
     "주간보호": "linear-gradient(135deg, #F59E0B 0%, #F43F5E 100%)",
     "방문요양": "linear-gradient(135deg, #14B8A6 0%, #3B82F6 100%)",
 }
-hero_mode_label = "실제 운영 모드" if app_mode.startswith("실제") else "시뮬레이션 모드"
-hero_sync_text = (
-    "👀 무료 체험 모드 (브라우저 임시 세션)" if is_demo_user else (
-        "🟢 구글 시트 영구 저장 연동 중" if gsheets_connected else "🟡 임시 저장 모드 (Secrets 연결 시 영구저장)"
-    )
-)
+_FAC_ICONS = {
+    "노인요양공동생활가정": "🏡",
+    "요양원": "🏥",
+    "주간보호": "☀️",
+    "방문요양": "🚗",
+}
+_fac_icon = _FAC_ICONS.get(facility_type, "🏥")
 st.markdown(
     f"""
     <div class="hero-header">
         <div class="hero-sublabel">CARE INSIGHT ENTERPRISE · LONG-TERM CARE MANAGEMENT</div>
         <div class="hero-title" style="font-size:26px; font-weight:800; letter-spacing:-0.025em; margin-bottom:2px;">장기요양기관 통합 경영 · 인사 · 감사 솔루션</div>
-        <div class="hero-status-bar">
-            <span class="hero-pill-gold">✦ 케어인사이트(Care Insight) 컨설팅 · 대표 신동근</span>
-            <span class="hero-pill-emerald">🏥 {html.escape(agency_info['name'])} · {html.escape(facility_type)}</span>
-            <span class="hero-pill-sync">{hero_sync_text} · {hero_mode_label}</span>
+        <div class="hero-facility-glass">
+            <span>{_fac_icon} {html.escape(agency_info['name'])}</span>
+            <span class="sep">|</span>
+            <span class="ftype">{html.escape(facility_type)}</span>
         </div>
     </div>
     """,
