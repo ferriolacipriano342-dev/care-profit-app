@@ -100,37 +100,26 @@ st.markdown(
         margin: 4px 0 !important;
     }
     [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] button {
-        min-height: 56px !important;
-        padding: 9px 12px !important;
-        justify-content: flex-start !important;
-        text-align: left !important;
-        white-space: normal !important;
+        min-height: 38px !important;
+        padding: 7px 12px !important;
+        justify-content: center !important;
+        text-align: center !important;
+        white-space: nowrap !important;
     }
     [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] button p {
-        font-size: 11.5px !important;
-        font-weight: 500 !important;
-        color: #94a3b8 !important;
-        line-height: 1.42 !important;
-        text-align: left !important;
+        font-size: 14px !important;
+        font-weight: 700 !important;
+        color: #E2E8F0 !important;
+        line-height: 1.35 !important;
         margin: 0 !important;
     }
-    [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] button p strong {
-        font-size: 15px !important;
-        font-weight: 700 !important;
-        color: #F8FAFC !important;
-        display: inline-block;
-        margin-bottom: 1px;
-    }
     [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] button[data-testid="stBaseButton-primary"] {
-        background: rgba(16, 185, 129, 0.20) !important;
+        background: rgba(16, 185, 129, 0.22) !important;
         border: 1.5px solid #10b981 !important;
-        box-shadow: 0 0 14px rgba(16, 185, 129, 0.22) !important;
-    }
-    [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] button[data-testid="stBaseButton-primary"] p strong {
-        color: #6EE7B7 !important;
+        box-shadow: 0 0 12px rgba(16, 185, 129, 0.25) !important;
     }
     [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] button[data-testid="stBaseButton-primary"] p {
-        color: #CBD5E1 !important;
+        color: #FFFFFF !important;
     }
     [data-testid="stSidebar"] [data-testid="stRadio"] > div[role="radiogroup"] {
         gap: 5px !important;
@@ -2738,20 +2727,25 @@ def render_accounting_law_tab(agency_info=None):
             c8 = st.columns(4)
             for ci, idx8 in enumerate(range(row_s, row_s + 4)):
                 ax_item = ESSENTIAL_ANNEXES_8[idx8]
-                is_sel = (st.session_state.get("law_annex8_idx", 0) == idx8)
+                is_sel = (st.session_state.get("law_annex8_idx") == idx8)
                 with c8[ci]:
                     if st.button(ax_item["btn"], key=f"btn_annex8_{idx8}", type=("primary" if is_sel else "secondary"), use_container_width=True):
-                        st.session_state["law_annex8_idx"] = idx8
+                        # 동일 버튼 재클릭 시 닫힘(토글) -> 원래 기본 메뉴로 복귀
+                        st.session_state["law_annex8_idx"] = None if is_sel else idx8
                         st.rerun()
 
-        sel_ax8 = st.session_state.get("law_annex8_idx", 0)
+        sel_ax8 = st.session_state.get("law_annex8_idx")
         if sel_ax8 is not None and 0 <= sel_ax8 < len(ESSENTIAL_ANNEXES_8):
             ax = ESSENTIAL_ANNEXES_8[sel_ax8]
-            h1, h2 = st.columns([0.74, 0.26], vertical_alignment="center")
+            h1, h2, h3 = st.columns([0.52, 0.24, 0.24], vertical_alignment="center")
             with h1:
                 st.markdown(f"**{ax['title']}**  \n<span style='color:#94A3B8; font-size:12px;'>근거: {ax['basis']}</span>", unsafe_allow_html=True)
             with h2:
-                st.link_button("🔗 국가법령정보센터 원문 보기", ax["law_url"], use_container_width=True)
+                st.link_button("🔗 법령정보센터 원문 보기", ax["law_url"], use_container_width=True)
+            with h3:
+                if st.button("↩️ 원래 메뉴로 돌아가기", key="btn_annex8_close_back", use_container_width=True):
+                    st.session_state["law_annex8_idx"] = None
+                    st.rerun()
             components.html(_build_annex_a4_html(ax, agency_info), height=920, scrolling=True)
 
     # ==========================================================================
@@ -2767,7 +2761,7 @@ def render_accounting_law_tab(agency_info=None):
                 is_active = (st.session_state.get("law_quick_idx") == idx_l)
                 with cols6[ci]:
                     if st.button(lbl, key=f"btn_quick_law_{idx_l}", type=("primary" if is_active else "secondary"), use_container_width=True):
-                        st.session_state["law_quick_idx"] = idx_l
+                        st.session_state["law_quick_idx"] = None if is_active else idx_l
                         st.rerun()
 
         active_qidx = st.session_state.get("law_quick_idx")
@@ -4580,31 +4574,37 @@ with st.sidebar.expander("⚙️ 자체 설정 · 보안 · 가이드", expanded
         show_user_guide_faq_dialog()
 
 # ==============================================================================
-# [3번째 위치] 실행 모드 전환 (🟢 실제 / 🟡 가상) — 충분한 상단 여백 확보
+# [3번째 위치] 🔄 실행 모드 전환 접이식 메뉴 (expanded=False)
 # ==============================================================================
-st.sidebar.markdown('<div style="font-size:12px; font-weight:700; color:#94A3B8; letter-spacing:0.02em; margin:14px 0 4px 0;">실행 모드 전환</div>', unsafe_allow_html=True)
-_m1, _m2 = st.sidebar.columns(2, gap="small")
-with _m1:
+is_real_mode = str(app_mode).startswith("실제")
+with st.sidebar.expander(f"🔄 실행 모드 ({'실제운영' if is_real_mode else '시뮬레이션'})", expanded=False):
     if st.button(
-        "🟢 실제",
+        "🟢 실제운영",
         key="btn_mode_real",
-        type=("primary" if app_mode.startswith("실제") else "secondary"),
+        type=("primary" if is_real_mode else "secondary"),
         use_container_width=True,
     ):
         st.session_state["sidebar_app_mode"] = "실제 운영 모드 (구글 시트)"
         st.rerun()
-with _m2:
+    st.markdown(
+        '<div style="font-size:11.5px; color:#94a3b8; line-height:1.4; margin:-3px 0 8px 2px;">구글 시트 실시간 연동 · 실제 수급자·종사자 반영</div>',
+        unsafe_allow_html=True,
+    )
     if st.button(
-        "🟡 가상",
+        "🟡 시뮬레이션",
         key="btn_mode_sim",
-        type=("primary" if not app_mode.startswith("실제") else "secondary"),
+        type=("primary" if not is_real_mode else "secondary"),
         use_container_width=True,
     ):
         st.session_state["sidebar_app_mode"] = "시뮬레이션 모드"
         st.rerun()
+    st.markdown(
+        '<div style="font-size:11.5px; color:#94a3b8; line-height:1.4; margin:-3px 0 2px 2px;">가상 인원·단가·수지 분석 시뮬레이션 테스트</div>',
+        unsafe_allow_html=True,
+    )
 
 # ==============================================================================
-# [4번째 위치] ✦ 기관 유형 선택 접이식 메뉴 (expanded=False)
+# [4번째 위치] ✦ 기관 유형 선택 접이식 메뉴 (버튼 + 하단 작은 보조설명)
 # ==============================================================================
 selected_short_type = FACILITY_SHORT_LABELS.get(facility_type, facility_type)
 with st.sidebar.expander(f"✦ 기관 유형 ({selected_short_type})", expanded=False):
@@ -4612,22 +4612,27 @@ with st.sidebar.expander(f"✦ 기관 유형 ({selected_short_type})", expanded=
         if is_client_user:
             _c_title, _c_sub = next(((t, s) for k, t, s in FACILITY_LIST_ITEMS if k == facility_type), (facility_type, ""))
             st.markdown(
-                f'<div style="background:rgba(16,185,129,0.20); border:1.5px solid #10b981; border-radius:8px; padding:9px 12px;"><div style="font-size:15px; font-weight:700; color:#6EE7B7;">{html.escape(_c_title)}</div><div style="font-size:11.5px; color:#CBD5E1; margin-top:2px;">{html.escape(_c_sub)} (전용 고정)</div></div>',
+                f'<div style="background:rgba(16,185,129,0.20); border:1.5px solid #10b981; border-radius:8px; padding:8px 10px; text-align:center; font-size:14px; font-weight:700; color:#FFFFFF;">{html.escape(_c_title)} (전용 고정)</div>'
+                f'<div style="font-size:11.5px; color:#94a3b8; text-align:center; margin:3px 0 6px 0;">{html.escape(_c_sub)}</div>',
                 unsafe_allow_html=True,
             )
         else:
             for fkey, ftitle, fsub in FACILITY_LIST_ITEMS:
                 is_sel = (facility_type == fkey)
                 if st.button(
-                    f"**{ftitle}**  \n{fsub}",
+                    ftitle,
                     key=f"btn_fac_grid_{fkey}",
                     type=("primary" if is_sel else "secondary"),
                     use_container_width=True,
                 ):
                     st.session_state["sidebar_facility_type"] = fkey
                     st.rerun()
+                st.markdown(
+                    f'<div style="font-size:11.5px; color:#94a3b8; line-height:1.35; margin:-4px 0 7px 3px;">{html.escape(fsub)}</div>',
+                    unsafe_allow_html=True,
+                )
         st.markdown(
-            f'<div style="background:rgba(16,185,129,0.12); border:1px solid rgba(52,211,153,0.36); border-radius:8px; padding:6px 8px; margin-top:6px; font-size:11.6px; font-weight:600; color:#A7F3D0; text-align:center; white-space:nowrap;">{FACILITY_LEGAL_ONE_LINER.get(facility_type, "")}</div>',
+            f'<div style="background:rgba(16,185,129,0.12); border:1px solid rgba(52,211,153,0.36); border-radius:8px; padding:6px 8px; margin-top:4px; font-size:11.5px; font-weight:600; color:#A7F3D0; text-align:center; white-space:nowrap;">{FACILITY_LEGAL_ONE_LINER.get(facility_type, "")}</div>',
             unsafe_allow_html=True,
         )
 # ==============================================================================
