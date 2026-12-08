@@ -3516,8 +3516,8 @@ body { font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; m
 .print-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .a4-sheet { width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 13mm 13mm; border: 1.5px solid #CBD5E1; border-top: 6px solid #1F4E78; box-shadow: 0 6px 22px rgba(15,23,42,0.16); border-radius: 4px; display: flex; flex-direction: column; }
 .official-footer { margin-top: auto !important; padding-top: 10px !important; }
-.doc-header { text-align: center; padding: 6px 10px 14px 10px; margin-bottom: 16px; border-bottom: 2.5px solid #1F4E78; background: linear-gradient(180deg, #F8FBFF 0%, #FFFFFF 100%); }
-.doc-title { font-size: 24px; font-weight: 800; color: #0F2942; margin: 0; letter-spacing: 0.04em; line-height: 1.3; }
+.doc-header { text-align: center; padding: 6px 4px 14px 4px; margin-bottom: 16px; border-bottom: 2.5px solid #1F4E78; background: linear-gradient(180deg, #F8FBFF 0%, #FFFFFF 100%); }
+.doc-title { font-size: clamp(16px, 1.8vw, 20px); font-weight: 800; color: #0F2942; margin: 0; letter-spacing: -0.6px; line-height: 1.3; white-space: nowrap; text-align: center; }
 .doc-sub { display: inline-block; font-size: 12px; font-weight: 600; color: #1F4E78; background: #E8F1FA; border: 1px solid #BFDBFE; border-radius: 999px; padding: 3px 14px; margin-top: 8px; }
 .doc-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid #CBD5E1; font-size: 12px; color: #334155; font-weight: 600; }
 h3 { font-size: 15px; color: #0F2942; margin: 16px 0 8px 0; border-left: 5px solid #1F4E78; padding: 3px 0 3px 10px; background: #F1F6FB; }
@@ -3543,6 +3543,8 @@ th { background: #EDF4FA; font-weight: 700; text-align: center; color: #0F172A; 
     html, body { width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .no-print { display: none !important; }
     .a4-sheet { width: 100%; max-width: none; min-height: 276mm; padding: 3mm 2mm; border: none; border-top: 5px solid #1F4E78; box-shadow: none; border-radius: 0; display: flex; flex-direction: column; }
+    .doc-header { padding: 4px 2px 12px 2px !important; }
+    .doc-title { font-size: 18px !important; white-space: nowrap !important; letter-spacing: -0.6px !important; text-align: center !important; }
 }
 """
 
