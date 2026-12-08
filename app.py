@@ -2251,6 +2251,42 @@ def search_laws_and_rules_ranked(query):
     merged.sort(key=lambda x: (-x["score"], x["title"]))
     return merged[:20]
 
+def _extract_annex_list(detail, kind="law"):
+    """lawService.do 응답에서 별표단위(별표·별지 서식)를 추출."""
+    raw = []
+    if kind == "law":
+        b = detail.get("별표")
+        if isinstance(b, dict):
+            raw = _aslist(b.get("별표단위"))
+        elif isinstance(b, list):
+            raw = b
+    else:
+        b = detail.get("별표")
+        if isinstance(b, dict):
+            raw = _aslist(b.get("별표단위"))
+        elif isinstance(b, list):
+            raw = b
+    out = []
+    for a in raw:
+        if not isinstance(a, dict):
+            continue
+        no = str(a.get("별표번호", "")).strip()
+        kind_lbl = str(a.get("별표구분", "별표")).strip() or "별표"
+        title = clean_html_text(a.get("별표제목") or "")
+        body_lines = []
+        _collect_texts(a.get("별표내용"), body_lines)
+        if not body_lines and a.get("별표내용"):
+            body_lines.append(clean_html_text(a.get("별표내용")))
+        pdf_link = str(a.get("별표서식PDF파일링크") or a.get("별표서식파일링크") or "").strip()
+        if pdf_link and pdf_link.startswith("/"):
+            pdf_link = "https://www.law.go.kr" + pdf_link
+        out.append({
+            "label": f"[{kind_lbl} {no}] {title}".strip() if no else (title or kind_lbl),
+            "body": "\n\n".join(body_lines).strip(),
+            "link": pdf_link,
+        })
+    return out
+
 def _render_law_detail_panel(item, highlight_kw=""):
     kind = item["kind"]
     oc = get_law_oc()
@@ -2262,6 +2298,7 @@ def _render_law_detail_panel(item, highlight_kw=""):
             detail = get_law_detail(item["id"])
             basic = detail.get("기본정보", {})
             articles = [a for a in _aslist(detail.get("조문", {}).get("조문단위")) if a.get("조문여부") == "조문"]
+            annexes = _extract_annex_list(detail, kind="law")
             matched = []
             for a in articles:
                 txt = article_to_text(a)
@@ -2274,18 +2311,32 @@ def _render_law_detail_panel(item, highlight_kw=""):
                 f"""
                 <div class="bonus-bar bonus-none" style="margin:8px 0; padding:10px 14px;">
                     <div style="font-size:15px; font-weight:800; color:#F8FAFC;">📜 {html.escape(item['title'])}</div>
-                    <div style="font-size:12px; color:#94A3B8; margin-top:3px;">소관부처: {html.escape(item['dept'])} · 시행일: {fmt_ymd(basic.get('시행일자') or item['ef_date'])} · 총 {len(articles)}개 조문 중 핵심 {min(len(matched), 12)}개 조문 표시</div>
+                    <div style="font-size:12px; color:#94A3B8; margin-top:3px;">소관부처: {html.escape(item['dept'])} · 시행일: {fmt_ymd(basic.get('시행일자') or item['ef_date'])} · 조문 {len(articles)}건 · 별표·서식 {len(annexes)}건</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
             st.link_button("🔗 국가법령정보센터 원문 전체 보기", html_link)
-            for idx_a, (a, txt) in enumerate(matched[:12]):
-                art_no = a.get("조문번호", "")
-                art_title = a.get("조문제목") or ""
-                header_lbl = f"제{art_no}조 {art_title}".strip()
-                with st.expander(header_lbl, expanded=(idx_a < 3)):
-                    st.markdown(txt.replace("\n", "  \n"))
+            vtab1, vtab2 = st.tabs([f"📜 본문 조문 ({min(len(matched), 12)}건)", f"📊 별표·서식 원문 보기 ({len(annexes)}건)"])
+            with vtab1:
+                for idx_a, (a, txt) in enumerate(matched[:12]):
+                    art_no = a.get("조문번호", "")
+                    art_title = a.get("조문제목") or ""
+                    header_lbl = f"제{art_no}조 {art_title}".strip()
+                    with st.expander(header_lbl, expanded=(idx_a < 2)):
+                        st.markdown(txt.replace("\n", "  \n"))
+            with vtab2:
+                if not annexes:
+                    st.info("이 법령에는 별도 추출된 별표·서식이 없거나, 국가법령정보센터 원문 링크에서 첨부파일로 제공됩니다.")
+                else:
+                    for idx_x, ax in enumerate(annexes[:20]):
+                        with st.expander(ax["label"], expanded=(idx_x == 0)):
+                            if ax["body"]:
+                                st.markdown(ax["body"][:4000].replace("\n", "  \n"))
+                            else:
+                                st.caption("※ 표·서식 이미지/PDF로 구성된 별표입니다. 아래 원문 링크에서 확인·다운로드하세요.")
+                            if ax["link"]:
+                                st.link_button(f"📎 {ax['label'][:28]} 서식·별표 보기", ax["link"])
         except Exception as e:
             law_error_box(e, html_link)
     else:
@@ -2298,21 +2349,34 @@ def _render_law_detail_panel(item, highlight_kw=""):
             matched_blocks = [b for b in parsed_blocks if (not kws or any(k in b for k in kws))]
             if not matched_blocks:
                 matched_blocks = parsed_blocks[:10]
+            annexes = _extract_annex_list(detail, kind="admrul")
 
             st.markdown(
                 f"""
                 <div class="bonus-bar bonus-none" style="margin:8px 0; padding:10px 14px;">
                     <div style="font-size:15px; font-weight:800; color:#6EE7B7;">📑 [{html.escape(item['badge'])}] {html.escape(item['title'])}</div>
-                    <div style="font-size:12px; color:#94A3B8; margin-top:3px;">소관부처: {html.escape(item['dept'])} · 시행일: {fmt_ymd(basic.get('시행일자') or item['ef_date'])} · 핵심 {min(len(matched_blocks), 12)}개 조문 표시</div>
+                    <div style="font-size:12px; color:#94A3B8; margin-top:3px;">소관부처: {html.escape(item['dept'])} · 시행일: {fmt_ymd(basic.get('시행일자') or item['ef_date'])} · 조문 {len(matched_blocks)}건 · 별표·서식 {len(annexes)}건</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
             st.link_button("🔗 국가법령정보센터 고시·규칙 원문 전체 보기", html_link)
-            for idx_b, blk in enumerate(matched_blocks[:12]):
-                first_line = blk.splitlines()[0][:58] if blk.splitlines() else f"조문 {idx_b + 1}"
-                with st.expander(first_line, expanded=(idx_b < 3)):
-                    st.markdown(blk.replace("\n", "  \n"))
+            vtab1, vtab2 = st.tabs([f"📜 고시 본문 ({min(len(matched_blocks), 12)}건)", f"📊 별표·서식 원문 보기 ({len(annexes)}건)"])
+            with vtab1:
+                for idx_b, blk in enumerate(matched_blocks[:12]):
+                    first_line = blk.splitlines()[0][:58] if blk.splitlines() else f"조문 {idx_b + 1}"
+                    with st.expander(first_line, expanded=(idx_b < 2)):
+                        st.markdown(blk.replace("\n", "  \n"))
+            with vtab2:
+                if not annexes:
+                    st.info("이 고시·규칙의 별표는 국가법령정보센터 원문 페이지의 첨부파일(HWP/PDF)에서 확인하실 수 있습니다.")
+                else:
+                    for idx_x, ax in enumerate(annexes[:20]):
+                        with st.expander(ax["label"], expanded=(idx_x == 0)):
+                            if ax["body"]:
+                                st.markdown(ax["body"][:4000].replace("\n", "  \n"))
+                            if ax["link"]:
+                                st.link_button(f"📎 {ax['label'][:28]} 서식·별표 보기", ax["link"])
         except Exception as e:
             law_error_box(e, html_link)
 
@@ -2325,13 +2389,183 @@ ESSENTIAL_CARE_LAWS = [
     ("06 · 근로기준법 · 근로자퇴직급여 보장법", "law", "근로기준법", "연차|임금명세서|근로계약|퇴직"),
 ]
 
-def render_accounting_law_tab():
+ESSENTIAL_ANNEXES_8 = [
+    {
+        "btn": "① [별표 7] 세입예산과목",
+        "title": "[별표 7] 사회복지시설 세입예산과목 구분표",
+        "basis": "사회복지법인 및 사회복지시설 재무·회계 규칙 [별표 7]",
+        "law_url": "https://www.law.go.kr/법령/사회복지법인및사회복지시설재무·회계규칙",
+        "headers": ["관", "항", "목", "노인요양기관 실무 적용 내역"],
+        "rows": [
+            ["01 입소자부담금수입", "110 장기요양급여수입", "111 공단부담금수입", "국민건강보험공단 청구·입금 급여비용 (80~100%)"],
+            ["01 입소자부담금수입", "110 장기요양급여수입", "112 본인부담금수입", "수급자 법정 본인부담금 (일반 20%/15%, 감경 9%/6%)"],
+            ["01 입소자부담금수입", "120 비급여수입", "121 식재료비·간식비", "급식 목적 전용 불가(100% 식자재·간식 구매에만 집행)"],
+            ["01 입소자부담금수입", "120 비급여수입", "122 상급침실료 등", "상급침실 이용료·이미용비 등 실비 수납"],
+            ["02 보조금수입", "210 국고·시도·시군구보조금", "211 운영비·처우개선비", "지자체 종사자 수당·기능보강 보조금"],
+            ["03 후원금수입", "310 지정·비지정후원금", "311 후원금수입", "전용 후원금 계좌 관리 및 연 1회 수입·사용결과 보고"],
+            ["04 전입금·이월금", "410 전입금 / 이월금", "411 대표자전입금·이월금", "초기 운영자금 전입 및 전년도 순세계잉여금 이월"],
+        ],
+        "note": "※ 비급여 식재료비·간식비는 타 과목(인건비·임대료·기타전출금)으로 전용이 엄격히 금지됩니다.",
+    },
+    {
+        "btn": "② [별표 8] 세출예산과목",
+        "title": "[별표 8] 사회복지시설 세출예산과목 구분표",
+        "basis": "사회복지법인 및 사회복지시설 재무·회계 규칙 [별표 8]",
+        "law_url": "https://www.law.go.kr/법령/사회복지법인및사회복지시설재무·회계규칙",
+        "headers": ["관", "항", "목", "노인요양기관 실무 적용 및 감사 주의사항"],
+        "rows": [
+            ["01 사무비", "110 인건비", "111 급여·제수당·퇴직급여", "직접인건비 의무비율 산정 핵심 (퇴직적립금 전용계좌 적립)"],
+            ["01 사무비", "110 인건비", "114 사회보험부담금", "기관부담 4대보험료 (직접인건비 인정 항목)"],
+            ["01 사무비", "120 업무추진비", "121 기관운영비·회의비", "증빙 없는 현금성 지출 금지, 법인/기관카드 영수증 필수"],
+            ["01 사무비", "130 운영비", "131 여비·수용비·공공요금", "전기·수도·가스·통신비·차량유지비·소모품비"],
+            ["02 재산조성비", "210 시설비", "211 시설장비유지비·임차료", "본인 소유 건물 부당 임차료 계상 주의 (적정 시세·계약서)"],
+            ["03 사업비", "310 생계비(급식비)", "311 식재료비·간식비", "비급여 식재료비 수입 이상 집행 원칙 (식단표·거래명세서)"],
+            ["04 전출금", "410 기타전출금", "411 기타전출금", "의무인건비 충족·예산편성·지출품의·운영위 사전보고 4대 요건 필수"],
+        ],
+        "note": "※ 희망이음(W4C) 현금출납부 잔액과 실제 통장 잔액은 매월 1원 단위까지 일치해야 합니다.",
+    },
+    {
+        "btn": "③ [별지 1~4호] 예산·결산서",
+        "title": "[별지 제1호~제4호 서식] 사회복지시설 예산서 · 세입세출결산서 표준 양식",
+        "basis": "사회복지법인 및 사회복지시설 재무·회계 규칙 제10조·제19조",
+        "law_url": "https://www.law.go.kr/법령/사회복지법인및사회복지시설재무·회계규칙",
+        "headers": ["서식 번호", "서식 명칭", "법정 제출·공고 기한", "필수 첨부 서류 및 실무 체크"],
+        "rows": [
+            ["별지 제1호", "세입·세출 예산서", "회계연도 개시 5일 전까지", "운영위원회 보고 회의록 + 예산총칙 + 세입세출명세서"],
+            ["별지 제2호", "세입·세출 추가경정예산서", "예산 변경 필요 시 수시", "기정예산액 vs 추경예산액 증감 사유 명시"],
+            ["별지 제3호", "세입·세출 결산서", "익년 3월 31일까지 보고", "예산액·결산액·증감액 대조표 + 통장 잔액증명서"],
+            ["별지 제4호", "예산·결산 총괄표", "보고 후 20일 이상 공고", "기관 게시판 및 시군구 홈페이지·희망이음 공시"],
+        ],
+        "note": "※ 예산 미편성 지출 및 추경 누락은 지자체 지도점검 최다 지적 사항입니다.",
+    },
+    {
+        "btn": "④ [별표 2] 행정처분 기준",
+        "title": "[별표 2] 장기요양기관 행정처분 기준표",
+        "basis": "노인장기요양보험법 시행규칙 [별표 2] (법 제37조 관련)",
+        "law_url": "https://www.law.go.kr/법령/노인장기요양보험법시행규칙",
+        "headers": ["위반 행위 유형", "1차 위반 처분", "2차 위반 처분", "3차 위반 / 병과 조치"],
+        "rows": [
+            ["거짓·부정 급여비용 청구 (부당비율 10% 이상 등)", "업무정지 10일~180일", "지정취소 또는 가중", "부당이득 전액 환수 + 명단 공표"],
+            ["본인부담금 불법 면제·할인 알선", "업무정지 30일~90일", "업무정지 가중/지정취소", "과태료 및 형사 고발 병과 가능"],
+            ["인력배치기준·정원초과 위반", "급여비용 감산(10~30%)", "감산 가중 + 시정명령", "지속 위반 시 업무정지"],
+            ["재무·회계규칙 위반 (전용·미기장 등)", "시정명령 / 경고", "업무정지 15일~30일", "업무정지 가중 및 보조금 환수"],
+            ["현지조사 거부·방해·기피", "업무정지 180일", "지정취소", "형사 처벌(벌금) 대상"],
+        ],
+        "note": "※ 부당청구 금액이 크거나 반복 위반 시 1차 위반이라도 즉시 지정취소 처분이 가능합니다.",
+    },
+    {
+        "btn": "⑤ [고시 제11조의2] 인건비 비율",
+        "title": "[고시 제11조의2] 기관유형별 장기요양요원 인건비 지출비율 기준표",
+        "basis": "장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시 제11조의2",
+        "law_url": "https://www.law.go.kr/행정규칙/장기요양급여제공기준및급여비용산정방법등에관한고시",
+        "headers": ["장기요양기관 유형", "의무 인건비 비율", "산정 분모 (급여비용)", "인정 직접인건비 범위"],
+        "rows": [
+            ["노인요양공동생활가정 (9인 이하)", "64.9% 이상", "장기요양급여비용 총액", "직접종사자 급여·제수당·퇴직적립금·기관부담 4대보험"],
+            ["노인요양시설 (요양원 · 10인 이상)", "60.5% 이상", "장기요양급여비용 총액", "요양보호사·간호(조무)사·물리치료사·사회복지사 등"],
+            ["주·야간보호기관 (주간보호)", "47.4% 이상", "장기요양급여비용 총액", "직접 서비스 제공 인력 인건비 (운전원 등 제외 주의)"],
+            ["방문요양기관 (재가복지센터)", "86.6% 이상", "장기요양급여비용 총액", "방문요양보호사 시급·주휴·연차·퇴직금·4대보험"],
+            ["방문목욕 / 방문간호", "52.3% / 60.4%", "장기요양급여비용 총액", "해당 급여 직접 제공 요양보호사·간호사 인건비"],
+        ],
+        "note": "※ 매년 1월~12월 누적 기준 미달 시 공단 소명 대상 및 지자체 행정지도·기타전출금 제한 사유가 됩니다.",
+    },
+    {
+        "btn": "⑥ [별표 4·9] 인력배치기준",
+        "title": "[노인복지법 시행규칙 별표 4·9] 장기요양기관 직종별 인력배치기준표",
+        "basis": "노인복지법 시행규칙 [별표 4](주거/의료) · [별표 9](재가)",
+        "law_url": "https://www.law.go.kr/법령/노인복지법시행규칙",
+        "headers": ["기관 유형", "시설장", "요양보호사", "간호(조무)사 · 물리치료사", "사회복지사 · 기타"],
+        "rows": [
+            ["노인요양공동생활가정 (9인 이하)", "1명 (상근)", "입소자 3명당 1명", "간호/물리치료사 1명", "조리원·위생원 필요수 (겸직 가능)"],
+            ["노인요양시설 (요양원 · 10인 이상)", "1명 (상근)", "입소자 2.1명당 1명", "간호(조무)사 25명당 1명 / 물리 30인↑ 1명", "사회복지사 100명당 1명 / 영양사 50인↑"],
+            ["주·야간보호 (주간보호)", "1명 (상근)", "이용자 7명당 1명", "10인 이상 시 간호/물리 1명", "10인 이상 시 사회복지사 1명"],
+            ["방문요양 (재가복지센터)", "1명 (상근)", "수급자 수요에 따른 배치", "해당 없음", "수급자 15명 이상 시 사회복지사 1명 (가산)"],
+        ],
+        "note": "※ 월 기준근무시간(주 40시간, 월 160시간 이상) 미달 인력은 상근 1명으로 인정되지 않습니다.",
+    },
+    {
+        "btn": "⑦ [별지 15호] 후원금 보고서",
+        "title": "[별지 제15호 서식] 후원금 영수증 및 수입·사용결과보고서 기준",
+        "basis": "사회복지법인 및 사회복지시설 재무·회계 규칙 제41조의4~제41조의6",
+        "law_url": "https://www.law.go.kr/법령/사회복지법인및사회복지시설재무·회계규칙",
+        "headers": ["관리 항목", "법정 의무 사항", "보관·보고 기한", "감사 중점 점검 포인트"],
+        "rows": [
+            ["후원금 전용계좌", "기관 운영계좌와 완전 분리 개설", "상시 분리 관리", "타 회계 자금 혼입 절대 금지"],
+            ["후원금 영수증 발급", "별지 제15호 서식 발급 및 발급목록 장부 비치", "발급 후 5년 보관", "연말정산 기부금 영수증 이중 발급 금지"],
+            ["지정후원금 사용", "후원자가 지정한 용도로만 100% 집행", "목적 외 사용 금지", "업무추진비·대표자 전출금 사용 시 환수"],
+            ["수입·사용결과 보고", "결산서와 함께 지자체 제출 및 홈페이지 공개", "매년 3월 31일까지", "3개월 이상 기관 게시판·홈페이지 공고"],
+        ],
+        "note": "※ 후원금은 대표자 기타전출금 및 시설장 개인 경비로 절대 사용할 수 없습니다.",
+    },
+    {
+        "btn": "⑧ [근로·퇴직법] 임금·퇴직금",
+        "title": "[근로기준법·퇴직급여법] 임금명세서 필수 기재사항 및 퇴직연금 적립 기준",
+        "basis": "근로기준법 제48조(임금명세서) · 근로자퇴직급여 보장법 제4조·제8조",
+        "law_url": "https://www.law.go.kr/법령/근로기준법",
+        "headers": ["구분", "필수 법정 기준", "적용 대상", "노무·감사 위반 시 제재"],
+        "rows": [
+            ["임금명세서 교부", "성명·지급일·임금총액·항목별 산출방법·공제내역 기재", "전 근로자 (시급제 포함)", "미교부·누락 시 과태료 최대 500만원"],
+            ["주휴수당 · 연차수당", "주 소정근로시간 15시간 이상 & 소정근로일 개근", "주 15시간 이상 단시간 포함", "미지급 시 임금체불 (3년 이하 징역/벌금)"],
+            ["퇴직금 / 퇴직적립금", "계속근로기간 1년 이상 & 4주 평균 주 15시간 이상", "요양보호사·전 종사자", "퇴직적립금 전용계좌 매월 적립 (전용 금지)"],
+            ["4대보험 가입", "월 60시간(주 15시간) 이상 4대보험 당연가입", "초단시간도 산재·고용 확인", "미가입 적발 시 소급 추징 및 과태료"],
+        ],
+        "note": "※ 방문요양 시급제 요양보호사는 주 15시간 이상 여부에 따라 주휴·연차·퇴직금 적용이 달라집니다.",
+    },
+]
+
+def _build_annex_a4_html(ax, agency_info):
+    ths = "".join(f"<th>{html.escape(h)}</th>" for h in ax["headers"])
+    trs = ""
+    for row in ax["rows"]:
+        tds = "".join(f"<td>{html.escape(str(c))}</td>" for c in row)
+        trs += f"<tr>{tds}</tr>"
+    inner = f"""
+    <div class="doc-header">
+        <h1 class="doc-title">{html.escape(ax['title'])}</h1>
+        <div class="doc-sub">{html.escape(ax['basis'])}</div>
+        <div class="doc-meta"><span>기관명: {html.escape((agency_info or {}).get('name', '-'))}</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>출력일: {date.today().strftime('%Y년 %m월 %d일')}</span></div>
+    </div>
+    <h3>법정 기준 및 실무 적용 요약표</h3>
+    <table><thead><tr>{ths}</tr></thead><tbody>{trs}</tbody></table>
+    <div class="clause-box"><strong>실무·지도점검 핵심 유의사항</strong><br>{html.escape(ax['note'])}</div>
+    """
+    return wrap_a4_html(inner, agency_info=agency_info)
+
+def render_accounting_law_tab(agency_info=None):
     # ==========================================================================
-    # 1단: 회계·감사 필수 법령·고시 6선 원클릭 바로가기
+    # 1단: 회계·감사 필수 별표·별지 서식 8선 원클릭 바로가기 (A4 인쇄 포함)
     # ==========================================================================
     with st.container(border=True):
-        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">1</span> 회계·감사 필수 법령·고시 6선 원클릭 조회</div>', unsafe_allow_html=True)
-        st.caption("※ 버튼 클릭 시 국가법령정보센터(law.go.kr)에서 오탐 없이 해당 법령·고시의 회계·인사 핵심 조문 원문을 즉시 불러옵니다.")
+        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">1</span> 회계·감사 필수 별표·별지 서식 8선 원클릭 바로가기</div>', unsafe_allow_html=True)
+        st.caption("※ 원장님 상담 및 지자체 지도점검 대비 핵심 별표·서식을 즉시 확인하고 A4로 바로 출력할 수 있습니다.")
+        for row_s in (0, 4):
+            c8 = st.columns(4)
+            for ci, idx8 in enumerate(range(row_s, row_s + 4)):
+                ax_item = ESSENTIAL_ANNEXES_8[idx8]
+                is_sel = (st.session_state.get("law_annex8_idx") == idx8)
+                with c8[ci]:
+                    if st.button(ax_item["btn"], key=f"btn_annex8_{idx8}", type=("primary" if is_sel else "secondary"), use_container_width=True):
+                        st.session_state["law_annex8_idx"] = idx8
+                        st.rerun()
+
+        sel_ax8 = st.session_state.get("law_annex8_idx")
+        if sel_ax8 is not None and 0 <= sel_ax8 < len(ESSENTIAL_ANNEXES_8):
+            ax = ESSENTIAL_ANNEXES_8[sel_ax8]
+            h1, h2 = st.columns([0.72, 0.28], vertical_alignment="center")
+            with h1:
+                st.markdown(f"**{ax['title']}**  \n<span style='color:#94A3B8; font-size:12px;'>근거: {ax['basis']}</span>", unsafe_allow_html=True)
+            with h2:
+                st.link_button("🔗 국가법령정보센터 원문 보기", ax["law_url"], use_container_width=True)
+            st.dataframe(pd.DataFrame(ax["rows"], columns=ax["headers"]), hide_index=True, use_container_width=True)
+            st.caption(ax["note"])
+            with st.expander("🖨️ 이 별표·기준표 A4 공식 문서 미리보기 및 즉시 인쇄", expanded=False):
+                components.html(_build_annex_a4_html(ax, agency_info), height=820, scrolling=True)
+
+    # ==========================================================================
+    # 2단: 회계·감사 필수 법령·고시 6선 원클릭 실시간 조회 (조문 + 별표단위)
+    # ==========================================================================
+    with st.container(border=True):
+        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">2</span> 회계·감사 필수 법령·고시 6선 실시간 원문 조회</div>', unsafe_allow_html=True)
+        st.caption("※ 클릭 시 국가법령정보센터(law.go.kr)에서 본문 조문과 별표·서식을 실시간으로 동시 추출합니다.")
         for row_start in (0, 3):
             cols6 = st.columns(3)
             for ci, idx_l in enumerate(range(row_start, row_start + 3)):
@@ -2378,10 +2612,10 @@ def render_accounting_law_tab():
                 law_error_box(e, f"https://www.law.go.kr/lsSc.do?query={q_exact}")
 
     # ==========================================================================
-    # 2단: 노인요양기관 회계·감사 핵심 실무 요약 패널 (접이식 4개 카드)
+    # 3단: 노인요양기관 회계·감사 핵심 실무 요약 패널 (접이식 4개 카드)
     # ==========================================================================
     with st.container(border=True):
-        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">2</span> 노인요양기관 회계·감사 핵심 실무 요약</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">3</span> 노인요양기관 회계·감사 핵심 실무 요약</div>', unsafe_allow_html=True)
         sc_l, sc_r = st.columns(2)
         with sc_l:
             with st.expander("① 세입·세출 예산과목 구분 (별표 7·8 및 비급여 전용 금지)", expanded=False):
@@ -2412,10 +2646,10 @@ def render_accounting_law_tab():
                 )
 
     # ==========================================================================
-    # 3단: 통합 법령·고시·지침 정밀 검색기 (target=law + target=admrul, search=2, display=20)
+    # 4단: 통합 법령·고시·지침 정밀 검색기 (target=law + target=admrul, search=2, display=20)
     # ==========================================================================
     with st.container(border=True):
-        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">3</span> 통합 법령 · 고시 · 지침 정밀 검색기 (보건복지부·고용노동부 우선 정렬)</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">4</span> 통합 법령 · 고시 · 지침 정밀 검색기 (보건복지부·고용노동부 우선 정렬)</div>', unsafe_allow_html=True)
         REC_CHIPS = ["인건비 지출비율", "기타전출금", "재무회계", "부당이득 징수", "퇴직적립금", "겸직"]
         chip_cols = st.columns(len(REC_CHIPS))
         for idx_c, chip_kw in enumerate(REC_CHIPS):
@@ -2452,7 +2686,7 @@ def render_accounting_law_tab():
                     for it in ranked_items
                 ]
                 def_idx = min(int(st.session_state.get("law_selected_result_idx", 0)), len(opt_labels) - 1)
-                picked_lbl = st.selectbox("상세 조문을 확인할 법령·고시 선택", opt_labels, index=def_idx, key="law_ranked_pick_sb")
+                picked_lbl = st.selectbox("상세 조문 및 별표를 확인할 법령·고시 선택", opt_labels, index=def_idx, key="law_ranked_pick_sb")
                 picked_pos = opt_labels.index(picked_lbl)
                 st.session_state["law_selected_result_idx"] = picked_pos
                 _render_law_detail_panel(ranked_items[picked_pos], highlight_kw=active_query)
@@ -3981,9 +4215,15 @@ def _on_select_saved_client():
             break
 
 # ==============================================================================
-# 사이드바 최상단 고정 영역 (골드 브랜드 카드 + 연동 상태 배지 + 로그아웃 + 기관유형)
+# 사이드바 최상단 고정 영역 (골드 브랜드 카드 + 로그아웃 + 상시 모드 전환 + 기관유형)
 # ==============================================================================
-_cur_mode_preview = "실제 운영 모드" if str(st.session_state.get("sidebar_app_mode", "시뮬레이션 모드")).startswith("실제") else "시뮬레이션 모드"
+if "sidebar_app_mode" not in st.session_state:
+    st.session_state["sidebar_app_mode"] = (
+        "실제 운영 모드 (구글 시트)" if (gsheets_connected and not is_demo_user) else "시뮬레이션 모드"
+    )
+app_mode = st.session_state["sidebar_app_mode"]
+_cur_mode_preview = "실제 운영 모드" if str(app_mode).startswith("실제") else "시뮬레이션 모드"
+
 _role_sub = (
     f"대표 신동근 · 통합 관리자 ({html.escape(auth_state.get('code', 'CAREADMIN'))})" if is_admin_user else (
         f"전용 기관 · {html.escape(auth_state.get('name', ''))}" if is_client_user else "무료 체험 (브라우저 임시 세션)"
@@ -4008,18 +4248,66 @@ _sb_brand_html = f"""
 """
 st.sidebar.markdown(_sb_brand_html, unsafe_allow_html=True)
 if st.sidebar.button("🚪 로그아웃", key="btn_sidebar_logout", use_container_width=True):
-    for _k in ("auth_state", "admin_selected_client_code", "custom_apps_script_url", "edit_b_id", "edit_s_id"):
+    for _k in ("auth_state", "admin_selected_client_code", "custom_apps_script_url", "edit_b_id", "edit_s_id", "sidebar_app_mode"):
         st.session_state.pop(_k, None)
     st.cache_data.clear()
     st.rerun()
+
+# 상시 노출 2분할 실행 모드 세그먼트 (원클릭 즉시 전환)
+st.sidebar.markdown('<div style="font-size:11.8px; font-weight:700; color:#94A3B8; margin:4px 0 2px 0;">실행 모드 전환</div>', unsafe_allow_html=True)
+_m1, _m2 = st.sidebar.columns(2)
+with _m1:
+    if st.button(
+        "🟢 실제 운영",
+        key="btn_mode_real",
+        type=("primary" if app_mode.startswith("실제") else "secondary"),
+        use_container_width=True,
+    ):
+        st.session_state["sidebar_app_mode"] = "실제 운영 모드 (구글 시트)"
+        st.rerun()
+with _m2:
+    if st.button(
+        "🟡 시뮬레이션",
+        key="btn_mode_sim",
+        type=("primary" if not app_mode.startswith("실제") else "secondary"),
+        use_container_width=True,
+    ):
+        st.session_state["sidebar_app_mode"] = "시뮬레이션 모드"
+        st.rerun()
+
+FACILITY_DISPLAY_LABELS = {
+    "노인요양공동생활가정": "노인요양공동생활가정 (9인 이하 소규모 요양원)",
+    "요양원": "요양원 · 노인요양시설 (10인 이상 입소시설)",
+    "주간보호": "주·야간보호센터 (주간보호 · 데이케어)",
+    "방문요양": "방문요양 · 재가복지센터 (가정방문 급여)",
+}
+FACILITY_LEGAL_ONE_LINER = {
+    "노인요양공동생활가정": "📌 정원 9인 이하 입소시설 · 2026년 의무 인건비 비율 64.9%",
+    "요양원": "📌 정원 10인 이상 입소시설 · 2026년 의무 인건비 비율 60.5%",
+    "주간보호": "📌 주·야간 통소 재가시설 · 2026년 의무 인건비 비율 47.4%",
+    "방문요양": "📌 가정방문 재가급여 기관 · 2026년 의무 인건비 비율 86.6%",
+}
 
 if is_client_user:
     facility_type = auth_state.get("type", "노인요양공동생활가정")
     if facility_type not in ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"]:
         facility_type = "노인요양공동생활가정"
-    st.sidebar.markdown(f'<div class="sidebar-amt" style="margin:2px 0;">기관 유형: {html.escape(facility_type)} (고정)</div>', unsafe_allow_html=True)
+    st.sidebar.markdown(
+        f'<div class="sidebar-amt" style="margin:2px 0;">기관 유형: {html.escape(FACILITY_DISPLAY_LABELS[facility_type])} (고정)</div>',
+        unsafe_allow_html=True,
+    )
 else:
-    facility_type = st.sidebar.radio("기관 유형 선택", ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"], key="sidebar_facility_type")
+    facility_type = st.sidebar.radio(
+        "기관 유형 선택",
+        ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"],
+        format_func=lambda x: FACILITY_DISPLAY_LABELS.get(x, x),
+        key="sidebar_facility_type",
+    )
+
+st.sidebar.markdown(
+    f'<div style="background:rgba(16,185,129,0.10); border:1px solid rgba(52,211,153,0.32); border-radius:8px; padding:6px 9px; margin:2px 0 4px 0; font-size:11.3px; color:#A7F3D0; line-height:1.45;">{FACILITY_LEGAL_ONE_LINER.get(facility_type, "")}</div>',
+    unsafe_allow_html=True,
+)
 
 if not is_demo_user:
     if st.sidebar.button("🔄 구글 시트 최신 데이터 새로고침", use_container_width=True):
@@ -4030,17 +4318,10 @@ fac_fees = df_fees[df_fees["facility_type"] == facility_type]
 nhis_rate = float(fac_fees["nhis_rate"].iloc[0]) if not fac_fees.empty else 0.80
 
 # ==============================================================================
-# [버튼 1] ⚙️ 자체 설정 (모드 · 시트 · 보안 · 법정기준)
+# [버튼 1] ⚙️ 자체 설정 (시트 · 보안 · 법정기준 · 가이드)
 # ==============================================================================
-with st.sidebar.expander("⚙️ 자체 설정 (모드 · 시트 · 보안 · 법정기준)", expanded=False):
-    st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">① 실행 모드 선택</div>', unsafe_allow_html=True)
-    app_mode = st.radio("실행 모드", ["시뮬레이션 모드", "실제 운영 모드 (구글 시트)"], key="sidebar_app_mode", label_visibility="collapsed")
-    if is_demo_user:
-        st.info("👀 무료 체험 모드 (브라우저 임시 저장)")
-    elif gsheets_connected:
-        st.success("🟢 구글 시트 영구 저장 연동 중")
-    else:
-        st.info("🟡 임시 저장 모드 (영구 저장은 Secrets 연결)")
+with st.sidebar.expander("⚙️ 자체 설정 (시트 · 보안 · 법정기준 · 가이드)", expanded=False):
+    st.caption(f"현재 실행 모드: **{_cur_mode_preview}** (상단 2분할 버튼에서 즉시 전환)")
 
     if is_admin_user:
         st.markdown("---")
@@ -4945,7 +5226,7 @@ with tab_forms:
     )
 
 with tab_law:
-    render_accounting_law_tab()
+    render_accounting_law_tab(agency_info=agency_info)
 
 st.markdown(
     f"""
