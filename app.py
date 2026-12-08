@@ -4441,33 +4441,6 @@ _sb_brand_html = f"""
 </div>
 """
 st.sidebar.markdown(_sb_brand_html, unsafe_allow_html=True)
-if st.sidebar.button("🚪 로그아웃", key="btn_sidebar_logout", use_container_width=True):
-    for _k in ("auth_state", "admin_selected_client_code", "custom_apps_script_url", "edit_b_id", "edit_s_id", "sidebar_app_mode"):
-        st.session_state.pop(_k, None)
-    st.cache_data.clear()
-    st.rerun()
-
-# 상시 노출 가로 1단(좌우 1:1) 실행 모드 전환 (충분한 상단 여백 확보)
-st.sidebar.markdown('<div style="font-size:12px; font-weight:700; color:#94A3B8; letter-spacing:0.02em; margin:14px 0 4px 0;">실행 모드 전환</div>', unsafe_allow_html=True)
-_m1, _m2 = st.sidebar.columns(2, gap="small")
-with _m1:
-    if st.button(
-        "🟢 실제",
-        key="btn_mode_real",
-        type=("primary" if app_mode.startswith("실제") else "secondary"),
-        use_container_width=True,
-    ):
-        st.session_state["sidebar_app_mode"] = "실제 운영 모드 (구글 시트)"
-        st.rerun()
-with _m2:
-    if st.button(
-        "🟡 가상",
-        key="btn_mode_sim",
-        type=("primary" if not app_mode.startswith("실제") else "secondary"),
-        use_container_width=True,
-    ):
-        st.session_state["sidebar_app_mode"] = "시뮬레이션 모드"
-        st.rerun()
 
 FACILITY_LIST_ITEMS = [
     ("노인요양공동생활가정", "노인요양공동생활가정", "소규모 요양원 · 정원 9인 이하 입소시설"),
@@ -4475,6 +4448,12 @@ FACILITY_LIST_ITEMS = [
     ("주간보호", "주·야간보호센터", "주간보호 · 데이케어 이용시설"),
     ("방문요양", "방문요양 · 재가복지센터", "가정방문 급여 · 재가노인복지기관"),
 ]
+FACILITY_SHORT_LABELS = {
+    "노인요양공동생활가정": "공동생활가정",
+    "요양원": "요양원",
+    "주간보호": "주·야간보호",
+    "방문요양": "방문요양",
+}
 FACILITY_LEGAL_ONE_LINER = {
     "노인요양공동생활가정": "📌 9인 이하 입소 · 의무 인건비 64.9%",
     "요양원": "📌 10인 이상 입소 · 의무 인건비 60.5%",
@@ -4482,55 +4461,34 @@ FACILITY_LEGAL_ONE_LINER = {
     "방문요양": "📌 가정방문 급여 · 의무 인건비 86.6%",
 }
 
-if "sidebar_facility_type" not in st.session_state or st.session_state["sidebar_facility_type"] not in FACILITY_LEGAL_ONE_LINER:
-    st.session_state["sidebar_facility_type"] = "노인요양공동생활가정"
-
-# 고시인성 다크 카드: 기관 유형 선택 (세로 1단 4행 · 큰 제목 + 작은 보조설명)
-with st.sidebar.container(border=True):
-    st.markdown('<div style="font-size:15.5px; font-weight:800; color:#F5D08A; letter-spacing:-0.01em; margin-bottom:6px;">✦ 기관 유형 선택</div>', unsafe_allow_html=True)
-    if is_client_user:
-        facility_type = auth_state.get("type", "노인요양공동생활가정")
-        if facility_type not in FACILITY_LEGAL_ONE_LINER:
-            facility_type = "노인요양공동생활가정"
-        _c_title, _c_sub = next(((t, s) for k, t, s in FACILITY_LIST_ITEMS if k == facility_type), (facility_type, ""))
-        st.markdown(
-            f'<div style="background:rgba(16,185,129,0.20); border:1.5px solid #10b981; border-radius:8px; padding:9px 12px;"><div style="font-size:15px; font-weight:700; color:#6EE7B7;">{html.escape(_c_title)}</div><div style="font-size:11.5px; color:#CBD5E1; margin-top:2px;">{html.escape(_c_sub)} (전용 고정)</div></div>',
-            unsafe_allow_html=True,
-        )
-    else:
-        facility_type = st.session_state["sidebar_facility_type"]
-        for fkey, ftitle, fsub in FACILITY_LIST_ITEMS:
-            is_sel = (facility_type == fkey)
-            if st.button(
-                f"**{ftitle}**  \n{fsub}",
-                key=f"btn_fac_grid_{fkey}",
-                type=("primary" if is_sel else "secondary"),
-                use_container_width=True,
-            ):
-                st.session_state["sidebar_facility_type"] = fkey
-                st.rerun()
-    st.markdown(
-        f'<div style="background:rgba(16,185,129,0.12); border:1px solid rgba(52,211,153,0.36); border-radius:8px; padding:6px 8px; margin-top:6px; font-size:11.6px; font-weight:600; color:#A7F3D0; text-align:center; white-space:nowrap;">{FACILITY_LEGAL_ONE_LINER.get(facility_type, "")}</div>',
-        unsafe_allow_html=True,
-    )
-
-if not is_demo_user:
-    if st.sidebar.button("🔄 구글 시트 데이터 새로고침", use_container_width=True):
-        st.cache_data.clear()
-        st.rerun()
+if is_client_user:
+    facility_type = auth_state.get("type", "노인요양공동생활가정")
+    if facility_type not in FACILITY_LEGAL_ONE_LINER:
+        facility_type = "노인요양공동생활가정"
+else:
+    if "sidebar_facility_type" not in st.session_state or st.session_state["sidebar_facility_type"] not in FACILITY_LEGAL_ONE_LINER:
+        st.session_state["sidebar_facility_type"] = "노인요양공동생활가정"
+    facility_type = st.session_state["sidebar_facility_type"]
 
 fac_fees = df_fees[df_fees["facility_type"] == facility_type]
 nhis_rate = float(fac_fees["nhis_rate"].iloc[0]) if not fac_fees.empty else 0.80
 
 # ==============================================================================
-# [버튼 1] ⚙️ 자체 설정 · 보안 · 가이드
+# [2번째 위치] ⚙️ 자체 설정 · 보안 · 가이드 (expanded=False)
 # ==============================================================================
 with st.sidebar.expander("⚙️ 자체 설정 · 보안 · 가이드", expanded=False):
-    st.caption(f"현재 실행 모드: **{_cur_mode_preview}** (상단 2분할 버튼에서 즉시 전환)")
+    if not is_demo_user:
+        if st.button("🔄 구글 시트 데이터 새로고침", key="btn_refresh_gs_in_settings", use_container_width=True):
+            st.cache_data.clear()
+            st.rerun()
+        st.markdown(
+            '<div style="font-size:11.5px; color:#94a3b8; line-height:1.45; margin:-2px 0 8px 0;">※ 구글 시트 원본에서 직접 내용을 수정했거나, 다른 PC·모바일에서 입력한 최신 데이터를 즉시 화면에 불러올 때 눌러주세요.</div>',
+            unsafe_allow_html=True,
+        )
 
     if is_admin_user:
         st.markdown("---")
-        st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">② 구글 시트 연결 · 고객사 라우팅</div>', unsafe_allow_html=True)
+        st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">① 구글 시트 연결 · 고객사 라우팅</div>', unsafe_allow_html=True)
         _cfg_clients = _get_configured_clients()
         if _cfg_clients:
             _sheet_codes = ["__DEFAULT__"] + sorted(_cfg_clients.keys())
@@ -4578,7 +4536,7 @@ with st.sidebar.expander("⚙️ 자체 설정 · 보안 · 가이드", expanded
                 st.rerun()
 
         st.markdown("---")
-        st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">③ 관리자 비밀번호 변경 · 계정 설정</div>', unsafe_allow_html=True)
+        st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">② 관리자 비밀번호 변경 · 계정 설정</div>', unsafe_allow_html=True)
         _adm_c, _adm_p = _get_admin_credentials()
         st.caption(f"관리자 코드: `{_adm_c}` (영문·숫자·특수문자 조합 가능)")
         with st.form("form_change_admin_pin", clear_on_submit=True):
@@ -4607,7 +4565,7 @@ with st.sidebar.expander("⚙️ 자체 설정 · 보안 · 가이드", expanded
             st.link_button("🔗 Streamlit Cloud Secrets 열기", "https://share.streamlit.io/", use_container_width=True)
 
     st.markdown("---")
-    st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">④ 법정 인건비 의무비율 기준</div>', unsafe_allow_html=True)
+    st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">③ 법정 인건비 의무비율 기준</div>', unsafe_allow_html=True)
     mandatory_ratio_pct = st.number_input(
         f"{facility_type} 의무 지출 비율 (%)",
         min_value=0.0, max_value=100.0,
@@ -4617,10 +4575,61 @@ with st.sidebar.expander("⚙️ 자체 설정 · 보안 · 가이드", expanded
     )
     st.caption("※ 보건복지부 고시 급여비용 대비 직접인건비 지출비율 기준")
     st.markdown("---")
-    st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:4px;">⑤ 원장님 사용 가이드 (FAQ)</div>', unsafe_allow_html=True)
+    st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:4px;">④ 원장님 사용 가이드 (FAQ)</div>', unsafe_allow_html=True)
     if st.button("📖 사용 가이드(FAQ) 열기", key=f"btn_sidebar_faq_{facility_type}", use_container_width=True):
         show_user_guide_faq_dialog()
 
+# ==============================================================================
+# [3번째 위치] 실행 모드 전환 (🟢 실제 / 🟡 가상) — 충분한 상단 여백 확보
+# ==============================================================================
+st.sidebar.markdown('<div style="font-size:12px; font-weight:700; color:#94A3B8; letter-spacing:0.02em; margin:14px 0 4px 0;">실행 모드 전환</div>', unsafe_allow_html=True)
+_m1, _m2 = st.sidebar.columns(2, gap="small")
+with _m1:
+    if st.button(
+        "🟢 실제",
+        key="btn_mode_real",
+        type=("primary" if app_mode.startswith("실제") else "secondary"),
+        use_container_width=True,
+    ):
+        st.session_state["sidebar_app_mode"] = "실제 운영 모드 (구글 시트)"
+        st.rerun()
+with _m2:
+    if st.button(
+        "🟡 가상",
+        key="btn_mode_sim",
+        type=("primary" if not app_mode.startswith("실제") else "secondary"),
+        use_container_width=True,
+    ):
+        st.session_state["sidebar_app_mode"] = "시뮬레이션 모드"
+        st.rerun()
+
+# ==============================================================================
+# [4번째 위치] ✦ 기관 유형 선택 접이식 메뉴 (expanded=False)
+# ==============================================================================
+selected_short_type = FACILITY_SHORT_LABELS.get(facility_type, facility_type)
+with st.sidebar.expander(f"✦ 기관 유형 ({selected_short_type})", expanded=False):
+    with st.container(border=True):
+        if is_client_user:
+            _c_title, _c_sub = next(((t, s) for k, t, s in FACILITY_LIST_ITEMS if k == facility_type), (facility_type, ""))
+            st.markdown(
+                f'<div style="background:rgba(16,185,129,0.20); border:1.5px solid #10b981; border-radius:8px; padding:9px 12px;"><div style="font-size:15px; font-weight:700; color:#6EE7B7;">{html.escape(_c_title)}</div><div style="font-size:11.5px; color:#CBD5E1; margin-top:2px;">{html.escape(_c_sub)} (전용 고정)</div></div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            for fkey, ftitle, fsub in FACILITY_LIST_ITEMS:
+                is_sel = (facility_type == fkey)
+                if st.button(
+                    f"**{ftitle}**  \n{fsub}",
+                    key=f"btn_fac_grid_{fkey}",
+                    type=("primary" if is_sel else "secondary"),
+                    use_container_width=True,
+                ):
+                    st.session_state["sidebar_facility_type"] = fkey
+                    st.rerun()
+        st.markdown(
+            f'<div style="background:rgba(16,185,129,0.12); border:1px solid rgba(52,211,153,0.36); border-radius:8px; padding:6px 8px; margin-top:6px; font-size:11.6px; font-weight:600; color:#A7F3D0; text-align:center; white-space:nowrap;">{FACILITY_LEGAL_ONE_LINER.get(facility_type, "")}</div>',
+            unsafe_allow_html=True,
+        )
 # ==============================================================================
 # [버튼 2] 🏢 기관 정보 및 거래처 불러오기
 # ==============================================================================
@@ -4838,6 +4847,16 @@ with st.sidebar.expander("🎯 등급판정 · 산정기준표", expanded=False)
     )
     if st.button("⚖️ 근거 법령 실시간 조회 (시행령 제7조·법 제15조)", key=f"btn_sb_grade_law_{facility_type}", use_container_width=True):
         show_grade_law_dialog()
+
+# ==============================================================================
+# [맨 하단] 구분선 + 로그아웃 버튼 (실수 방지)
+# ==============================================================================
+st.sidebar.markdown('<div style="margin-top:16px; border-top:1px solid rgba(148,163,184,0.22); padding-top:10px;"></div>', unsafe_allow_html=True)
+if st.sidebar.button("🚪 로그아웃", key="btn_sidebar_logout", use_container_width=True):
+    for _k in ("auth_state", "admin_selected_client_code", "custom_apps_script_url", "edit_b_id", "edit_s_id", "sidebar_app_mode"):
+        st.session_state.pop(_k, None)
+    st.cache_data.clear()
+    st.rerun()
 
 FACILITY_GRADIENTS = {
     "노인요양공동생활가정": "linear-gradient(135deg, #0EA5E9 0%, #10B981 100%)",
