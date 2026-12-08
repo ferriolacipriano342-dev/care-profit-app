@@ -69,6 +69,59 @@ st.markdown(
         padding: 0.35rem 0.7rem 0.7rem 0.7rem !important;
         border-top: 1px solid rgba(42, 52, 71, 0.85) !important;
     }
+    /* 사이드바 1단 버튼 줄바꿈 방지 및 정갈한 타이포그래피 */
+    [data-testid="stSidebar"] button {
+        white-space: nowrap !important;
+        font-size: 13px !important;
+        line-height: 1.4 !important;
+        padding-left: 10px !important;
+        padding-right: 10px !important;
+    }
+    /* 사이드바 글래스모피즘 기관 유형 선택 카드 */
+    [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] {
+        background: linear-gradient(145deg, #111827 0%, #172033 100%) !important;
+        border: 1px solid rgba(52, 211, 153, 0.35) !important;
+        border-radius: 12px !important;
+        padding: 10px 12px !important;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28) !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stRadio"] > div[role="radiogroup"] {
+        gap: 5px !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stRadio"] label {
+        background: rgba(15, 23, 42, 0.55) !important;
+        border: 1px solid rgba(148, 163, 184, 0.16) !important;
+        border-radius: 8px !important;
+        padding: 7px 10px !important;
+        margin: 0 !important;
+        width: 100% !important;
+        transition: all 0.15s ease !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stRadio"] label p {
+        font-size: 12.6px !important;
+        line-height: 1.4 !important;
+        color: #CBD5E1 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {
+        background: rgba(16, 185, 129, 0.15) !important;
+        border-color: #10b981 !important;
+        box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25) !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) p {
+        color: #10b981 !important;
+        font-weight: 700 !important;
+    }
+    /* 사이드바 2단 숫자 입력칸 반듯한 대칭 정렬 */
+    [data-testid="stSidebar"] [data-testid="stNumberInput"] label p {
+        font-size: 12.4px !important;
+        font-weight: 600 !important;
+        color: #CBD5E1 !important;
+        white-space: nowrap !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stNumberInput"] input {
+        font-size: 13px !important;
+        height: 36px !important;
+    }
 
     .block-container {
         padding-top: 3.8rem !important;
@@ -2513,52 +2566,146 @@ ESSENTIAL_ANNEXES_8 = [
 ]
 
 def _build_annex_a4_html(ax, agency_info):
-    ths = "".join(f"<th>{html.escape(h)}</th>" for h in ax["headers"])
-    trs = ""
-    for row in ax["rows"]:
-        tds = "".join(f"<td>{html.escape(str(c))}</td>" for c in row)
-        trs += f"<tr>{tds}</tr>"
+    org_nm = html.escape((agency_info or {}).get("name", "장기요양기관"))
+    org_rep = html.escape((agency_info or {}).get("rep", "-"))
+    org_addr = html.escape((agency_info or {}).get("addr", "-"))
+    org_tel = html.escape((agency_info or {}).get("tel", "-"))
+    today_s = date.today().strftime("%Y년 %m월 %d일")
+    idx_code = ax.get("form_kind", "table")
+
+    if idx_code == "budget_form":
+        # [별지 제1호~제4호 서식] 실제 예산서·결산서 표준 양식 (결재란 + 관·항·목·예산액·전년도예산액·증감·산출기초)
+        body_html = f"""
+        <div class="approval-wrap">
+            <table class="approval-tbl">
+                <tr><th style="width:20%;" rowspan="2">결<br>재</th><th>담당</th><th>사무국장</th><th>시설장(대표)</th></tr>
+                <tr><td></td><td></td><td></td></tr>
+            </table>
+        </div>
+        <h3>[별지 제1호 서식] 사회복지시설 세입 · 세출 예산서 (표준 양식)</h3>
+        <table>
+            <tr><th style="width:18%;">시설명</th><td style="width:32%;">{org_nm}</td><th style="width:18%;">회계연도</th><td style="width:32%;">2026 회계연도</td></tr>
+            <tr><th>대표자(시설장)</th><td>{org_rep}</td><th>작성일자</th><td>{today_s}</td></tr>
+        </table>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:12%;">관</th><th style="width:14%;">항</th><th style="width:16%;">목</th>
+                    <th style="width:13%;">예산액(원)</th><th style="width:13%;">전년도예산액</th><th style="width:11%;">증감(원)</th><th style="width:21%;">산출기초</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td>01 입소자부담금</td><td>110 급여수입</td><td>111 공단부담금</td><td class="num"></td><td class="num"></td><td class="num"></td><td>수가 × 인원 × 일수 × 80~100%</td></tr>
+                <tr><td>01 입소자부담금</td><td>110 급여수입</td><td>112 본인부담금</td><td class="num"></td><td class="num"></td><td class="num"></td><td>급여비용 × 본인부담률</td></tr>
+                <tr><td>01 입소자부담금</td><td>120 비급여수입</td><td>121 식재료비</td><td class="num"></td><td class="num"></td><td class="num"></td><td>1일 식대·간식비 × 일수 (전용금지)</td></tr>
+                <tr class="total-row"><td colspan="3" class="center">세 입 합 계</td><td class="num"></td><td class="num"></td><td class="num"></td><td>세입·세출 총액 일치</td></tr>
+                <tr><td>01 사무비</td><td>110 인건비</td><td>111 급여·수당·퇴직</td><td class="num"></td><td class="num"></td><td class="num"></td><td>직종별 월급여 × 12월 + 퇴직적립</td></tr>
+                <tr><td>01 사무비</td><td>130 운영비</td><td>131 공공요금·수용비</td><td class="num"></td><td class="num"></td><td class="num"></td><td>전기·수도·임차료·차량유지비</td></tr>
+                <tr><td>03 사업비</td><td>310 생계비</td><td>311 식재료비·급식비</td><td class="num"></td><td class="num"></td><td class="num"></td><td>비급여 식재료비 수입 100% 이상</td></tr>
+                <tr><td>04 전출금</td><td>410 기타전출금</td><td>411 기타전출금</td><td class="num"></td><td class="num"></td><td class="num"></td><td>의무인건비 충족·운영위 보고 후</td></tr>
+                <tr class="total-row"><td colspan="3" class="center">세 출 합 계</td><td class="num"></td><td class="num"></td><td class="num"></td><td>예산총칙 및 운영위 회의록 첨부</td></tr>
+            </tbody>
+        </table>
+        """
+    elif idx_code == "donation_form":
+        # [별지 제15호 서식] 후원금 영수증 및 수입·사용결과보고서 실제 양식
+        body_html = f"""
+        <h3>[별지 제15호 서식] 후원금 영수증 (공식 표준 양식)</h3>
+        <table>
+            <tr><th style="width:18%;">발급번호</th><td style="width:32%;">제 2026 - &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 호</td><th style="width:18%;">기부구분</th><td style="width:32%;">□ 지정후원금 &nbsp;&nbsp; □ 비지정후원금</td></tr>
+            <tr><th>기부자 성명(법인명)</th><td></td><th>주민(사업자)등록번호</th><td></td></tr>
+            <tr><th>기부자 주소</th><td colspan="3"></td></tr>
+            <tr><th>기부일자</th><td>2026년 &nbsp;&nbsp; 월 &nbsp;&nbsp; 일</td><th>기부금액 (금품가액)</th><td>일금 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 원정 (₩ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;)</td></tr>
+            <tr><th>기부내용 (품명·수량)</th><td colspan="3"></td></tr>
+        </table>
+        <div class="clause-box" style="text-align:center;">
+            「사회복지법인 및 사회복지시설 재무·회계 규칙」 제41조의4에 따라 위와 같이 후원금을 정히 영수하였음을 증명합니다.<br><br>
+            <strong>{today_s}</strong><br>
+            발급기관: <strong>{org_nm}</strong> &nbsp;|&nbsp; 소재지: {org_addr} &nbsp;|&nbsp; 대표자(시설장): <strong>{org_rep}</strong> (직인)
+        </div>
+        <h3>후원금 수입 및 사용결과 보고서 (결산 첨부 양식)</h3>
+        <table>
+            <thead><tr><th>구분</th><th>전년도 이월액</th><th>당해연도 수입액</th><th>당해연도 사용액</th><th>잔액 (차기이월)</th><th>주요 사용내역</th></tr></thead>
+            <tbody>
+                <tr><td class="center">지정후원금</td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num"></td><td>후원자 지정 용도 100% 집행</td></tr>
+                <tr><td class="center">비지정후원금</td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num"></td><td>입소자 복지·생계비 등 직접사업비</td></tr>
+                <tr class="total-row"><td class="center">합 계</td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num"></td><td>전용계좌 잔액증명서 일치 필수</td></tr>
+            </tbody>
+        </table>
+        """
+    elif idx_code == "paystub_form":
+        # [근로기준법 시행령 제27조의2] 임금명세서 필수 기재사항 및 구성항목 계산방법 표준 서식
+        body_html = f"""
+        <h3>[근로기준법 제48조 · 시행령 제27조의2] 표준 임금명세서 필수 기재 양식</h3>
+        <table>
+            <tr><th style="width:16%;">사업장명</th><td style="width:34%;">{org_nm}</td><th style="width:16%;">지급일</th><td style="width:34%;">2026년 &nbsp;&nbsp; 월 &nbsp;&nbsp; 일</td></tr>
+            <tr><th>성명</th><td></td><th>생년월일 / 직종</th><td> / 요양보호사 등</td></tr>
+            <tr><th>근로일수</th><td>&nbsp;&nbsp; 일</td><th>총 근로시간 / 연장·야간</th><td>&nbsp;&nbsp; 시간 / &nbsp;&nbsp; 시간</td></tr>
+        </table>
+        <table>
+            <thead><tr><th style="width:22%;">지급 항목</th><th style="width:18%;">지급액(원)</th><th style="width:22%;">공제 항목</th><th style="width:18%;">공제액(원)</th><th style="width:20%;">산출식·계산방법</th></tr></thead>
+            <tbody>
+                <tr><td>기본급 (시급 × 시간)</td><td class="num"></td><td>국민연금 (4.5%)</td><td class="num"></td><td>기본시급 × 소정근로시간</td></tr>
+                <tr><td>주휴수당</td><td class="num"></td><td>건강보험 · 장기요양</td><td class="num"></td><td>주 15시간↑ 개근 시 산정</td></tr>
+                <tr><td>연장 · 야간 · 휴일수당</td><td class="num"></td><td>고용보험 (0.9%)</td><td class="num"></td><td>통상시급 × 가산시간 × 1.5</td></tr>
+                <tr><td>연차유급휴가수당</td><td class="num"></td><td>근로소득세 · 지방세</td><td class="num"></td><td>미사용 연차일수 × 통상임금</td></tr>
+                <tr class="total-row"><td>지급 총액 (A)</td><td class="num"></td><td>공제 총액 (B)</td><td class="num"></td><td>실수령액 = (A) - (B)</td></tr>
+            </tbody>
+        </table>
+        """
+    else:
+        ths = "".join(f"<th>{html.escape(h)}</th>" for h in ax["headers"])
+        trs = ""
+        for row in ax["rows"]:
+            tds = "".join(f"<td>{html.escape(str(c))}</td>" for c in row)
+            trs += f"<tr>{tds}</tr>"
+        body_html = f"""
+        <h3>법정 표준 별표 · 기준표 전체 내역</h3>
+        <table><thead><tr>{ths}</tr></thead><tbody>{trs}</tbody></table>
+        """
+
     inner = f"""
     <div class="doc-header">
         <h1 class="doc-title">{html.escape(ax['title'])}</h1>
         <div class="doc-sub">{html.escape(ax['basis'])}</div>
-        <div class="doc-meta"><span>기관명: {html.escape((agency_info or {}).get('name', '-'))}</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>출력일: {date.today().strftime('%Y년 %m월 %d일')}</span></div>
+        <div class="doc-meta"><span>기관명: {org_nm}</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>출력일: {today_s}</span></div>
     </div>
-    <h3>법정 기준 및 실무 적용 요약표</h3>
-    <table><thead><tr>{ths}</tr></thead><tbody>{trs}</tbody></table>
-    <div class="clause-box"><strong>실무·지도점검 핵심 유의사항</strong><br>{html.escape(ax['note'])}</div>
+    {body_html}
+    <div class="clause-box"><strong>실무 · 지도점검 핵심 유의사항</strong><br>{html.escape(ax['note'])}</div>
     """
-    return wrap_a4_html(inner, agency_info=agency_info)
+    html_out = wrap_a4_html(inner, agency_info=agency_info)
+    return html_out.replace("A4 공식 문서 즉시 인쇄 (관공서·보관용)", "🖨️ 현재 별표·서식 A4 인쇄")
 
 def render_accounting_law_tab(agency_info=None):
     # ==========================================================================
-    # 1단: 회계·감사 필수 별표·별지 서식 8선 원클릭 바로가기 (A4 인쇄 포함)
+    # 1단: 회계·감사 필수 별표·별지 서식 8선 원클릭 바로가기 (실제 표준 양식 직접 출력 + A4 인쇄)
     # ==========================================================================
+    ESSENTIAL_ANNEXES_8[2]["form_kind"] = "budget_form"
+    ESSENTIAL_ANNEXES_8[6]["form_kind"] = "donation_form"
+    ESSENTIAL_ANNEXES_8[7]["form_kind"] = "paystub_form"
+
     with st.container(border=True):
-        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">1</span> 회계·감사 필수 별표·별지 서식 8선 원클릭 바로가기</div>', unsafe_allow_html=True)
-        st.caption("※ 원장님 상담 및 지자체 지도점검 대비 핵심 별표·서식을 즉시 확인하고 A4로 바로 출력할 수 있습니다.")
+        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">1</span> 회계·감사 필수 별표·별지 서식 8선 (실제 양식 본문 직접 출력 · A4 인쇄)</div>', unsafe_allow_html=True)
+        st.caption("※ 버튼을 누르면 해당 별표·별지 서식의 실제 표준 양식 본문이 바로 화면에 출력되며, 상단 버튼으로 즉시 A4 인쇄할 수 있습니다.")
         for row_s in (0, 4):
             c8 = st.columns(4)
             for ci, idx8 in enumerate(range(row_s, row_s + 4)):
                 ax_item = ESSENTIAL_ANNEXES_8[idx8]
-                is_sel = (st.session_state.get("law_annex8_idx") == idx8)
+                is_sel = (st.session_state.get("law_annex8_idx", 0) == idx8)
                 with c8[ci]:
                     if st.button(ax_item["btn"], key=f"btn_annex8_{idx8}", type=("primary" if is_sel else "secondary"), use_container_width=True):
                         st.session_state["law_annex8_idx"] = idx8
                         st.rerun()
 
-        sel_ax8 = st.session_state.get("law_annex8_idx")
+        sel_ax8 = st.session_state.get("law_annex8_idx", 0)
         if sel_ax8 is not None and 0 <= sel_ax8 < len(ESSENTIAL_ANNEXES_8):
             ax = ESSENTIAL_ANNEXES_8[sel_ax8]
-            h1, h2 = st.columns([0.72, 0.28], vertical_alignment="center")
+            h1, h2 = st.columns([0.74, 0.26], vertical_alignment="center")
             with h1:
                 st.markdown(f"**{ax['title']}**  \n<span style='color:#94A3B8; font-size:12px;'>근거: {ax['basis']}</span>", unsafe_allow_html=True)
             with h2:
                 st.link_button("🔗 국가법령정보센터 원문 보기", ax["law_url"], use_container_width=True)
-            st.dataframe(pd.DataFrame(ax["rows"], columns=ax["headers"]), hide_index=True, use_container_width=True)
-            st.caption(ax["note"])
-            with st.expander("🖨️ 이 별표·기준표 A4 공식 문서 미리보기 및 즉시 인쇄", expanded=False):
-                components.html(_build_annex_a4_html(ax, agency_info), height=820, scrolling=True)
+            components.html(_build_annex_a4_html(ax, agency_info), height=920, scrolling=True)
 
     # ==========================================================================
     # 2단: 회계·감사 필수 법령·고시 6선 원클릭 실시간 조회 (조문 + 별표단위)
@@ -4253,33 +4400,30 @@ if st.sidebar.button("🚪 로그아웃", key="btn_sidebar_logout", use_containe
     st.cache_data.clear()
     st.rerun()
 
-# 상시 노출 2분할 실행 모드 세그먼트 (원클릭 즉시 전환)
-st.sidebar.markdown('<div style="font-size:11.8px; font-weight:700; color:#94A3B8; margin:4px 0 2px 0;">실행 모드 전환</div>', unsafe_allow_html=True)
-_m1, _m2 = st.sidebar.columns(2)
-with _m1:
-    if st.button(
-        "🟢 실제 운영",
-        key="btn_mode_real",
-        type=("primary" if app_mode.startswith("실제") else "secondary"),
-        use_container_width=True,
-    ):
-        st.session_state["sidebar_app_mode"] = "실제 운영 모드 (구글 시트)"
-        st.rerun()
-with _m2:
-    if st.button(
-        "🟡 시뮬레이션",
-        key="btn_mode_sim",
-        type=("primary" if not app_mode.startswith("실제") else "secondary"),
-        use_container_width=True,
-    ):
-        st.session_state["sidebar_app_mode"] = "시뮬레이션 모드"
-        st.rerun()
+# 상시 노출 1단(전체 폭) 실행 모드 전환 (어색한 줄바꿈 없는 단정한 1단 배치)
+st.sidebar.markdown('<div style="font-size:11.5px; font-weight:700; color:#94A3B8; letter-spacing:0.03em; margin:4px 0 2px 0;">실행 모드 전환</div>', unsafe_allow_html=True)
+if st.sidebar.button(
+    "🟢 실제 운영 모드 (구글 시트)",
+    key="btn_mode_real",
+    type=("primary" if app_mode.startswith("실제") else "secondary"),
+    use_container_width=True,
+):
+    st.session_state["sidebar_app_mode"] = "실제 운영 모드 (구글 시트)"
+    st.rerun()
+if st.sidebar.button(
+    "🟡 시뮬레이션 모드 (가상 테스트)",
+    key="btn_mode_sim",
+    type=("primary" if not app_mode.startswith("실제") else "secondary"),
+    use_container_width=True,
+):
+    st.session_state["sidebar_app_mode"] = "시뮬레이션 모드"
+    st.rerun()
 
 FACILITY_DISPLAY_LABELS = {
-    "노인요양공동생활가정": "노인요양공동생활가정 (9인 이하 소규모 요양원)",
-    "요양원": "요양원 · 노인요양시설 (10인 이상 입소시설)",
-    "주간보호": "주·야간보호센터 (주간보호 · 데이케어)",
-    "방문요양": "방문요양 · 재가복지센터 (가정방문 급여)",
+    "노인요양공동생활가정": "공동생활가정 (9인 이하 소규모)",
+    "요양원": "요양원 · 노인요양시설 (10인 이상)",
+    "주간보호": "주·야간보호센터 (주간보호)",
+    "방문요양": "방문요양 · 재가복지센터",
 }
 FACILITY_LEGAL_ONE_LINER = {
     "노인요양공동생활가정": "📌 정원 9인 이하 입소시설 · 2026년 의무 인건비 비율 64.9%",
@@ -4288,29 +4432,32 @@ FACILITY_LEGAL_ONE_LINER = {
     "방문요양": "📌 가정방문 재가급여 기관 · 2026년 의무 인건비 비율 86.6%",
 }
 
-if is_client_user:
-    facility_type = auth_state.get("type", "노인요양공동생활가정")
-    if facility_type not in ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"]:
-        facility_type = "노인요양공동생활가정"
-    st.sidebar.markdown(
-        f'<div class="sidebar-amt" style="margin:2px 0;">기관 유형: {html.escape(FACILITY_DISPLAY_LABELS[facility_type])} (고정)</div>',
+# 고급 글래스모피즘 다크 카드: 기관 유형 선택 박스
+with st.sidebar.container(border=True):
+    st.markdown('<div style="font-size:12px; font-weight:800; color:#F5D08A; letter-spacing:0.02em; margin-bottom:4px;">✦ 기관 유형 선택</div>', unsafe_allow_html=True)
+    if is_client_user:
+        facility_type = auth_state.get("type", "노인요양공동생활가정")
+        if facility_type not in ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"]:
+            facility_type = "노인요양공동생활가정"
+        st.markdown(
+            f'<div style="background:rgba(16,185,129,0.15); border:1px solid #10b981; border-radius:8px; padding:7px 10px; font-size:12.8px; font-weight:700; color:#10b981;">{html.escape(FACILITY_DISPLAY_LABELS[facility_type])} (전용 고정)</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        facility_type = st.radio(
+            "기관 유형 선택",
+            ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"],
+            format_func=lambda x: FACILITY_DISPLAY_LABELS.get(x, x),
+            key="sidebar_facility_type",
+            label_visibility="collapsed",
+        )
+    st.markdown(
+        f'<div style="background:rgba(16,185,129,0.11); border:1px solid rgba(52,211,153,0.34); border-radius:8px; padding:6px 9px; margin-top:4px; font-size:11.4px; color:#A7F3D0; line-height:1.45;">{FACILITY_LEGAL_ONE_LINER.get(facility_type, "")}</div>',
         unsafe_allow_html=True,
     )
-else:
-    facility_type = st.sidebar.radio(
-        "기관 유형 선택",
-        ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"],
-        format_func=lambda x: FACILITY_DISPLAY_LABELS.get(x, x),
-        key="sidebar_facility_type",
-    )
-
-st.sidebar.markdown(
-    f'<div style="background:rgba(16,185,129,0.10); border:1px solid rgba(52,211,153,0.32); border-radius:8px; padding:6px 9px; margin:2px 0 4px 0; font-size:11.3px; color:#A7F3D0; line-height:1.45;">{FACILITY_LEGAL_ONE_LINER.get(facility_type, "")}</div>',
-    unsafe_allow_html=True,
-)
 
 if not is_demo_user:
-    if st.sidebar.button("🔄 구글 시트 최신 데이터 새로고침", use_container_width=True):
+    if st.sidebar.button("🔄 구글 시트 데이터 새로고침", use_container_width=True):
         st.cache_data.clear()
         st.rerun()
 
@@ -4524,7 +4671,7 @@ else:
         )
         grade_counts = {}
         for gi in range(0, len(grade_keys), 2):
-            gcols = st.columns(2)
+            gcols = st.columns(2, gap="small")
             for gj, gname in enumerate(grade_keys[gi:gi + 2]):
                 with gcols[gj]:
                     short_lbl = "인지지원" if gname == "인지지원등급" else gname
