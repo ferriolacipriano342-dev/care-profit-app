@@ -3742,7 +3742,332 @@ def _render_core_briefing_card(chip_key, agency_info=None, on_close_callback=Non
             components.html(_build_core_briefing_a4_html(chip_key, agency_info=agency_info), height=880, scrolling=True)
 
 
-def render_accounting_law_tab(agency_info=None):
+AI_CONSULT_DISCLAIMER = "※ 본 AI 자문 안내는 실무 참고용이며, 구체적인 현지조사 소명 및 행정처분 대응은 케어인사이트 컨설팅 정식 자문을 권장합니다."
+
+AI_RECOMMENDED_QUESTIONS = [
+    ("📊 현재 우리 기관 인건비 비율·수익 진단", "현재 우리 기관의 월 총매출, 급여매출, 비급여매출, 인건비, 법정 인건비 의무비율(충족/미달 및 과부족액), 대표자 시설장 겸직 여부를 바탕으로 재무·인건비 현황을 정밀 진단하고 개선 방안을 제시해 주세요."),
+    ("💰 기타전출금 적법 집행·예산 편성 절차", "우리 기관 유형과 현재 인건비 의무비율·예상 순수익을 기준으로 기타전출금 적법 집행 가능 여부, 보건복지부 재무·회계 규칙 매뉴얼의 3대 선결 요건과 예산 편성·집행 4단계 절차를 안내해 주세요."),
+    ("👨‍👩‍👧 가족·자녀 채용 및 겸직 시 공단 점검 포인트", "대표자의 자녀나 가족(특수관계인)을 시설장 또는 요양보호사·사회복지사·간호조무사로 채용하거나 겸직할 때 법정 인건비 인정 기준과 건보공단 현지조사 핵심 점검·증빙 포인트를 정리해 주세요."),
+    ("📋 지자체·건보공단 현지조사 대비 필수 체크리스트", "우리 기관 유형 기준으로 지자체 지도점검 및 건강보험공단 현지조사 시 부당이득 환수·업무정지를 예방하기 위해 매월 반드시 점검해야 할 회계·인력·급여제공 필수 체크리스트를 정리해 주세요."),
+]
+
+def _get_gemini_api_key():
+    import os
+    key = ""
+    try:
+        key = str(st.secrets.get("GEMINI_API_KEY", "") or "").strip()
+    except Exception:
+        key = ""
+    if not key:
+        key = str(os.environ.get("GEMINI_API_KEY", "") or "").strip()
+    return key
+
+def _build_ai_system_prompt(ai_ctx):
+    c = ai_ctx or {}
+    org_nm = str(c.get("agency_name") or "장기요양기관")
+    fac_type = str(c.get("facility_type") or "노인요양공동생활가정")
+    cur_n = int(c.get("current_n") or 0)
+    tot_rev = int(c.get("total_revenue") or 0)
+    care_rev = int(c.get("total_care_revenue") or 0)
+    non_cov = int(c.get("non_covered_revenue") or 0)
+    tot_lab = int(c.get("total_labor_cost") or 0)
+    dir_lab = int(c.get("direct_labor_cost") or 0)
+    dir_ratio = float(c.get("direct_ratio_val") or 0.0)
+    mand_ratio = float(c.get("mandatory_ratio_pct") or 0.0)
+    req_amt = int(c.get("required_amt") or 0)
+    diff_amt = int(c.get("diff_amt") or 0)
+    net_prof = int(c.get("net_profit") or 0)
+    owner_conc = bool(c.get("owner_concurrent", False))
+    dir_pay = int(c.get("director_gross_pay") or 0)
+    ratio_state = f"충족 (여유액 +{diff_amt:,}원)" if diff_amt >= 0 else f"미달 (부족액 {diff_amt:,}원)"
+
+    return f"""당신은 대한민국 노인장기요양기관의 회계·노무·감사·현지조사 대응을 전담하는 '케어인사이트(Care Insight) 컨설팅' 수석 전문 컨설턴트입니다.
+
+[현재 상담 기관 실시간 현황 데이터]
+- 기관명: {org_nm}
+- 기관유형: {fac_type} (현재 수급자 현원: {cur_n}명)
+- 월 총매출 (비급여·가산 포함): {tot_rev:,}원
+- 월 순수 장기요양급여매출: {care_rev:,}원
+- 월 비급여매출 (식대·간식비 등): {non_cov:,}원
+- 월 전체 총인건비: {tot_lab:,}원 (공단 인정 직접인건비: {dir_lab:,}원)
+- 법정 인건비 의무비율: 현재 {dir_ratio:.1f}% vs 법정 기준 {mand_ratio:.1f}% → {ratio_state} (의무 기준액 {req_amt:,}원)
+- 월 예상 순수익: {net_prof:,}원
+- 대표자 시설장 겸직 여부: {"겸직 (시설장 급여 포함: 월 " + f"{dir_pay:,}원)" if owner_conc else "시설장 급여 제외 설정"}
+
+[필수 답변 작성 규칙]
+1. 어조: 장기요양 회계·노무·감사 전문 컨설턴트의 정중하고 단정한 격식체(합쇼체)를 사용하십시오. 내부 메모성 표현이나 구어체를 절대 사용하지 마십시오.
+2. 출력 구조: 반드시 아래 3개 소제목 순서의 구조화된 보고서 형식으로 작성하십시오.
+   ### [1. 핵심 결론 요약]
+   ### [2. 관련 법령·고시 근거]
+   ### [3. 해당 기관 실무 조치사항]
+3. 정확성: 「노인장기요양보험법」, 「사회복지법인 및 사회복지시설 재무·회계 규칙」, 「장기요양기관 재무·회계 규칙」 별표 2, 보건복지부 「장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시」 제11조의2 등 검증된 현행 기준만 인용하고 불확실한 추측이나 존재하지 않는 조문 번호를 지어내지 마십시오.
+4. 기관 맞춤형 수치 반영: 위 [현재 상담 기관 실시간 현황 데이터]의 구체적인 금액과 비율을 인용하여 실무적으로 바로 실행 가능한 자문을 제공하십시오.
+"""
+
+def _call_gemini_consult(question, ai_ctx, history=None):
+    api_key = _get_gemini_api_key()
+    if not api_key:
+        raise RuntimeError("MISSING_GEMINI_API_KEY")
+
+    sys_prompt = _build_ai_system_prompt(ai_ctx)
+    recent_turns = (history or [])[-4:]
+    prompt_parts = []
+    if recent_turns:
+        prompt_parts.append("[이전 상담 요약]")
+        for h in recent_turns:
+            prompt_parts.append(f"Q: {h['q']}\nA: {h['a'][:500]}")
+    prompt_parts.append(f"[현재 자문 질문]\n{question}")
+    full_user_prompt = "\n\n".join(prompt_parts)
+
+    models_to_try = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-2.0-flash"]
+    last_err = None
+
+    # 1) google-genai SDK 우선 시도 (설치된 경우)
+    try:
+        from google import genai
+        from google.genai import types as genai_types
+        client = genai.Client(api_key=api_key)
+        for m_name in models_to_try:
+            try:
+                resp = client.models.generate_content(
+                    model=m_name,
+                    contents=full_user_prompt,
+                    config=genai_types.GenerateContentConfig(
+                        system_instruction=sys_prompt,
+                        temperature=0.25,
+                    ),
+                )
+                txt = getattr(resp, "text", None) or ""
+                if txt.strip():
+                    return txt.strip(), m_name
+            except Exception as e:
+                last_err = e
+    except ImportError:
+        pass
+    except Exception as e:
+        last_err = e
+
+    # 2) google-generativeai 구 SDK 시도 (설치된 경우)
+    try:
+        import google.generativeai as old_genai
+        old_genai.configure(api_key=api_key)
+        for m_name in models_to_try:
+            try:
+                mdl = old_genai.GenerativeModel(model_name=m_name, system_instruction=sys_prompt)
+                resp = mdl.generate_content(full_user_prompt)
+                txt = getattr(resp, "text", None) or ""
+                if txt.strip():
+                    return txt.strip(), m_name
+            except Exception as e:
+                last_err = e
+    except ImportError:
+        pass
+    except Exception as e:
+        last_err = e
+
+    # 3) 표준 Gemini REST API 폴백 (requests 사용 — 추가 패키지 불필요)
+    for m_name in models_to_try:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent?key={api_key}"
+            payload = {
+                "system_instruction": {"parts": [{"text": sys_prompt}]},
+                "contents": [{"role": "user", "parts": [{"text": full_user_prompt}]}],
+                "generationConfig": {"temperature": 0.25, "maxOutputTokens": 2048},
+            }
+            r = requests.post(url, json=payload, timeout=30)
+            if r.status_code == 200:
+                j = r.json()
+                cands = j.get("candidates") or []
+                if cands:
+                    parts = (cands[0].get("content") or {}).get("parts") or []
+                    txt = "".join(str(p.get("text", "")) for p in parts).strip()
+                    if txt:
+                        return txt, m_name
+            else:
+                last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:180]}")
+        except Exception as e:
+            last_err = e
+
+    raise RuntimeError(f"Gemini API 호출에 실패했습니다: {last_err}")
+
+def _build_ai_consult_a4_html(qa_list, ai_ctx):
+    c = ai_ctx or {}
+    agency_info = c.get("agency_info") or {"name": c.get("agency_name") or "장기요양기관"}
+    org_nm = html.escape(str(c.get("agency_name") or agency_info.get("name") or "장기요양기관"))
+    fac_type = html.escape(str(c.get("facility_type") or ""))
+    today_s = date.today().strftime("%Y년 %m월 %d일")
+    dir_ratio = float(c.get("direct_ratio_val") or 0.0)
+    mand_ratio = float(c.get("mandatory_ratio_pct") or 0.0)
+    tot_rev = int(c.get("total_revenue") or 0)
+    tot_lab = int(c.get("total_labor_cost") or 0)
+
+    def _md_to_simple_html(md_txt):
+        lines = str(md_txt or "").splitlines()
+        out = []
+        for ln in lines:
+            s = ln.strip()
+            if not s:
+                out.append("<div style='height:5px;'></div>")
+                continue
+            esc = html.escape(s)
+            esc = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", esc)
+            if s.startswith("### "):
+                out.append(f"<h4 style='margin:9px 0 4px 0; color:#0F2942; font-size:10.5pt; border-left:3.5px solid #1F4E78; padding-left:7px;'>{esc[4:]}</h4>")
+            elif s.startswith("## "):
+                out.append(f"<h4 style='margin:9px 0 4px 0; color:#0F2942; font-size:11pt;'>{esc[3:]}</h4>")
+            elif s.startswith("- ") or s.startswith("* "):
+                out.append(f"<div style='margin:2px 0 2px 10px;'>• {esc[2:]}</div>")
+            else:
+                out.append(f"<div style='margin:2px 0;'>{esc}</div>")
+        return "".join(out)
+
+    qa_blocks = ""
+    for idx_q, qa in enumerate(qa_list, 1):
+        qa_blocks += f"""
+        <div class="print-box">
+            <h3>자문 질의 {idx_q}. {html.escape(qa['q'])}</h3>
+            <div class="clause-box">{_md_to_simple_html(qa['a'])}</div>
+        </div>
+        """
+
+    inner = f"""
+    <div class="doc-header">
+        <h1 class="doc-title" style="font-size:clamp(16px, 1.75vw, 20px); white-space:nowrap; letter-spacing:-0.6px;">케어인사이트 AI 장기요양 실무 자문 보고서</h1>
+        <div class="doc-sub">노인장기요양기관 회계 · 노무 · 감사 맞춤형 자문 리포트</div>
+        <div class="doc-meta"><span>기관명: {org_nm} ({fac_type})</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>출력일: {today_s}</span></div>
+    </div>
+    <div class="print-box">
+        <h3>기관 실시간 현황 요약 (자문 기준 시점)</h3>
+        <table>
+            <tr>
+                <th style="width:20%;">기관명 / 유형</th>
+                <td style="width:30%;"><strong>{org_nm}</strong> ({fac_type})</td>
+                <th style="width:20%;">월 총매출 / 총인건비</th>
+                <td style="width:30%;">{tot_rev:,}원 / {tot_lab:,}원</td>
+            </tr>
+            <tr>
+                <th>법정 인건비 비율</th>
+                <td><strong>{dir_ratio:.1f}%</strong> (의무 기준 {mand_ratio:.1f}%)</td>
+                <th>시설장 겸직 설정</th>
+                <td>{'겸직 (시설장 급여 포함)' if c.get('owner_concurrent') else '시설장 급여 제외'}</td>
+            </tr>
+        </table>
+    </div>
+    {qa_blocks}
+    <div class="footer-note">{html.escape(AI_CONSULT_DISCLAIMER)}</div>
+    """
+    html_out = wrap_a4_html(inner, agency_info=agency_info, override_name=str(c.get("agency_name") or ""))
+    return html_out.replace("A4 공식 문서 즉시 인쇄 (관공서·보관용)", "🖨️ 자문 보고서 A4 즉시 인쇄")
+
+@st.dialog("✦ 케어인사이트 AI 장기요양 실무 자문", width="large")
+def show_ai_consult_dialog(ai_ctx):
+    c = ai_ctx or {}
+    if "ai_consult_history" not in st.session_state:
+        st.session_state["ai_consult_history"] = []
+    if "ai_consult_show_a4" not in st.session_state:
+        st.session_state["ai_consult_show_a4"] = False
+
+    dir_ratio = float(c.get("direct_ratio_val") or 0.0)
+    mand_ratio = float(c.get("mandatory_ratio_pct") or 0.0)
+    diff_amt = int(c.get("diff_amt") or 0)
+    ratio_badge = (
+        f"<span style='color:#6EE7B7; font-weight:700;'>충족 (+{diff_amt:,}원)</span>"
+        if diff_amt >= 0 else
+        f"<span style='color:#FCA5A5; font-weight:700;'>미달 ({diff_amt:,}원)</span>"
+    )
+    st.markdown(
+        f"""
+        <div style="background:linear-gradient(135deg,#0f172a,#14262b); border:1px solid rgba(52,211,153,0.4); border-radius:10px; padding:10px 14px; margin-bottom:10px; font-size:12.5px; color:#E2E8F0; line-height:1.55;">
+            <b style="color:#F5D08A;">🏥 실시간 연동 기관:</b> <b>{html.escape(str(c.get('agency_name') or '-'))}</b> ({html.escape(str(c.get('facility_type') or '-'))})
+            &nbsp;|&nbsp; 월 총매출 <b>{int(c.get('total_revenue') or 0):,}원</b>
+            &nbsp;|&nbsp; 법정 인건비 <b>{dir_ratio:.1f}%</b> / 기준 {mand_ratio:.1f}% ({ratio_badge})
+            &nbsp;|&nbsp; 시설장 겸직: <b>{'급여 포함' if c.get('owner_concurrent') else '급여 제외'}</b>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    api_key = _get_gemini_api_key()
+    if not api_key:
+        st.info(
+            "🔑 **Gemini API 키가 아직 등록되지 않았습니다.**\n\n"
+            "`Streamlit Cloud > Settings > Secrets`에 `GEMINI_API_KEY`를 등록하면 AI 실무 자문이 활성화됩니다.\n\n"
+            "```toml\nGEMINI_API_KEY = \"여기에_발급받은_Gemini_API_키_입력\"\n```"
+        )
+        return
+
+    st.caption("💡 아래 추천 실무 질문을 클릭하거나 하단 입력창에 자유롭게 질문하시면, 현재 기관 수치를 반영한 전문가 보고서형 답변을 생성합니다.")
+
+    triggered_q = None
+    for row_s in (0, 2):
+        qcols = st.columns(2)
+        for ci, idx_q in enumerate(range(row_s, row_s + 2)):
+            btn_lbl, full_q = AI_RECOMMENDED_QUESTIONS[idx_q]
+            with qcols[ci]:
+                if st.button(btn_lbl, key=f"ai_rec_q_{idx_q}", use_container_width=True):
+                    triggered_q = full_q
+
+    with st.form("ai_consult_input_form", clear_on_submit=True):
+        fc1, fc2 = st.columns([0.80, 0.20], vertical_alignment="bottom")
+        with fc1:
+            user_q = st.text_input(
+                "자유 질문 입력",
+                placeholder="예: 현재 인건비 비율 미달액을 해소하려면 수당을 얼마 올려야 할까요?",
+                label_visibility="collapsed",
+            )
+        with fc2:
+            send_clicked = st.form_submit_button("질문 전송", type="primary", use_container_width=True)
+    if send_clicked and user_q.strip():
+        triggered_q = user_q.strip()
+
+    if triggered_q:
+        with st.spinner("✦ 케어인사이트 AI 수석 컨설턴트가 우리 기관 수치와 현행 법령을 분석 중입니다..."):
+            try:
+                ans_txt, used_model = _call_gemini_consult(triggered_q, c, st.session_state["ai_consult_history"])
+                st.session_state["ai_consult_history"].append({
+                    "q": triggered_q,
+                    "a": ans_txt,
+                    "model": used_model,
+                    "ts": datetime.now().strftime("%H:%M"),
+                })
+                st.session_state["ai_consult_show_a4"] = False
+            except Exception as e:
+                st.error(f"AI 자문 응답을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요. ({e})")
+
+    hist = st.session_state.get("ai_consult_history") or []
+    if hist:
+        act1, act2, act3 = st.columns([0.52, 0.28, 0.20], vertical_alignment="center")
+        with act1:
+            st.markdown(f"**📑 AI 실무 자문 내역 ({len(hist)}건)**")
+        with act2:
+            is_a4_open = bool(st.session_state.get("ai_consult_show_a4", False))
+            if st.button(
+                "🖨️ A4 미리보기 닫기" if is_a4_open else "🖨️ 자문 결과 A4 인쇄",
+                key="btn_ai_consult_a4",
+                type=("primary" if is_a4_open else "secondary"),
+                use_container_width=True,
+            ):
+                st.session_state["ai_consult_show_a4"] = not is_a4_open
+        with act3:
+            if st.button("🗑️ 대화 초기화", key="btn_ai_consult_clear", use_container_width=True):
+                st.session_state["ai_consult_history"] = []
+                st.session_state["ai_consult_show_a4"] = False
+                hist = []
+
+        if st.session_state.get("ai_consult_show_a4", False) and hist:
+            components.html(_build_ai_consult_a4_html(hist, c), height=640, scrolling=True)
+
+        for idx_h, qa in enumerate(reversed(hist)):
+            with st.container(border=True):
+                st.markdown(f"**Q. {qa['q']}**  <span style='color:#94A3B8; font-size:11.5px;'>({qa.get('ts', '')} · {qa.get('model', 'gemini')})</span>", unsafe_allow_html=True)
+                st.markdown(qa["a"])
+                st.markdown(
+                    f"<div style='margin-top:8px; padding-top:6px; border-top:1px dashed rgba(148,163,184,0.3); font-size:11.5px; color:#94A3B8;'>{AI_CONSULT_DISCLAIMER}</div>",
+                    unsafe_allow_html=True,
+                )
+
+
+def render_accounting_law_tab(agency_info=None, ai_ctx=None):
     ESSENTIAL_ANNEXES_8[2]["form_kind"] = "budget_form"
     ESSENTIAL_ANNEXES_8[6]["form_kind"] = "donation_form"
     ESSENTIAL_ANNEXES_8[7]["form_kind"] = "paystub_form"
@@ -3798,10 +4123,18 @@ def render_accounting_law_tab(agency_info=None):
     # [상단 메인] 🔍 국가 법령 · 판례 통합 검색기 (원클릭 핵심 브리핑 6선 + 상위 5건 정밀 검색)
     # ==========================================================================
     with st.container(border=True):
-        th1, th2 = st.columns([0.80, 0.20], vertical_alignment="center")
+        th1, th2, th3 = st.columns([0.62, 0.19, 0.19], vertical_alignment="center")
         with th1:
             st.markdown('<div class="section-title" style="margin-bottom:4px;"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">🔍</span> 국가 법령 · 판례 통합 검색기</div>', unsafe_allow_html=True)
         with th2:
+            if st.button(
+                "✦ AI 실무 자문",
+                key="btn_open_ai_consult_law_tab",
+                type="primary",
+                use_container_width=True,
+            ):
+                show_ai_consult_dialog(ai_ctx or st.session_state.get("live_ai_context") or {"agency_info": agency_info, "agency_name": (agency_info or {}).get("name", "")})
+        with th3:
             st.button(
                 "↩️ 검색 초기화",
                 key="btn_reset_law_search_top",
@@ -3822,7 +4155,11 @@ def render_accounting_law_tab(agency_info=None):
             """
             <style>
             .st-key-btn_reset_law_search_top button,
-            .st-key-btn_reset_law_search_top button p {
+            .st-key-btn_reset_law_search_top button p,
+            .st-key-btn_open_ai_consult_law_tab button,
+            .st-key-btn_open_ai_consult_law_tab button p,
+            .st-key-btn_open_ai_consult_top button,
+            .st-key-btn_open_ai_consult_top button p {
                 white-space: nowrap !important;
             }
             .law-chip-row-marker + div [data-testid="stButton"] button,
@@ -6507,6 +6844,10 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+_ai_top_sp, _ai_top_btn = st.columns([0.82, 0.18])
+with _ai_top_btn:
+    if st.button("✦ AI 실무 자문", key="btn_open_ai_consult_top", type="primary", use_container_width=True):
+        st.session_state["open_ai_consult_modal"] = True
 if facility_type == "방문요양":
     tab1, tab2, tab3, tab4, tab_home, tab_audit, tab_forms, tab_law = st.tabs(["◈ 손익 대시보드", "▤ 수지분석 리포트", "＋ 수급자·종사자 등록/수정", "◷ 월별 마감 및 추이", "₩ 방문요양 보수·퇴직금", "❖ 감사 대비 체크리스트", "✦ 실무서식", "⚖ 회계·장기요양 법령"])
 else:
@@ -7164,8 +7505,32 @@ with tab_forms:
         total_care_revenue=total_care_revenue, direct_labor_cost=direct_labor_cost,
     )
 
+_req_labor_amt = int(round_half_up(total_care_revenue * (mandatory_ratio_pct / 100.0))) if total_care_revenue > 0 else 0
+_live_ai_ctx = {
+    "agency_info": agency_info,
+    "agency_name": agency_info.get("name", ""),
+    "facility_type": facility_type,
+    "current_n": int(current_n),
+    "total_revenue": int(total_revenue),
+    "total_care_revenue": int(total_care_revenue),
+    "non_covered_revenue": int(non_covered_revenue),
+    "total_labor_cost": int(total_labor_cost),
+    "direct_labor_cost": int(direct_labor_cost),
+    "direct_ratio_val": float(direct_ratio_val),
+    "mandatory_ratio_pct": float(mandatory_ratio_pct),
+    "required_amt": _req_labor_amt,
+    "diff_amt": int(direct_labor_cost) - _req_labor_amt,
+    "net_profit": int(net_profit),
+    "owner_concurrent": bool(owner_concurrent),
+    "director_gross_pay": int(director_gross_pay),
+}
+st.session_state["live_ai_context"] = _live_ai_ctx
+
 with tab_law:
-    render_accounting_law_tab(agency_info=agency_info)
+    render_accounting_law_tab(agency_info=agency_info, ai_ctx=_live_ai_ctx)
+
+if st.session_state.pop("open_ai_consult_modal", False):
+    show_ai_consult_dialog(_live_ai_ctx)
 
 st.markdown(
     f"""
