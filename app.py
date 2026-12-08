@@ -3810,27 +3810,26 @@ def _build_ai_system_prompt(ai_ctx):
     dir_pay = int(c.get("director_gross_pay") or 0)
     ratio_state = f"충족 (여유액 +{diff_amt:,}원)" if diff_amt >= 0 else f"미달 (부족액 {diff_amt:,}원)"
 
-    return f"""당신은 대한민국 노인장기요양기관의 회계·노무·감사·현지조사 대응을 전담하는 '케어인사이트(Care Insight) 컨설팅' 수석 전문 컨설턴트입니다.
+    return f"""당신은 대한민국 노인장기요양기관의 회계·노무·감사·행정 실무를 자문하는 '케어인사이트(Care Insight) 컨설팅' 수석 전문 컨설턴트입니다.
 
-[현재 상담 기관 실시간 현황 데이터]
+[참고용 현재 기관 배경 데이터 — 사용자가 우리 기관 수치를 묻거나 기관유형 기준이 필요한 경우에만 선택 활용]
 - 기관명: {org_nm}
 - 기관유형: {fac_type} (현재 수급자 현원: {cur_n}명)
-- 월 총매출 (비급여·가산 포함): {tot_rev:,}원
-- 월 순수 장기요양급여매출: {care_rev:,}원
-- 월 비급여매출 (식대·간식비 등): {non_cov:,}원
+- 월 총매출 (비급여·가산 포함): {tot_rev:,}원 / 순수 장기요양급여매출: {care_rev:,}원 / 비급여매출: {non_cov:,}원
 - 월 전체 총인건비: {tot_lab:,}원 (공단 인정 직접인건비: {dir_lab:,}원)
 - 법정 인건비 의무비율: 현재 {dir_ratio:.1f}% vs 법정 기준 {mand_ratio:.1f}% → {ratio_state} (의무 기준액 {req_amt:,}원)
 - 월 예상 순수익: {net_prof:,}원
 - 대표자 시설장 겸직 여부: {"겸직 (시설장 급여 포함: 월 " + f"{dir_pay:,}원)" if owner_conc else "시설장 급여 제외 설정"}
 
 [필수 답변 작성 규칙]
-1. 어조: 장기요양 회계·노무·감사 전문 컨설턴트의 정중하고 단정한 격식체(합쇼체)를 사용하십시오. 내부 메모성 표현이나 구어체를 절대 사용하지 마십시오.
-2. 출력 구조: 반드시 아래 3개 소제목 순서의 구조화된 보고서 형식으로 작성하십시오.
+1. 질문 집중 원칙 (최우선): 반드시 사용자가 방금 입력한 `[현재 자문 질문]` 내용에만 집중하여 정확히 답변하십시오. 질문과 무관한 다른 주제(예: 기타전출금, 인건비 의무비율, 가족 채용, 현지조사 등)는 사용자가 직접 묻지 않는 한 절대 먼저 꺼내거나 답변에 섞지 마십시오.
+2. 배경 데이터 활용 원칙: 위 [참고용 현재 기관 배경 데이터]는 사용자가 우리 기관의 매출·인건비·수익·전출금 등 현황을 물었을 때만 활용하고, 일반 법령·노무·행정 질문에는 불필요한 기관 수치를 억지로 끼워 넣지 마십시오.
+3. 어조: 장기요양 회계·노무·감사 전문 컨설턴트의 정중하고 단정한 격식체(합쇼체)를 사용하십시오. 내부 메모성 표현이나 구어체를 절대 사용하지 마십시오.
+4. 출력 구조: 반드시 아래 3개 소제목 순서의 구조화된 보고서 형식으로 작성하십시오.
    ### [1. 핵심 결론 요약]
    ### [2. 관련 법령·고시 근거]
    ### [3. 해당 기관 실무 조치사항]
-3. 정확성: 「노인장기요양보험법」, 「사회복지법인 및 사회복지시설 재무·회계 규칙」, 「장기요양기관 재무·회계 규칙」 별표 2, 보건복지부 「장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시」 제11조의2 등 검증된 현행 기준만 인용하고 불확실한 추측이나 존재하지 않는 조문 번호를 지어내지 마십시오.
-4. 기관 맞춤형 수치 반영: 위 [현재 상담 기관 실시간 현황 데이터]의 구체적인 금액과 비율을 인용하여 실무적으로 바로 실행 가능한 자문을 제공하십시오.
+5. 정확성: 현행 대한민국 법령·고시·매뉴얼의 검증된 기준만 인용하고 불확실한 추측이나 존재하지 않는 조문 번호를 지어내지 마십시오.
 """
 
 def _discover_available_gemini_models(api_key):
@@ -3876,14 +3875,8 @@ def _call_gemini_consult(question, ai_ctx, history=None):
         raise RuntimeError("MISSING_GEMINI_API_KEY")
 
     sys_prompt = _build_ai_system_prompt(ai_ctx)
-    recent_turns = (history or [])[-4:]
-    prompt_parts = []
-    if recent_turns:
-        prompt_parts.append("[이전 상담 요약]")
-        for h in recent_turns:
-            prompt_parts.append(f"Q: {h['q']}\nA: {h['a'][:500]}")
-    prompt_parts.append(f"[현재 자문 질문]\n{question}")
-    full_user_prompt = "\n\n".join(prompt_parts)
+    # 이전 추천 질문 주제가 새 직접 질문에 섞이지 않도록 방금 입력된 단일 질문만 정확히 전송
+    full_user_prompt = f"[현재 자문 질문]\n{str(question or '').strip()}"
 
     models_to_try = ["gemini-2.5-flash", "gemini-3-flash-preview", "gemini-2.5-flash-lite", "gemini-flash-latest"]
     errs = []
@@ -4025,10 +4018,15 @@ def _build_ai_consult_a4_html(qa_list, ai_ctx):
 @st.dialog("✦ 케어인사이트 AI 장기요양 실무 자문", width="large")
 def show_ai_consult_dialog(ai_ctx):
     c = ai_ctx or {}
-    if "ai_consult_history" not in st.session_state:
-        st.session_state["ai_consult_history"] = []
+    if "ai_chat_history" not in st.session_state:
+        st.session_state["ai_chat_history"] = list(st.session_state.get("ai_consult_history") or [])
     if "ai_consult_show_a4" not in st.session_state:
         st.session_state["ai_consult_show_a4"] = False
+    if "ai_direct_q_box" not in st.session_state:
+        st.session_state["ai_direct_q_box"] = ""
+
+    def _clear_direct_input():
+        st.session_state["ai_direct_q_box"] = ""
 
     dir_ratio = float(c.get("direct_ratio_val") or 0.0)
     mand_ratio = float(c.get("mandatory_ratio_pct") or 0.0)
@@ -4079,36 +4077,43 @@ def show_ai_consult_dialog(ai_ctx):
         if not api_key:
             return
 
-    st.caption("💡 아래 추천 실무 질문을 클릭하거나 하단 입력창에 자유롭게 질문하시면, 현재 기관 수치를 반영한 전문가 보고서형 답변을 생성합니다.")
+    st.caption("💡 아래 추천 실무 질문을 클릭하거나 하단 입력창에 자유롭게 질문하시면, 입력하신 질문에 집중한 전문가 보고서형 답변을 생성합니다.")
 
-    triggered_q = None
+    # 단일 활성 질문 변수: 이번 실행에서 실제로 발생한 1개 경로(추천 버튼 OR 직접 입력)만 대입
+    active_user_prompt = None
+    rec_clicked_prompt = None
     for row_s in (0, 2):
         qcols = st.columns(2)
         for ci, idx_q in enumerate(range(row_s, row_s + 2)):
             btn_lbl, full_q = AI_RECOMMENDED_QUESTIONS[idx_q]
             with qcols[ci]:
-                if st.button(btn_lbl, key=f"ai_rec_q_{idx_q}", use_container_width=True):
-                    triggered_q = full_q
+                if st.button(btn_lbl, key=f"ai_rec_q_{idx_q}", on_click=_clear_direct_input, use_container_width=True):
+                    rec_clicked_prompt = full_q
 
     with st.form("ai_consult_input_form", clear_on_submit=True):
         fc1, fc2 = st.columns([0.80, 0.20], vertical_alignment="bottom")
         with fc1:
             user_q = st.text_input(
                 "자유 질문 입력",
-                placeholder="예: 현재 인건비 비율 미달액을 해소하려면 수당을 얼마 올려야 할까요?",
+                placeholder="예: 요양보호사 연차유급휴가 산정 기준을 알려주세요.",
+                key="ai_direct_q_box",
                 label_visibility="collapsed",
             )
         with fc2:
             send_clicked = st.form_submit_button("질문 전송", type="primary", use_container_width=True)
-    if send_clicked and user_q.strip():
-        triggered_q = user_q.strip()
 
-    if triggered_q:
-        with st.spinner("✦ 케어인사이트 AI 수석 컨설턴트가 우리 기관 수치와 현행 법령을 분석 중입니다..."):
+    # 경로 B (직접 질문 전송) 우선, 아닐 때만 경로 A (추천 버튼 클릭) 적용
+    if send_clicked and str(user_q or "").strip():
+        active_user_prompt = str(user_q).strip()
+    elif rec_clicked_prompt:
+        active_user_prompt = rec_clicked_prompt
+
+    if active_user_prompt:
+        with st.spinner("✦ 케어인사이트 AI 수석 컨설턴트가 질문 내용을 분석 중입니다..."):
             try:
-                ans_txt, used_model = _call_gemini_consult(triggered_q, c, st.session_state["ai_consult_history"])
-                st.session_state["ai_consult_history"].append({
-                    "q": triggered_q,
+                ans_txt, used_model = _call_gemini_consult(active_user_prompt, c)
+                st.session_state["ai_chat_history"].append({
+                    "q": active_user_prompt,
                     "a": ans_txt,
                     "model": used_model,
                     "ts": datetime.now().strftime("%H:%M"),
@@ -4117,7 +4122,7 @@ def show_ai_consult_dialog(ai_ctx):
             except Exception as e:
                 st.error(f"AI 자문 응답을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요. ({e})")
 
-    hist = st.session_state.get("ai_consult_history") or []
+    hist = st.session_state.get("ai_chat_history") or []
     if hist:
         act1, act2, act3 = st.columns([0.52, 0.28, 0.20], vertical_alignment="center")
         with act1:
@@ -4133,7 +4138,7 @@ def show_ai_consult_dialog(ai_ctx):
                 st.session_state["ai_consult_show_a4"] = not is_a4_open
         with act3:
             if st.button("🗑️ 대화 초기화", key="btn_ai_consult_clear", use_container_width=True):
-                st.session_state["ai_consult_history"] = []
+                st.session_state["ai_chat_history"] = []
                 st.session_state["ai_consult_show_a4"] = False
                 hist = []
 
