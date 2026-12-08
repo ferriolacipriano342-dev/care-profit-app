@@ -84,15 +84,83 @@ st.markdown(
     [data-testid="stVerticalBlock"] { gap: 0.65rem !important; }
     hr { margin: 0.6rem 0 !important; border-color: rgba(148, 163, 184, 0.16) !important; }
 
-    /* 중앙 메인 헤더 */
+    /* 메인 내비게이션 탭 한 줄 정갈 정렬 */
+    [data-testid="stTabs"] [data-baseweb="tab-list"] {
+        gap: 6px !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.2) !important;
+        padding-bottom: 2px !important;
+    }
+    [data-testid="stTabs"] [data-baseweb="tab"] {
+        padding: 8px 12px !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+        white-space: nowrap !important;
+        border-radius: 8px 8px 0 0 !important;
+    }
+    /* 프리미엄 B2B 중앙 메인 헤더 */
     .hero-header {
         text-align: center;
-        padding: 14px 20px 18px 20px;
-        margin-bottom: 10px;
+        padding: 18px 22px 18px 22px;
+        margin-bottom: 12px;
         border-radius: 16px;
-        background: linear-gradient(135deg, rgba(30, 41, 59, 0.72) 0%, rgba(15, 23, 42, 0.85) 100%);
-        border: 1px solid rgba(148, 163, 184, 0.18);
-        box-shadow: 0 8px 24px rgba(2, 6, 23, 0.35);
+        background: radial-gradient(circle at top center, rgba(16, 185, 129, 0.14) 0%, rgba(15, 23, 42, 0.94) 62%), linear-gradient(135deg, #111827 0%, #0B1220 100%);
+        border: 1px solid rgba(52, 211, 153, 0.28);
+        box-shadow: 0 10px 28px rgba(2, 6, 23, 0.45);
+    }
+    .hero-sublabel {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        color: #34D399;
+        text-transform: uppercase;
+        margin-bottom: 6px;
+    }
+    .hero-status-bar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+    }
+    .hero-pill-gold {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 13px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #FDE68A;
+        background: linear-gradient(135deg, rgba(180, 83, 9, 0.30) 0%, rgba(120, 53, 15, 0.25) 100%);
+        border: 1px solid rgba(251, 191, 36, 0.48);
+    }
+    .hero-pill-emerald {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 13px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #A7F3D0;
+        background: rgba(16, 185, 129, 0.16);
+        border: 1px solid rgba(52, 211, 153, 0.45);
+        backdrop-filter: blur(8px);
+    }
+    .hero-pill-sync {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 13px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #E2E8F0;
+        background: rgba(30, 41, 59, 0.72);
+        border: 1px solid rgba(148, 163, 184, 0.32);
     }
     .hero-title {
         font-size: 25px;
@@ -1191,7 +1259,7 @@ def build_audit_a4_html(facility_type, check_ym, common_records, facility_record
         .official-footer {{ margin-top: auto !important; padding-top: 10px !important; }}
         @media print {{ html, body {{ width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }} .no-print {{ display: none !important; }} .a4-sheet {{ width: 100%; max-width: none; min-height: 276mm; padding: 3mm 2mm; border: none; border-top: 5px solid #1F4E78; box-shadow: none; border-radius: 0; display: flex; flex-direction: column; }} }}
     </style></head><body>
-        <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
+        <div class="no-print"><span class="print-meta-chip">📋 <b>문서번호·기관정보·공식 푸터</b> 자동 반영 완료 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">🖨️ A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
         <div class="a4-sheet">
             <div class="doc-header">
                 <h1 class="doc-title">{facility_type} 월간 감사 대비 자체점검표</h1>
@@ -1871,7 +1939,7 @@ def render_a4_report(
         .footer-note {{ margin-top: 14px; font-size: 11.5px; color: #475569; line-height: 1.6; }}
         @media print {{ html, body {{ width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }} .no-print {{ display: none !important; }} .a4-sheet {{ width: 100%; max-width: none; min-height: 276mm; padding: 3mm 2mm; border: none; border-top: 5px solid {accent}; box-shadow: none; border-radius: 0; display: flex; flex-direction: column; }} }}
     </style></head><body>
-        <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
+        <div class="no-print"><span class="print-meta-chip">📋 <b>문서번호·기관정보·공식 푸터</b> 자동 반영 완료 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">🖨️ A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
         <div class="a4-sheet">
             <div class="doc-header"><h1 class="doc-title">{facility_name} 월간 수지분석 리포트</h1><div class="doc-meta"><span>적용기준: 2026년 장기요양급여 고시</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>작성일: {today_str}</span></div></div>
             <h3>1. 기관 개요 및 운영 기준</h3>
@@ -2600,9 +2668,11 @@ A4_BASE_CSS = """
 @page { size: A4 portrait; margin: 10mm; }
 * { box-sizing: border-box; }
 body { font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.no-print { text-align: right; max-width: 210mm; margin: 0 auto 10px auto; }
-.print-btn { background: #1F4E78; color: #fff; border: none; padding: 10px 22px; font-size: 14.5px; font-weight: bold; border-radius: 7px; cursor: pointer; box-shadow: 0 2px 6px rgba(15,23,42,0.2); }
-.print-btn:hover { background: #163A59; }
+.no-print { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 210mm; margin: 0 auto 12px auto; padding: 10px 14px; background: linear-gradient(135deg, #0F172A 0%, #162033 100%); border: 1px solid #2A3A54; border-radius: 10px; box-shadow: 0 4px 14px rgba(2,6,23,0.22); }
+.print-meta-chip { color: #CBD5E1; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.print-meta-chip b { color: #6EE7B7; }
+.print-btn { background: linear-gradient(135deg, #059669 0%, #2563EB 100%); color: #fff; border: none; padding: 10px 22px; font-size: 13.8px; font-weight: 800; border-radius: 8px; cursor: pointer; box-shadow: 0 4px 12px rgba(5,150,105,0.32); letter-spacing: -0.01em; }
+.print-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .a4-sheet { width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 13mm 13mm; border: 1.5px solid #CBD5E1; border-top: 6px solid #1F4E78; box-shadow: 0 6px 22px rgba(15,23,42,0.16); border-radius: 4px; display: flex; flex-direction: column; }
 .official-footer { margin-top: auto !important; padding-top: 10px !important; }
 .doc-header { text-align: center; padding: 6px 10px 14px 10px; margin-bottom: 16px; border-bottom: 2.5px solid #1F4E78; background: linear-gradient(180deg, #F8FBFF 0%, #FFFFFF 100%); }
@@ -2639,6 +2709,7 @@ def build_official_footer_html(agency_info=None, override_name=None):
     info = agency_info or {}
     name = (override_name or info.get("name") or "").strip()
     code = str(info.get("code") or "").strip()
+    rep = str(info.get("rep") or "").strip()
     addr = str(info.get("addr") or "").strip()
     tel = str(info.get("tel") or "").strip()
     fax = str(info.get("fax") or "").strip()
@@ -2646,8 +2717,10 @@ def build_official_footer_html(agency_info=None, override_name=None):
     if code:
         line1 = f"{line1} (장기요양기관기호: {html.escape(code)})" if line1 else f"장기요양기관기호: {html.escape(code)}"
     parts = []
+    if rep:
+        parts.append(f"대표자(시설장): {html.escape(rep)}")
     if addr:
-        parts.append(f"주소: {html.escape(addr)}")
+        parts.append(f"소재지: {html.escape(addr)}")
     if tel:
         parts.append(f"TEL: {html.escape(tel)}")
     if fax:
@@ -2684,7 +2757,7 @@ def build_official_footer_html(agency_info=None, override_name=None):
 def wrap_a4_html(inner_html, agency_info=None, override_name=None):
     footer_html = build_official_footer_html(agency_info, override_name=override_name)
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>{A4_BASE_CSS}</style></head><body>
-    <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
+    <div class="no-print"><span class="print-meta-chip">📋 <b>문서번호·기관정보·공식 푸터</b> 자동 반영 완료 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">🖨️ A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
     <div class="a4-sheet">{inner_html}{footer_html}</div></body></html>"""
 
 def generate_doc_number(prefix="DOC"):
@@ -2964,7 +3037,7 @@ def wrap_a4_pages_html(pages_list, agency_info=None, override_name=None):
     }
     """
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>{A4_BASE_CSS}{extra_css}</style></head><body>
-    <div class="no-print"><button class="print-btn" onclick="window.print()">🖨️ A4 인쇄 / PDF 저장</button></div>
+    <div class="no-print"><span class="print-meta-chip">📋 <b>문서번호·기관정보·공식 푸터</b> 자동 반영 완료 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">🖨️ A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
     {"".join(sheets)}</body></html>"""
 
 def render_form_transfer_a4(d):
@@ -3177,7 +3250,16 @@ def render_forms_center_tab(
     ]
 
     with st.container(border=True):
-        st.markdown('<div class="section-title"><span class="section-num">📄</span> 실무 서식·출력 센터 (A4 자동 생성 · 시트 누적 보관)</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title"><span class="section-num">📄</span> 실무 서식·출력 센터 (전문가용 A4 문서 작업실 · 시트 영구 보관)</div>', unsafe_allow_html=True)
+        st.markdown(
+            f"""
+            <div class="bonus-bar bonus-none" style="margin:2px 0 10px 0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12.3px;">
+                <div>📋 <b>문서번호·기관정보 자동 반영 확인</b>: <span style="color:#6EE7B7;">{html.escape(agency_info['name'])}</span> ({html.escape(facility_type)}) · 대표 {html.escape(agency_info.get('rep') or '-')} · 공식 푸터·면책문구 자동 삽입</div>
+                <div style="color:#93C5FD;">🖨️ 각 서식 미리보기 상단 <b>[A4 공식 문서 즉시 인쇄]</b> 버튼으로 즉시 출력</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         mcols = st.columns(4)
         for idx, (short_lbl, _) in enumerate(FORM_MENUS):
             with mcols[idx]:
@@ -3633,6 +3715,10 @@ with st.sidebar.expander("⚙️ 자체 설정 (모드 · 시트 · 보안 · �
         key=f"mandatory_ratio_{facility_type}",
     )
     st.caption("※ 보건복지부 고시 급여비용 대비 직접인건비 지출비율 기준")
+    st.markdown("---")
+    st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:4px;">⑤ 원장님 사용 가이드 (FAQ)</div>', unsafe_allow_html=True)
+    if st.button("📖 사용 가이드(FAQ) 열기", key=f"btn_sidebar_faq_{facility_type}", use_container_width=True):
+        show_user_guide_faq_dialog()
 
 # ==============================================================================
 # [버튼 2] 🏢 기관 정보 및 거래처 불러오기
@@ -3819,6 +3905,39 @@ else:
         non_covered_revenue = int(current_n * avg_non_covered_daily * avg_days)
     legal_staff = calc_legal_staff(facility_type, current_n)
     actual_staff, total_labor_cost = {}, 0
+
+# ==============================================================================
+# [버튼 5] 🎯 등급판정 시뮬레이터 & 산정기준 (사이드바 계층 통합)
+# ==============================================================================
+with st.sidebar.expander("🎯 등급판정 시뮬레이터 & 산정기준", expanded=False):
+    if st.button("🎯 52항목 정밀 판정 시뮬레이터 열기", key=f"btn_sb_open_52sim_{facility_type}", type="primary", use_container_width=True):
+        show_grade_criteria_dialog(facility_type)
+    st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin:8px 0 4px 0;">📋 등급별 요양인정점수 구간표</div>', unsafe_allow_html=True)
+    _sb_g_rows = ""
+    for _g, _rng, _ in GRADE_CRITERIA_ROWS:
+        _et, _ek = grade_facility_eligibility(_g, facility_type)
+        _ec = "#6EE7B7" if _ek == "ok" else ("#FDE68A" if _ek == "warn" else "#FCA5A5")
+        _short_e = "가능" if _ek == "ok" else ("예외" if _ek == "warn" else "불가")
+        _sb_g_rows += f"<tr><td style='padding:4px 5px; font-weight:700; color:#F8FAFC;'>{_g}</td><td style='padding:4px 5px; color:#CBD5E1;'>{_rng}</td><td style='padding:4px 5px; text-align:center; color:{_ec}; font-weight:700;'>{_short_e}</td></tr>"
+    st.markdown(
+        f"""
+        <table style="width:100%; border-collapse:collapse; font-size:11.2px; background:rgba(15,23,42,0.55); border:1px solid #2A3447; border-radius:6px; overflow:hidden; margin-bottom:8px;">
+            <thead><tr style="background:rgba(30,41,59,0.85); color:#94A3B8;"><th style="padding:4px 5px; text-align:left;">등급</th><th style="padding:4px 5px; text-align:left;">인정점수</th><th style="padding:4px 5px; text-align:center;">{html.escape(facility_type[:4])}</th></tr></thead>
+            <tbody>{_sb_g_rows}</tbody>
+        </table>
+        <div style="background:rgba(15,23,42,0.55); border:1px solid #2A3447; border-radius:6px; padding:7px 9px; font-size:11.3px; color:#CBD5E1; line-height:1.55; margin-bottom:8px;">
+            <b style="color:#6EE7B7;">🧭 요양인정점수 산정 4단계</b><br>
+            ① 공단 방문조사 (5영역 52항목)<br>
+            ② 의사소견서 제출 (질병·치매 확인)<br>
+            ③ 8개 서비스군 환산 알고리즘 산출<br>
+            ④ 등급판정위원회 최종 심의·의결
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    if st.button("⚖️ 근거 법령 실시간 조회 (시행령 제7조·법 제15조)", key=f"btn_sb_grade_law_{facility_type}", use_container_width=True):
+        show_grade_law_dialog()
+
 FACILITY_GRADIENTS = {
     "노인요양공동생활가정": "linear-gradient(135deg, #0EA5E9 0%, #10B981 100%)",
     "요양원": "linear-gradient(135deg, #3B82F6 0%, #6366F1 100%)",
@@ -3826,15 +3945,21 @@ FACILITY_GRADIENTS = {
     "방문요양": "linear-gradient(135deg, #14B8A6 0%, #3B82F6 100%)",
 }
 hero_mode_label = "실제 운영 모드" if app_mode.startswith("실제") else "시뮬레이션 모드"
-hero_mode_dot = "#10B981" if app_mode.startswith("실제") else "#F59E0B"
+hero_sync_text = (
+    "👀 무료 체험 모드 (브라우저 임시 세션)" if is_demo_user else (
+        "🟢 구글 시트 영구 저장 연동 중" if gsheets_connected else "🟡 임시 저장 모드 (Secrets 연결 시 영구저장)"
+    )
+)
 st.markdown(
     f"""
     <div class="hero-header">
-        <div class="hero-title">🏥 장기요양기관 수익·인력 통합 관리</div>
-        <span class="hero-facility-label">SELECTED FACILITY</span>
-        <div class="hero-facility" style="background: {FACILITY_GRADIENTS.get(facility_type, FACILITY_GRADIENTS['요양원'])};">{facility_type}</div>
-        <div class="hero-brand">✦ 케어인사이트(Care Insight) 컨설팅 · 대표 신동근</div>
-        <div class="hero-mode"><span class="hero-mode-dot" style="background: {hero_mode_dot};"></span>{hero_mode_label}</div>
+        <div class="hero-sublabel">CARE INSIGHT ENTERPRISE · LONG-TERM CARE MANAGEMENT</div>
+        <div class="hero-title" style="font-size:26px; font-weight:800; letter-spacing:-0.025em; margin-bottom:2px;">장기요양기관 통합 경영 · 인사 · 감사 솔루션</div>
+        <div class="hero-status-bar">
+            <span class="hero-pill-gold">✦ 케어인사이트(Care Insight) 컨설팅 · 대표 신동근</span>
+            <span class="hero-pill-emerald">🏥 {html.escape(agency_info['name'])} · {html.escape(facility_type)}</span>
+            <span class="hero-pill-sync">{hero_sync_text} · {hero_mode_label}</span>
+        </div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -3847,7 +3972,7 @@ else:
 
 with tab1:
     with st.container(border=True):
-        sec1_left, sec1_mid, sec1_law, sec1_faq = st.columns([0.38, 0.25, 0.19, 0.18], vertical_alignment="center")
+        sec1_left, sec1_mid, sec1_law = st.columns([0.50, 0.28, 0.22], vertical_alignment="center")
         with sec1_left:
             st.markdown('<div class="section-title-flat"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
         with sec1_mid:
@@ -3855,9 +3980,6 @@ with tab1:
                 show_grade_criteria_dialog(facility_type)
         with sec1_law:
             render_law_popover()
-        with sec1_faq:
-            if st.button("📖 사용 가이드(FAQ)", key=f"btn_sec1_faq_{facility_type}", use_container_width=True):
-                show_user_guide_faq_dialog()
         st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
         if app_mode == "시뮬레이션 모드":
             ins_rate = float(rates.get("employer_ins_rate", 0.105))
@@ -4028,8 +4150,6 @@ with tab1:
         st.altair_chart(final_chart, use_container_width=True)
         render_legal_accounting_guide(net_profit, director_gross_pay, owner_concurrent, direct_ratio_val, mandatory_ratio_pct)
 
-    render_grade_criteria_section(facility_type)
-
 with tab2:
     report_type = st.radio(
         "리포트 양식 선택",
@@ -4067,11 +4187,20 @@ with tab2:
         )
         rep_form_name = "창업·인수 타당성 검토 제안서"
     with c3:
-        if st.button("💾 구글 시트에 누적 저장", key="save_tab2_report", use_container_width=True, type="primary"):
+        if st.button("💾 현재 서식 내역 영구 저장", key="save_tab2_report", use_container_width=True, type="primary"):
             rep_meta = {"facility_name": facility_name, "facility_type": facility_type, "current_n": current_n, "total_revenue": total_revenue, "net_profit": net_profit}
             doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, rep_form_name, f"{facility_name} (현원 {current_n}명)", f"순수익 {net_profit:,}원", rep_meta, active_report_html)
-            st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
-    components.html(active_report_html, height=1260, scrolling=True)
+            st.success(f"✅ 저장 완료 [{doc_no}] ({'구글 시트 영구 저장' if ok_sheet else '세션 임시 보관'})")
+    st.markdown(
+        f"""
+        <div class="bonus-bar bonus-none" style="margin:6px 0 10px 0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12.5px;">
+            <div>📋 <b>문서번호·기관정보 자동 반영 확인</b>: <span style="color:#6EE7B7;">{html.escape(facility_name)}</span> · 대표 {html.escape(agency_info.get('rep') or '-')} · {html.escape(agency_info.get('tel') or '-')}</div>
+            <div style="color:#93C5FD;">🖨️ 아래 문서 상단 <b>[A4 공식 문서 즉시 인쇄]</b> 버튼으로 관공서·보관용 A4 즉시 출력</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    components.html(active_report_html, height=1280, scrolling=True)
 
 with tab3:
     _mode_badge = (
