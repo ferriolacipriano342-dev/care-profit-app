@@ -3751,16 +3751,45 @@ AI_RECOMMENDED_QUESTIONS = [
     ("📋 지자체·건보공단 현지조사 대비 필수 체크리스트", "우리 기관 유형 기준으로 지자체 지도점검 및 건강보험공단 현지조사 시 부당이득 환수·업무정지를 예방하기 위해 매월 반드시 점검해야 할 회계·인력·급여제공 필수 체크리스트를 정리해 주세요."),
 ]
 
+def _find_key_recursive(mapping_obj, target_lower="gemini_api_key"):
+    from collections.abc import Mapping
+    if not isinstance(mapping_obj, Mapping):
+        return ""
+    # 1) 현재 계층에서 대소문자 무관 검색
+    for k, v in mapping_obj.items():
+        if str(k).strip().lower() == target_lower and isinstance(v, str) and v.strip():
+            return v.strip()
+    # 2) 하위 섹션([gcp_service_account], [clients] 등) 재귀 순회
+    for _, v in mapping_obj.items():
+        if isinstance(v, Mapping):
+            found = _find_key_recursive(v, target_lower=target_lower)
+            if found:
+                return found
+    return ""
+
 def _get_gemini_api_key():
     import os
-    key = ""
+    # 0) 팝업에서 사용자가 직접 입력해 즉시 연결한 세션 키 우선
+    user_key = str(st.session_state.get("user_gemini_api_key", "") or "").strip()
+    if user_key:
+        return user_key
+    # 1) 환경변수 확인
+    for env_k in ("GEMINI_API_KEY", "gemini_api_key"):
+        val = str(os.environ.get(env_k, "") or "").strip()
+        if val:
+            return val
+    # 2) st.secrets 최상위 루트 및 모든 하위 섹션(dict) 자동 탐색
     try:
-        key = str(st.secrets.get("GEMINI_API_KEY", "") or "").strip()
+        for root_k in ("GEMINI_API_KEY", "gemini_api_key"):
+            val = str(st.secrets.get(root_k, "") or "").strip()
+            if val:
+                return val
+        nested_val = _find_key_recursive(st.secrets, target_lower="gemini_api_key")
+        if nested_val:
+            return nested_val
     except Exception:
-        key = ""
-    if not key:
-        key = str(os.environ.get("GEMINI_API_KEY", "") or "").strip()
-    return key
+        pass
+    return ""
 
 def _build_ai_system_prompt(ai_ctx):
     c = ai_ctx or {}
@@ -3991,10 +4020,30 @@ def show_ai_consult_dialog(ai_ctx):
     if not api_key:
         st.info(
             "🔑 **Gemini API 키가 아직 등록되지 않았습니다.**\n\n"
-            "`Streamlit Cloud > Settings > Secrets`에 `GEMINI_API_KEY`를 등록하면 AI 실무 자문이 활성화됩니다.\n\n"
-            "```toml\nGEMINI_API_KEY = \"여기에_발급받은_Gemini_API_키_입력\"\n```"
+            "`Streamlit Cloud > Settings > Secrets`에 `GEMINI_API_KEY`를 등록하거나, "
+            "아래 입력창에 키를 붙여넣고 **[즉시 연결]**을 누르면 지금 바로 AI 실무 자문을 사용하실 수 있습니다."
         )
-        return
+        with st.form("ai_direct_key_form", clear_on_submit=False):
+            kc1, kc2 = st.columns([0.76, 0.24], vertical_alignment="bottom")
+            with kc1:
+                direct_key_in = st.text_input(
+                    "🔑 Gemini API 키 직접 입력 (AIza...)",
+                    type="password",
+                    placeholder="AIzaSy... 형식의 Gemini API 키 붙여넣기",
+                    key="ai_dialog_direct_key",
+                )
+            with kc2:
+                connect_clicked = st.form_submit_button("즉시 연결", type="primary", use_container_width=True)
+        if connect_clicked:
+            cleaned_k = str(direct_key_in or "").strip().strip('"').strip("'")
+            if cleaned_k:
+                st.session_state["user_gemini_api_key"] = cleaned_k
+                api_key = cleaned_k
+                st.success("✅ Gemini API 키가 연결되었습니다. 아래에서 즉시 자문을 시작하실 수 있습니다.")
+            else:
+                st.warning("유효한 Gemini API 키(AIza...)를 입력해 주세요.")
+        if not api_key:
+            return
 
     st.caption("💡 아래 추천 실무 질문을 클릭하거나 하단 입력창에 자유롭게 질문하시면, 현재 기관 수치를 반영한 전문가 보고서형 답변을 생성합니다.")
 
