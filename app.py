@@ -1375,17 +1375,36 @@ AUDIT_FACILITY_ITEMS = {
     ],
 }
 
-def render_mandatory_labor_alert(direct_labor_cost, total_care_revenue, mandatory_ratio_pct, total_labor_ratio=0.0, owner_concurrent=False):
+def render_mandatory_labor_alert(
+    direct_labor_cost,
+    total_care_revenue,
+    mandatory_ratio_pct,
+    total_labor_ratio=0.0,
+    owner_concurrent=False,
+    total_revenue=None,
+    non_covered_revenue=0,
+    total_labor_cost=None,
+    director_gross_pay=0,
+    facility_type="노인요양공동생활가정",
+):
     if total_care_revenue <= 0:
         st.markdown(
             f'<div class="bonus-bar bonus-none">⚖️ 법정 인건비 의무비율 점검: 장기요양급여매출이 없어 산정 불가 (기준 {mandatory_ratio_pct:.1f}%)</div>',
             unsafe_allow_html=True,
         )
         return 0.0
+
     direct_ratio = (direct_labor_cost / total_care_revenue) * 100.0
     required_amt = int(round_half_up(total_care_revenue * (mandatory_ratio_pct / 100.0)))
     shortfall = max(0, required_amt - direct_labor_cost)
+    surplus = max(0, direct_labor_cost - required_amt)
     diff_pp = direct_ratio - mandatory_ratio_pct
+    tot_rev = int(total_revenue) if total_revenue is not None else int(total_care_revenue + non_covered_revenue)
+    non_cov = int(non_covered_revenue or 0)
+    tot_lab = int(total_labor_cost) if total_labor_cost is not None else int(direct_labor_cost)
+    excluded_lab = max(0, tot_lab - int(direct_labor_cost))
+    dir_pay = int(director_gross_pay or 0)
+
     if direct_ratio >= mandatory_ratio_pct:
         st.markdown(
             f'<div class="bonus-bar bonus-ok">✅ 법정 인건비 의무비율 충족: 현재 <b>{direct_ratio:.1f}%</b> (법정 기준 <b>{mandatory_ratio_pct:.1f}%</b> 이상 달성)</div>',
@@ -1396,14 +1415,141 @@ def render_mandatory_labor_alert(direct_labor_cost, total_care_revenue, mandator
             f'<div class="bonus-bar bonus-blocked">🚨 법정 인건비 의무비율 미달: 현재 <b>{direct_ratio:.1f}%</b> (법정 기준 <b>{mandatory_ratio_pct:.1f}%</b> 대비 <b>{diff_pp:.1f}%p</b>) | 부족액: <b>{shortfall:,}원</b></div>',
             unsafe_allow_html=True,
         )
+
     with st.expander("ℹ️ 법정 인건비 의무비율 산출 근거 및 미달 해결 방법", expanded=False):
-        owner_note = " 특히 **대표자 겸직 시설장 급여**는 지자체 감사 대비상 안전하게 직접인건비에서 제외하여 산정했습니다." if owner_concurrent else ""
+        # [1] 상단: 좌우 2단 비교 브리핑 카드
+        status_color = "#34D399" if direct_ratio >= mandatory_ratio_pct else "#F87171"
+        judge_html = (
+            f"<span style='color:#34D399; font-weight:800;'>✅ 충족 (여유액 +{surplus:,}원)</span> <span style='color:#94A3B8; font-size:12px;'>(의무 기준액 {required_amt:,}원)</span>"
+            if direct_ratio >= mandatory_ratio_pct
+            else f"<span style='color:#F87171; font-weight:800;'>🚨 미달 (부족액 -{shortfall:,}원)</span> <span style='color:#94A3B8; font-size:12px;'>(의무 기준액 {required_amt:,}원)</span>"
+        )
         st.markdown(
             f"""
-1. **우측 카드 '총매출 대비 인건비 비중({total_labor_ratio:.1f}%)'과의 차이**: 법정 인건비 의무비율은 비급여 매출을 제외한 **'장기요양급여매출'** 대비 요양보호사·사회복지사·간호(조무)사 등 **'직접 서비스 인력 인건비'** 비율입니다.{owner_note}
-2. **현재 계산식**: `직접인건비({direct_labor_cost:,}원) ÷ 급여매출({total_care_revenue:,}원) × 100 = {direct_ratio:.1f}%` *(의무 기준액: {required_amt:,}원)*
-3. **실무 해결 가이드**: {"현재 부족액 **" + f"{shortfall:,}원" + "** 해소를 위해 요양보호사 시급/수당 인상, 명절·처우개선 수당 지급, 퇴직적립금 추가 적립 등으로 보완해야 지자체 지도점검 시 시정명령을 예방할 수 있습니다." if shortfall > 0 else "현재 법정 의무비율을 안정적으로 충족하고 있습니다. 월말 마감 전 퇴직적립금 및 4대보험 납부 증빙을 유지해 주세요."}
-"""
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:12px; margin-bottom:14px;">
+                <div style="background:linear-gradient(145deg,#0f172a,#172033); border:1px solid rgba(96,165,250,0.35); border-radius:12px; padding:14px 16px;">
+                    <div style="font-size:13.5px; font-weight:800; color:#93C5FD; margin-bottom:6px;">📊 원장님 장부 기준 <span style="float:right; color:#F8FAFC; font-size:15px;">{total_labor_ratio:.1f}%</span></div>
+                    <div style="font-size:12px; color:#CBD5E1; background:rgba(30,41,59,0.75); border-radius:7px; padding:7px 10px; margin-bottom:8px;">
+                        <b>계산식:</b> 기관 전체 총인건비 ÷ 월 총매출(급여 + 비급여 + 가산)
+                    </div>
+                    <div style="font-size:12.3px; color:#CBD5E1; line-height:1.6;">
+                        • 식대·간식비 등 <b>비급여 수입 포함</b><br>
+                        • <b>대표자(또는 자녀) 시설장 급여까지 모두 포함</b>하여 실제 통장에서 나가는 전체 인건비 부담률을 보여줍니다.
+                    </div>
+                </div>
+                <div style="background:linear-gradient(145deg,#0f172a,#14262b); border:1px solid rgba(52,211,153,0.42); border-radius:12px; padding:14px 16px;">
+                    <div style="font-size:13.5px; font-weight:800; color:#6EE7B7; margin-bottom:6px;">⚖️ 건강보험공단 감사 기준 <span style="float:right; color:{status_color}; font-size:15px;">{direct_ratio:.1f}%</span></div>
+                    <div style="font-size:12px; color:#CBD5E1; background:rgba(15,61,62,0.55); border-radius:7px; padding:7px 10px; margin-bottom:8px;">
+                        <b>계산식:</b> 고시 인정 장기요양요원 인건비 ÷ 순수 장기요양급여매출(비급여 제외)
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:6px; font-size:12px; line-height:1.55;">
+                        <div style="background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); border-radius:7px; padding:6px 9px; color:#FDE68A;">
+                            <b>① 비급여(식대·간식비) 제외:</b> 보호자 실비 성격인 비급여 수입(<b>{non_cov:,}원</b>)은 분모에서 제외.
+                        </div>
+                        <div style="background:rgba(248,113,113,0.12); border:1px solid rgba(248,113,113,0.35); border-radius:7px; padding:6px 9px; color:#FECACA;">
+                            <b>② 시설장(대표자·자녀 포함) 급여 제외:</b> 「장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시」 제11조의2에 따라 <b>기관장(시설장) 급여({dir_pay:,}원)</b>는 대표자 본인이든 자녀·외부채용이든 상관없이 법정 인건비 실적에서 제외되며, 현장 돌봄·필수 종사자(요양보호사·간호(조무)사·사회복지사·물리치료사·조리원 등) 인건비만 인정.
+                        </div>
+                    </div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        # [2] 중단: 현재 기관의 실시간 산출 내역 4행 비교 대입표
+        st.markdown(
+            f"""
+            <div style="font-size:13.5px; font-weight:800; color:#F5D08A; margin:6px 0 8px 0;">📑 현재 기관 실시간 산출 근거 비교표 (원장님 브리핑용)</div>
+            <table style="width:100%; border-collapse:collapse; font-size:12.5px; background:#0f172a; border:1px solid #334155; border-radius:8px; overflow:hidden; margin-bottom:14px;">
+                <thead>
+                    <tr style="background:#1e293b; color:#93C5FD;">
+                        <th style="padding:8px 10px; border:1px solid #334155; text-align:center; width:19%;">구분</th>
+                        <th style="padding:8px 10px; border:1px solid #334155; text-align:center; width:27%;">📊 원장님 장부 기준</th>
+                        <th style="padding:8px 10px; border:1px solid #334155; text-align:center; width:27%;">⚖️ 공단 감사 기준</th>
+                        <th style="padding:8px 10px; border:1px solid #334155; text-align:center; width:27%;">차이 및 산출 근거</th>
+                    </tr>
+                </thead>
+                <tbody style="color:#E2E8F0;">
+                    <tr>
+                        <td style="padding:8px 10px; border:1px solid #334155; font-weight:700; text-align:center;">기준 매출 (분모)</td>
+                        <td style="padding:8px 10px; border:1px solid #334155; text-align:right;">총매출 <b>{tot_rev:,}원</b></td>
+                        <td style="padding:8px 10px; border:1px solid #334155; text-align:right;">급여매출 <b>{int(total_care_revenue):,}원</b></td>
+                        <td style="padding:8px 10px; border:1px solid #334155; color:#94A3B8;">차액: 비급여 <b>{non_cov:,}원</b> 등 제외</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:8px 10px; border:1px solid #334155; font-weight:700; text-align:center;">인정 인건비 (분자)</td>
+                        <td style="padding:8px 10px; border:1px solid #334155; text-align:right;">전체 인건비 <b>{tot_lab:,}원</b></td>
+                        <td style="padding:8px 10px; border:1px solid #334155; text-align:right;">인정 종사자 <b>{int(direct_labor_cost):,}원</b></td>
+                        <td style="padding:8px 10px; border:1px solid #334155; color:#94A3B8;">차액: 시설장 급여 등 <b>{excluded_lab:,}원</b> 제외</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:8px 10px; border:1px solid #334155; font-weight:700; text-align:center;">산출 비율 비교</td>
+                        <td style="padding:8px 10px; border:1px solid #334155; text-align:right;">장부상 비중 <b>{total_labor_ratio:.1f}%</b></td>
+                        <td style="padding:8px 10px; border:1px solid #334155; text-align:right;">공단 판정 <b style="color:{status_color};">{direct_ratio:.1f}%</b></td>
+                        <td style="padding:8px 10px; border:1px solid #334155; color:#CBD5E1;">법정 의무기준 <b>{mandatory_ratio_pct:.1f}%</b> 대비 <b>{diff_pp:+.1f}%p</b></td>
+                    </tr>
+                    <tr style="background:rgba(30,41,59,0.55);">
+                        <td style="padding:8px 10px; border:1px solid #334155; font-weight:700; text-align:center;">과부족 판정 금액</td>
+                        <td colspan="3" style="padding:8px 10px; border:1px solid #334155;">{judge_html}</td>
+                    </tr>
+                </tbody>
+            </table>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        # [3] 하단: 4대 기관유형별 맞춤 미달 해결 방법 (현재 선택 기관 최상단 강조)
+        TYPE_GUIDES = [
+            (
+                "노인요양공동생활가정",
+                "노인요양공동생활가정 (의무비율 64.9%)",
+                "• 요양보호사·간호(조무)사 처우개선 수당(명절상여금·장기근속장려금 외 기관 자체 수당·직무수당) 편성 및 퇴직적립금·4대보험 기관부담금 누락분 반영.<br>"
+                "• 시설장이 요양보호사·간호조무사를 적법하게 겸직하는 경우 겸직 인정 요건 및 출퇴근·업무일지 증빙 필수.",
+            ),
+            (
+                "요양원",
+                "요양원 · 노인요양시설 (의무비율 60.5%)",
+                "• 야간·휴일 초과근로수당, 연차미사용수당, 종사자 복리후생성 수당(급식비·교통비 등 과세 급여성 수당) 적법 지급 및 추가인력 가산 직종(요양보호사·사회복지사·간호사 등) 배치 검토.",
+            ),
+            (
+                "주간보호",
+                "주·야간보호센터 (의무비율 49.4%)",
+                "• 사회복지사·요양보호사·간호(조무)사·물리치료사 및 조리원·운전원(송영 인력) 등 고시 인정 직종 인건비 합산 점검 및 시간외·처우개선 수당 보완.",
+            ),
+            (
+                "방문요양",
+                "방문요양 · 재가복지센터 (의무비율 86.6%)",
+                "• 방문요양보호사 시급 인상, 주휴수당·연차수당·퇴직적립금·4대보험료 정산 반영 및 사회복지사(관리책임자) 인건비 포함 여부 확인.",
+            ),
+        ]
+        ordered_guides = sorted(TYPE_GUIDES, key=lambda x: 0 if x[0] == facility_type else 1)
+        guide_cards_html = ""
+        for g_key, g_title, g_body in ordered_guides:
+            is_cur = (g_key == facility_type)
+            border_css = "1.5px solid #10B981" if is_cur else "1px solid #334155"
+            bg_css = "linear-gradient(145deg,#0f292a,#132b34)" if is_cur else "#0f172a"
+            badge_html = " <span style='background:#059669; color:#ECFDF5; font-size:11px; padding:2px 8px; border-radius:999px; margin-left:6px; font-weight:700;'>⭐ 현재 선택 기관</span>" if is_cur else ""
+            title_col = "#6EE7B7" if is_cur else "#93C5FD"
+            guide_cards_html += (
+                f"<div style='background:{bg_css}; border:{border_css}; border-radius:10px; padding:11px 14px; margin-bottom:8px;'>"
+                f"<div style='font-size:13px; font-weight:800; color:{title_col}; margin-bottom:4px;'>{g_title}{badge_html}</div>"
+                f"<div style='font-size:12.2px; color:#CBD5E1; line-height:1.6;'>{g_body}</div>"
+                f"</div>"
+            )
+
+        st.markdown(
+            f"""
+            <div style="font-size:13.5px; font-weight:800; color:#F5D08A; margin:6px 0 8px 0;">🧭 4대 기관유형별 맞춤 미달 해결 방법 (2026년 고시 기준)</div>
+            {guide_cards_html}
+            <div style="background:linear-gradient(145deg,#1e1b2e,#172033); border:1.5px solid rgba(245,158,11,0.5); border-radius:11px; padding:12px 15px; margin-top:10px;">
+                <div style="font-size:13.2px; font-weight:800; color:#FDE68A; margin-bottom:6px;">📌 공통 핵심 브리핑 — [자녀·가족을 시설장 또는 직원으로 채용할 경우 실무 기준]</div>
+                <div style="font-size:12.3px; color:#E2E8F0; line-height:1.68;">
+                    <b>① 자녀가 '시설장'만 맡는 경우:</b> 대표자 본인과 마찬가지로 시설장 직책 급여는 법정 인건비 의무비율 실적에 <span style="color:#FCA5A5; font-weight:700;">불인정</span>됩니다. (단, 4대보험 가입 및 기관 비용 처리는 가능)<br>
+                    <b>② 자녀가 '요양보호사·사회복지사·간호조무사'로 근무하는 경우:</b> 일반 종사자와 동일하게 <span style="color:#6EE7B7; font-weight:700;">100% 법정 인건비로 인정</span>되나, 특수관계인(자녀·배우자)은 공단 현지조사 1순위 점검 대상이므로 <b>지문·비콘 출퇴근 기록, 일일 업무수행일지, 급여 계좌이체 증빙</b>을 철저히 구비해야 환수를 예방할 수 있습니다.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
     return direct_ratio
 
@@ -5725,7 +5871,18 @@ with tab1:
                 f'<div class="bonus-bar bonus-none">💼 대표자 월 총수령액 — 시설장 급여 제외 (기관 순수익 전액 반영): <b>{net_profit:,}원</b></div>',
                 unsafe_allow_html=True,
             )
-        direct_ratio_val = render_mandatory_labor_alert(direct_labor_cost, total_care_revenue, mandatory_ratio_pct, total_labor_ratio=labor_ratio, owner_concurrent=owner_concurrent)
+        direct_ratio_val = render_mandatory_labor_alert(
+            direct_labor_cost,
+            total_care_revenue,
+            mandatory_ratio_pct,
+            total_labor_ratio=labor_ratio,
+            owner_concurrent=owner_concurrent,
+            total_revenue=total_revenue,
+            non_covered_revenue=non_covered_revenue,
+            total_labor_cost=total_labor_cost,
+            director_gross_pay=director_gross_pay,
+            facility_type=facility_type,
+        )
         if facility_type == "방문요양" and home_grade_sim and home_grade_sim["rows"]:
             cap_summary = f" · 한도 상한 적용: {', '.join(home_grade_sim['capped_grades'])}" if home_grade_sim["capped_grades"] else " · 전 등급 월 한도액 이내"
             with st.expander(f"📊 방문요양 등급별 매출·월 한도액 산출 내역 (1회 {home_grade_sim['visit_minutes']}분 {home_grade_sim['unit_fee']:,}원 · 월 총 {home_grade_sim['total_service_hours']:,.1f}h{cap_summary})", expanded=False):
