@@ -97,8 +97,8 @@ st.markdown(
     [data-testid="stTabs"] [data-baseweb="tab"] {
         height: 36px !important;
         min-height: 36px !important;
-        padding: 6px 13px !important;
-        font-size: 13px !important;
+        padding: 6px 11px !important;
+        font-size: 12.8px !important;
         font-weight: 600 !important;
         color: #CBD5E1 !important;
         background: #141b26 !important;
@@ -2108,25 +2108,354 @@ def fmt_ymd(value):
     s = str(value or "").replace(".", "").replace("-", "")
     return f"{s[:4]}-{s[4:6]}-{s[6:8]}" if len(s) == 8 else str(value or "-")
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=86400, show_spinner=False)
 def law_api_request(endpoint, params_items):
     params = dict(params_items)
     params["OC"] = get_law_oc()
     params["type"] = "JSON"
-    resp = requests.get(f"{LAW_API_BASE}/{endpoint}", params=params, timeout=5)
+    resp = requests.get(f"{LAW_API_BASE}/{endpoint}", params=params, timeout=6)
     resp.raise_for_status()
     data = resp.json()
-    if isinstance(data, dict) and "result" in data and len(data) <= 3 and not any(k in data for k in ("LawSearch", "PrecSearch", "법령", "PrecService")):
+    if isinstance(data, dict) and "result" in data and len(data) <= 3 and not any(
+        k in data for k in ("LawSearch", "PrecSearch", "AdmRulSearch", "법령", "PrecService", "AdmRulService")
+    ):
         raise RuntimeError(str(data.get("result")) + " " + str(data.get("msg", "")))
     return data
 
-def search_laws(query):
-    data = law_api_request("lawSearch.do", (("target", "law"), ("query", query), ("display", "30")))
+def search_laws(query, search_scope="1", display="20"):
+    data = law_api_request(
+        "lawSearch.do",
+        (("target", "law"), ("query", query), ("search", str(search_scope)), ("display", str(display))),
+    )
     return _aslist(data.get("LawSearch", {}).get("law"))
+
+def search_admruls(query, search_scope="2", display="20"):
+    data = law_api_request(
+        "lawSearch.do",
+        (("target", "admrul"), ("query", query), ("search", str(search_scope)), ("display", str(display))),
+    )
+    return _aslist(data.get("AdmRulSearch", {}).get("admrul"))
 
 def get_law_detail(mst):
     data = law_api_request("lawService.do", (("target", "law"), ("MST", str(mst))))
     return data.get("법령", {})
+
+def get_admrul_detail(admrul_id):
+    data = law_api_request("lawService.do", (("target", "admrul"), ("ID", str(admrul_id))))
+    return data.get("AdmRulService", {})
+
+CARE_PRIORITY_TITLE_KWS = [
+    "노인장기요양", "장기요양급여", "장기요양", "사회복지", "재무·회계", "재무회계",
+    "노인복지", "근로기준", "퇴직급여", "고용보험", "국민건강보험",
+]
+CARE_UNRELATED_DEPTS = [
+    "국방부", "방위사업청", "해양수산부", "농림축산식품부", "산림청", "기상청",
+    "원자력안전위원회", "우주항공청", "관세청", "조달청", "병무청",
+]
+
+def _score_law_record(title, dept, query, status_str=""):
+    score = 0
+    t = str(title or "").strip()
+    d = str(dept or "").strip()
+    q = str(query or "").strip()
+    st_s = str(status_str or "").strip()
+
+    if "폐지" in st_s:
+        return -999
+    if "연혁" in st_s and "현행" not in st_s:
+        score -= 80
+    if q and q in t:
+        score += 110
+    if "보건복지부" in d:
+        score += 70
+    elif "고용노동부" in d:
+        score += 50
+    elif any(u in d for u in CARE_UNRELATED_DEPTS):
+        score -= 40
+
+    kw_hits = sum(1 for kw in CARE_PRIORITY_TITLE_KWS if kw in t)
+    if kw_hits > 0:
+        score += 55 + (kw_hits - 1) * 18
+    if any(w in t for w in ("시행령", "시행규칙", "규칙", "고시")):
+        score += 6
+    return score
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def search_laws_and_rules_ranked(query):
+    """법령(target=law) + 행정규칙·고시(target=admrul)를 본문검색(search=2, display=20)으로 동시 조회 후 관련도 우선 정렬."""
+    q = str(query or "").strip()
+    if not q:
+        return []
+    merged = []
+    seen = set()
+
+    def _add_law(r):
+        mst = str(r.get("법령일련번호", "")).strip()
+        title = str(r.get("법령명한글", "")).strip()
+        if not mst or not title or ("law", mst) in seen:
+            return
+        dept = str(r.get("소관부처명", "")).strip()
+        status_s = str(r.get("현행연혁코드", "") or r.get("현행연혁구분", "")).strip()
+        sc = _score_law_record(title, dept, q, status_s)
+        if sc <= -500:
+            return
+        seen.add(("law", mst))
+        merged.append({
+            "kind": "law",
+            "badge": "법령",
+            "id": mst,
+            "title": title,
+            "dept": dept or "-",
+            "ef_date": fmt_ymd(r.get("시행일자")),
+            "type_name": str(r.get("법령구분명", "법령")).strip() or "법령",
+            "score": sc,
+        })
+
+    def _add_admrul(r):
+        aid = str(r.get("행정규칙일련번호", "") or r.get("행정규칙ID", "")).strip()
+        title = str(r.get("행정규칙명", "")).strip()
+        if not aid or not title or ("admrul", aid) in seen:
+            return
+        dept = str(r.get("소관부처명", "")).strip()
+        status_s = str(r.get("현행연혁구분", "")).strip()
+        sc = _score_law_record(title, dept, q, status_s)
+        if sc <= -500:
+            return
+        seen.add(("admrul", aid))
+        merged.append({
+            "kind": "admrul",
+            "badge": str(r.get("행정규칙종류", "고시·규칙")).strip() or "고시·규칙",
+            "id": aid,
+            "title": title,
+            "dept": dept or "-",
+            "ef_date": fmt_ymd(r.get("시행일자") or r.get("발령일자")),
+            "type_name": str(r.get("행정규칙종류", "행정규칙")).strip() or "행정규칙",
+            "score": sc,
+        })
+
+    # 1) 법령명+본문검색 (search=2, display=20) + 법령명 직접일치 보강
+    for scope in ("2", "1"):
+        try:
+            for r in search_laws(q, search_scope=scope, display="20"):
+                _add_law(r)
+        except Exception:
+            pass
+    # 2) 행정규칙·고시 본문검색 (search=2, display=20) + 명칭 직접일치 보강
+    for scope in ("2", "1"):
+        try:
+            for r in search_admruls(q, search_scope=scope, display="20"):
+                _add_admrul(r)
+        except Exception:
+            pass
+
+    merged.sort(key=lambda x: (-x["score"], x["title"]))
+    return merged[:20]
+
+def _render_law_detail_panel(item, highlight_kw=""):
+    kind = item["kind"]
+    oc = get_law_oc()
+    kws = [k.strip() for k in re.split(r"[|,\s]+", str(highlight_kw or "")) if len(k.strip()) >= 2]
+
+    if kind == "law":
+        html_link = f"{LAW_API_BASE}/lawService.do?OC={oc}&target=law&MST={item['id']}&type=HTML"
+        try:
+            detail = get_law_detail(item["id"])
+            basic = detail.get("기본정보", {})
+            articles = [a for a in _aslist(detail.get("조문", {}).get("조문단위")) if a.get("조문여부") == "조문"]
+            matched = []
+            for a in articles:
+                txt = article_to_text(a)
+                if not kws or any(k in txt for k in kws):
+                    matched.append((a, txt))
+            if not matched and articles:
+                matched = [(a, article_to_text(a)) for a in articles[:8]]
+
+            st.markdown(
+                f"""
+                <div class="bonus-bar bonus-none" style="margin:8px 0; padding:10px 14px;">
+                    <div style="font-size:15px; font-weight:800; color:#F8FAFC;">📜 {html.escape(item['title'])}</div>
+                    <div style="font-size:12px; color:#94A3B8; margin-top:3px;">소관부처: {html.escape(item['dept'])} · 시행일: {fmt_ymd(basic.get('시행일자') or item['ef_date'])} · 총 {len(articles)}개 조문 중 핵심 {min(len(matched), 12)}개 조문 표시</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.link_button("🔗 국가법령정보센터 원문 전체 보기", html_link)
+            for idx_a, (a, txt) in enumerate(matched[:12]):
+                art_no = a.get("조문번호", "")
+                art_title = a.get("조문제목") or ""
+                header_lbl = f"제{art_no}조 {art_title}".strip()
+                with st.expander(header_lbl, expanded=(idx_a < 3)):
+                    st.markdown(txt.replace("\n", "  \n"))
+        except Exception as e:
+            law_error_box(e, html_link)
+    else:
+        html_link = f"{LAW_API_BASE}/lawService.do?OC={oc}&target=admrul&ID={item['id']}&type=HTML"
+        try:
+            detail = get_admrul_detail(item["id"])
+            basic = detail.get("행정규칙기본정보", {})
+            raw_articles = _aslist(detail.get("조문내용"))
+            parsed_blocks = [clean_html_text(x) for x in raw_articles if clean_html_text(x)]
+            matched_blocks = [b for b in parsed_blocks if (not kws or any(k in b for k in kws))]
+            if not matched_blocks:
+                matched_blocks = parsed_blocks[:10]
+
+            st.markdown(
+                f"""
+                <div class="bonus-bar bonus-none" style="margin:8px 0; padding:10px 14px;">
+                    <div style="font-size:15px; font-weight:800; color:#6EE7B7;">📑 [{html.escape(item['badge'])}] {html.escape(item['title'])}</div>
+                    <div style="font-size:12px; color:#94A3B8; margin-top:3px;">소관부처: {html.escape(item['dept'])} · 시행일: {fmt_ymd(basic.get('시행일자') or item['ef_date'])} · 핵심 {min(len(matched_blocks), 12)}개 조문 표시</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.link_button("🔗 국가법령정보센터 고시·규칙 원문 전체 보기", html_link)
+            for idx_b, blk in enumerate(matched_blocks[:12]):
+                first_line = blk.splitlines()[0][:58] if blk.splitlines() else f"조문 {idx_b + 1}"
+                with st.expander(first_line, expanded=(idx_b < 3)):
+                    st.markdown(blk.replace("\n", "  \n"))
+        except Exception as e:
+            law_error_box(e, html_link)
+
+ESSENTIAL_CARE_LAWS = [
+    ("01 · 사회복지법인·시설 재무·회계 규칙", "law", "사회복지법인 및 사회복지시설 재무·회계 규칙", "예산|결산|세입|세출|전출"),
+    ("02 · 장기요양급여 제공기준·산정방법 고시", "admrul", "장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시", "제11조의2|인건비|지출비율"),
+    ("03 · 노인장기요양보험법 · 시행령 · 시행규칙", "law", "노인장기요양보험법", "재무|회계|지정취소|업무정지|부당"),
+    ("04 · 사회복지사업법 · 시행규칙", "law", "사회복지사업법", "운영|지도|감독|회계|운영위원회"),
+    ("05 · 노인복지법 · 시행규칙", "law", "노인복지법", "설치|인력|배치|기준"),
+    ("06 · 근로기준법 · 근로자퇴직급여 보장법", "law", "근로기준법", "연차|임금명세서|근로계약|퇴직"),
+]
+
+def render_accounting_law_tab():
+    # ==========================================================================
+    # 1단: 회계·감사 필수 법령·고시 6선 원클릭 바로가기
+    # ==========================================================================
+    with st.container(border=True):
+        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">1</span> 회계·감사 필수 법령·고시 6선 원클릭 조회</div>', unsafe_allow_html=True)
+        st.caption("※ 버튼 클릭 시 국가법령정보센터(law.go.kr)에서 오탐 없이 해당 법령·고시의 회계·인사 핵심 조문 원문을 즉시 불러옵니다.")
+        for row_start in (0, 3):
+            cols6 = st.columns(3)
+            for ci, idx_l in enumerate(range(row_start, row_start + 3)):
+                lbl, kind, q_exact, focus_kws = ESSENTIAL_CARE_LAWS[idx_l]
+                is_active = (st.session_state.get("law_quick_idx") == idx_l)
+                with cols6[ci]:
+                    if st.button(lbl, key=f"btn_quick_law_{idx_l}", type=("primary" if is_active else "secondary"), use_container_width=True):
+                        st.session_state["law_quick_idx"] = idx_l
+                        st.rerun()
+
+        active_qidx = st.session_state.get("law_quick_idx")
+        if active_qidx is not None and 0 <= active_qidx < len(ESSENTIAL_CARE_LAWS):
+            lbl, kind, q_exact, focus_kws = ESSENTIAL_CARE_LAWS[active_qidx]
+            try:
+                if kind == "law":
+                    hits = search_laws(q_exact, search_scope="1", display="10")
+                    hits = sorted(hits, key=lambda r: 0 if str(r.get("법령명한글", "")).strip() == q_exact else 1)
+                    if hits:
+                        h0 = hits[0]
+                        picked_item = {
+                            "kind": "law", "badge": "법령", "id": str(h0.get("법령일련번호", "")),
+                            "title": str(h0.get("법령명한글", q_exact)), "dept": str(h0.get("소관부처명", "-")),
+                            "ef_date": fmt_ymd(h0.get("시행일자")),
+                        }
+                        _render_law_detail_panel(picked_item, highlight_kw=focus_kws)
+                    else:
+                        st.info(f"'{q_exact}' 검색 결과를 찾지 못했습니다.")
+                else:
+                    hits = search_admruls(q_exact, search_scope="1", display="10")
+                    hits = [r for r in hits if "폐지" not in str(r.get("현행연혁구분", ""))]
+                    hits = sorted(hits, key=lambda r: (0 if str(r.get("행정규칙명", "")).strip() == q_exact else 1, -int(str(r.get("시행일자", "0") or "0"))))
+                    if hits:
+                        h0 = hits[0]
+                        picked_item = {
+                            "kind": "admrul", "badge": str(h0.get("행정규칙종류", "고시")),
+                            "id": str(h0.get("행정규칙일련번호", "") or h0.get("행정규칙ID", "")),
+                            "title": str(h0.get("행정규칙명", q_exact)), "dept": str(h0.get("소관부처명", "-")),
+                            "ef_date": fmt_ymd(h0.get("시행일자") or h0.get("발령일자")),
+                        }
+                        _render_law_detail_panel(picked_item, highlight_kw=focus_kws)
+                    else:
+                        st.info(f"'{q_exact}' 고시 검색 결과를 찾지 못했습니다.")
+            except Exception as e:
+                law_error_box(e, f"https://www.law.go.kr/lsSc.do?query={q_exact}")
+
+    # ==========================================================================
+    # 2단: 노인요양기관 회계·감사 핵심 실무 요약 패널 (접이식 4개 카드)
+    # ==========================================================================
+    with st.container(border=True):
+        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">2</span> 노인요양기관 회계·감사 핵심 실무 요약</div>', unsafe_allow_html=True)
+        sc_l, sc_r = st.columns(2)
+        with sc_l:
+            with st.expander("① 세입·세출 예산과목 구분 (별표 7·8 및 비급여 전용 금지)", expanded=False):
+                st.markdown(
+                    "- **세입(별표 7)**: 장기요양급여수입(공단부담금·본인부담금), 비급여수입(식재료비·상급침실료), 보조금·후원금수입 등으로 구분 기장합니다.\n"
+                    "- **세출(별표 8)**: 인건비(급여·제수당·퇴직급여·사회보험부담금), 운영비, 사업비(생계비/식재료비), 재산조성비, 전출금 등으로 명확히 분리합니다.\n"
+                    "- **비급여 전용 금지**: 수급자에게 징수한 **식재료비·간식비**는 100% 급식 목적(식자재 구매 등)으로만 집행해야 하며, 인건비·임대료·전출금 전용 시 행정처분 대상입니다."
+                )
+            with st.expander("③ 기타전출금 적법 집행 4대 요건 (지도점검 핵심)", expanded=False):
+                st.markdown(
+                    "1. **법정 인건비 의무비율 충족**: 고시 기준(공동생활가정 64.9%, 요양원 60.5%, 주간보호 47.4%, 방문요양 86.6%) 미달 시 집행 보류.\n"
+                    "2. **전용 불가 재원 제외**: 비급여 식재료비·지정후원금·퇴직적립금은 전출 재원에서 반드시 제외.\n"
+                    "3. **세출 예산 편성 및 품의 결재**: 연간 세출예산(`기타전출금`) 범위 내에서 지출 품의서(예산 잔액·지급 계좌 명시) 결재.\n"
+                    "4. **운영위원회 사전 보고 및 회의록 보관**: 보고 안건서·회의록·참석자 서명부를 회계 철과 함께 5년 이상 보관."
+                )
+        with sc_r:
+            with st.expander("② 직종별 인건비 의무비율 및 인정 범위 (고시 제11조의2)", expanded=False):
+                st.markdown(
+                    "- **의무 지출비율(급여비용 대비 직접인건비)**: 노인요양공동생활가정 **64.9%**, 요양원 **60.5%**, 주간보호 **47.4%**, 방문요양 **86.6%**.\n"
+                    "- **인정 범위**: 직접 서비스 제공 종사자(요양보호사, 사회복지사, 간호(조무)사, 물리·작업치료사 등)의 급여, 제수당, 퇴직적립금, 기관부담 4대보험료.\n"
+                    "- **주의사항**: 대표자가 시설장을 겸직하더라도 법령상 상근 기준을 충족하고 적정 급여를 책정·지급한 증빙이 있어야 인정됩니다."
+                )
+            with st.expander("④ 현지조사 주요 부당청구·행정처분 기준 (환수·업무정지)", expanded=False):
+                st.markdown(
+                    "- **인력배치기준 위반(감산·환수)**: 월 기준근무시간 미달, 휴가·퇴사자 미신고, 겸직 위반 시 급여비용 감산 및 부당이득 전액 환수.\n"
+                    "- **본인부담금 불법 면제·할인**: 노인장기요양보험법 위반으로 지정취소 또는 업무정지 + 과태료 대상.\n"
+                    "- **허위·증량 청구**: 미제공 급여 청구, 입원·외박 기간 정상 청구 시 부당청구 비율에 따라 업무정지·지정취소 및 명단 공표."
+                )
+
+    # ==========================================================================
+    # 3단: 통합 법령·고시·지침 정밀 검색기 (target=law + target=admrul, search=2, display=20)
+    # ==========================================================================
+    with st.container(border=True):
+        st.markdown('<div class="section-title"><span class="section-num" style="background:linear-gradient(135deg,#0f3d3e,#134e4a); border:1px solid #10b981; color:#F5D08A;">3</span> 통합 법령 · 고시 · 지침 정밀 검색기 (보건복지부·고용노동부 우선 정렬)</div>', unsafe_allow_html=True)
+        REC_CHIPS = ["인건비 지출비율", "기타전출금", "재무회계", "부당이득 징수", "퇴직적립금", "겸직"]
+        chip_cols = st.columns(len(REC_CHIPS))
+        for idx_c, chip_kw in enumerate(REC_CHIPS):
+            with chip_cols[idx_c]:
+                if st.button(chip_kw, key=f"law_chip_{idx_c}", use_container_width=True):
+                    st.session_state["law_search_query"] = chip_kw
+                    st.session_state["law_selected_result_idx"] = 0
+                    st.rerun()
+
+        sq1, sq2 = st.columns([0.80, 0.20], vertical_alignment="bottom")
+        with sq1:
+            q_input = st.text_input(
+                "법령·고시·조문 키워드 검색",
+                value=st.session_state.get("law_search_query", "인건비 지출비율"),
+                placeholder="예: 인건비 지출비율, 기타전출금, 재무회계, 부당이득 징수, 퇴직적립금",
+                key="law_search_input_box",
+            )
+        with sq2:
+            if st.button("정밀 검색 실행", key="btn_run_law_search", type="primary", use_container_width=True):
+                st.session_state["law_search_query"] = q_input.strip()
+                st.session_state["law_selected_result_idx"] = 0
+                st.rerun()
+
+        active_query = st.session_state.get("law_search_query", "").strip()
+        if active_query:
+            with st.spinner(f"'{active_query}' 관련 법령 및 보건복지부 고시·지침을 통합 조회 중..."):
+                ranked_items = search_laws_and_rules_ranked(active_query)
+            if not ranked_items:
+                st.warning(f"'{active_query}'에 대한 현행 법령·고시 검색 결과가 없습니다. 다른 키워드로 검색해 보세요.")
+            else:
+                st.caption(f"🔍 **'{active_query}'** 통합 검색 결과 총 **{len(ranked_items)}건** (보건복지부·고용노동부 및 장기요양·사회복지 관련 순 정렬)")
+                opt_labels = [
+                    f"[{it['badge']}] {it['title']} — {it['dept']} (시행 {it['ef_date']})"
+                    for it in ranked_items
+                ]
+                def_idx = min(int(st.session_state.get("law_selected_result_idx", 0)), len(opt_labels) - 1)
+                picked_lbl = st.selectbox("상세 조문을 확인할 법령·고시 선택", opt_labels, index=def_idx, key="law_ranked_pick_sb")
+                picked_pos = opt_labels.index(picked_lbl)
+                st.session_state["law_selected_result_idx"] = picked_pos
+                _render_law_detail_panel(ranked_items[picked_pos], highlight_kw=active_query)
 
 def search_precedents(query):
     compact = query.replace(" ", "")
@@ -4043,18 +4372,14 @@ st.markdown(
     unsafe_allow_html=True,
 )
 if facility_type == "방문요양":
-    tab1, tab2, tab3, tab4, tab_home, tab_audit, tab_forms = st.tabs(["◈ 손익 대시보드", "▤ 수지분석 리포트", "＋ 수급자·종사자 등록/수정", "◷ 월별 마감 및 추이", "₩ 방문요양 보수·퇴직금", "❖ 감사 대비 체크리스트", "✦ 실무서식"])
+    tab1, tab2, tab3, tab4, tab_home, tab_audit, tab_forms, tab_law = st.tabs(["◈ 손익 대시보드", "▤ 수지분석 리포트", "＋ 수급자·종사자 등록/수정", "◷ 월별 마감 및 추이", "₩ 방문요양 보수·퇴직금", "❖ 감사 대비 체크리스트", "✦ 실무서식", "⚖ 회계·장기요양 법령"])
 else:
-    tab1, tab2, tab3, tab4, tab_audit, tab_forms = st.tabs(["◈ 손익 대시보드", "▤ 수지분석 리포트", "＋ 수급자·종사자 등록/수정", "◷ 월별 마감 및 추이", "❖ 감사 대비 체크리스트", "✦ 실무서식"])
+    tab1, tab2, tab3, tab4, tab_audit, tab_forms, tab_law = st.tabs(["◈ 손익 대시보드", "▤ 수지분석 리포트", "＋ 수급자·종사자 등록/수정", "◷ 월별 마감 및 추이", "❖ 감사 대비 체크리스트", "✦ 실무서식", "⚖ 회계·장기요양 법령"])
     tab_home = None
 
 with tab1:
     with st.container(border=True):
-        sec1_left, sec1_law = st.columns([0.76, 0.24], vertical_alignment="center")
-        with sec1_left:
-            st.markdown('<div class="section-title-flat"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
-        with sec1_law:
-            render_law_popover()
+        st.markdown('<div class="section-title-flat"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
         st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
         if app_mode == "시뮬레이션 모드":
             ins_rate = float(rates.get("employer_ins_rate", 0.105))
@@ -4618,6 +4943,9 @@ with tab_forms:
         gsheets_connected, facility_type, total_revenue, total_expense, net_profit, current_n, director_gross_pay,
         direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees, agency_info
     )
+
+with tab_law:
+    render_accounting_law_tab()
 
 st.markdown(
     f"""
