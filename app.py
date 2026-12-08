@@ -2938,6 +2938,130 @@ def _build_annex_a4_html(ax, agency_info):
     html_out = wrap_a4_html(inner, agency_info=agency_info)
     return html_out.replace("A4 공식 문서 즉시 인쇄 (관공서·보관용)", "🖨️ 현재 별표·서식 A4 인쇄")
 
+def _build_other_transfer_manual_a4_html(agency_info=None):
+    org_nm = html.escape((agency_info or {}).get("name") or "장기요양기관")
+    today_s = date.today().strftime("%Y년 %m월 %d일")
+    inner = f"""
+    <div class="doc-header">
+        <h1 class="doc-title" style="font-size:clamp(16px, 1.75vw, 20px); white-space:nowrap; letter-spacing:-0.6px;">보건복지부 「장기요양기관 재무·회계 규칙 매뉴얼」 기타전출금 실무 해설</h1>
+        <div class="doc-sub">노인장기요양보험법 제35조의2 · 장기요양기관 재무·회계 규칙 별표 2 · 지자체 지도·점검 실무 기준</div>
+        <div class="doc-meta"><span>기관명: {org_nm}</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>출력일: {today_s}</span></div>
+    </div>
+
+    <h3>1. 매뉴얼 원문 기준 및 계정과목 체계</h3>
+    <table>
+        <tr><th style="width:22%;">세출예산과목</th><td style="width:78%;"><strong>관: 전출금 → 항: 전출금 → 목: 412(준용 512) 기타전출금</strong></td></tr>
+        <tr><th>과목 정의</th><td>기타 법인·개인 등 장기요양기관의 설치·운영자로의 전출금</td></tr>
+        <tr><th>매뉴얼 해설 요지</th><td>세입·세출 결산상 잉여가 예상되는 범위 내에서 사전에 세출예산(또는 추가경정예산)으로 편성한 후 적법하게 지출 가능하며, 적법하게 전출이 완료된 이후 대표자 개인의 사적 지출 범위에 대해서는 별도의 제한 규정이 없음.</td></tr>
+    </table>
+
+    <h3>2. 허용 대상 및 3대 선결 요건</h3>
+    <table>
+        <thead><tr><th style="width:24%;">구분</th><th style="width:76%;">보건복지부 매뉴얼 및 고시 기준</th></tr></thead>
+        <tbody>
+            <tr><td><strong>① 허용 대상 주체</strong></td><td>개인 설치 시설 및 일반(기타) 법인 설치 시설에 한하여 허용<br><span style="color:#B91C1C; font-weight:700;">※ 사회복지법인은 기타전출금 과목 사용 불가 (법인전출금 과목만 사용 가능)</span></td></tr>
+            <tr><td><strong>② 인건비 의무비율 선(先)충족</strong></td><td>「장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시」 제11조의2에 따른 직종별 인건비 의무 지출비율(공동생활가정 64.9%, 요양원 60.5%, 주간보호 47.4%, 방문요양 86.6%)을 예산에 우선 편성하고, 연말 결산 기준 충족 필수</td></tr>
+            <tr><td><strong>③ 전출 불가 재원 배제</strong></td><td>후원금·국고 및 지자체 보조금(및 비급여 식재료비·퇴직적립금)은 기타전출금 재원으로 엄격 금지 (고유 운영수입 중 제반 운영비와 의무 인건비 충당 후 발생한 순수 잉여금만 전출 가능)</td></tr>
+        </tbody>
+    </table>
+
+    <h3>3. 예산 편성 및 집행 4단계 표준 절차</h3>
+    <table>
+        <thead><tr><th style="width:14%;">단계</th><th style="width:86%;">표준 실무 절차 및 필수 증빙</th></tr></thead>
+        <tbody>
+            <tr><td class="center"><strong>1단계</strong></td><td><strong>예산 편성 및 제출</strong>: 본예산 또는 추가경정예산(추경) 세출과목에 사전 편성 후 관할 시·군·구(사회복지시설정보시스템/희망이음) 제출</td></tr>
+            <tr><td class="center"><strong>2단계</strong></td><td><strong>운영위원회 보고</strong>: 노인요양시설·공동생활가정 등 시설급여 기관 해당 시 운영위원회 사전 보고 및 회의록·서명부 비치</td></tr>
+            <tr><td class="center"><strong>3단계</strong></td><td><strong>지출결의서 집행</strong>: 편성 예산 한도 내에서 지출품의서·지출결의서 작성 후 대표자 계좌로 집행 (월 분할 전출 또는 일시 전출 모두 가능)</td></tr>
+            <tr><td class="center"><strong>4단계</strong></td><td><strong>결산보고 및 공시</strong>: 회계연도 종료 후 다음 연도 <strong>3월 31일까지</strong> 결산보고서 제출 및 <strong>20일 이내</strong> 사회복지시설정보시스템 공시</td></tr>
+        </tbody>
+    </table>
+
+    <h3>4. 임의 인출 금지 및 지자체 지도·점검 주요 지적 기준</h3>
+    <div class="clause-box">
+        <strong>① 예산 미편성 선(先)인출 · 초과 인출 금지</strong>: 세출예산에 편성하지 않고 임의 인출하거나 편성 예산을 초과 집행한 경우 전액 환입(반환) 명령 및 행정처분 대상.<br>
+        <strong>② 가지급금 처리 후 연말 일괄 정산 금지</strong>: 대표자 계좌로 먼저 이체한 뒤 가지급금으로 처리했다가 연말에 일괄 정산·대체하는 회계처리 엄격 금지.<br>
+        <strong>③ 하반기 인건비 비율 미달 시 반환·보전 의무</strong>: 하반기 입소자 감소·인력 변동 등으로 연간 인건비 의무비율 미달 시 초과 전출된 금액은 시설회계로 반환·보전해야 함.<br>
+        <strong>④ 타 장기요양기관 계좌 직접 전출 금지</strong>: 동일 대표자·법인이 운영하는 타 장기요양기관 계좌로 직접 계좌이체 전출 금지 (반드시 대표자 본인 계좌로 적법 전출 후 별도 회계 처리).
+    </div>
+    """
+    html_out = wrap_a4_html(inner, agency_info=agency_info)
+    return html_out.replace("A4 공식 문서 즉시 인쇄 (관공서·보관용)", "🖨️ 매뉴얼 해설 A4 즉시 인쇄")
+
+
+def _render_other_transfer_manual_card(agency_info=None, on_reset_callback=None):
+    if "show_transfer_manual_a4" not in st.session_state:
+        st.session_state["show_transfer_manual_a4"] = False
+
+    with st.container(border=True):
+        mh1, mh2, mh3 = st.columns([0.56, 0.22, 0.22], vertical_alignment="center")
+        with mh1:
+            st.markdown(
+                """
+                <div style="font-size:15.5px; font-weight:800; color:#F5D08A; line-height:1.35;">
+                    📘 보건복지부 「장기요양기관 재무·회계 규칙 매뉴얼」 — 기타전출금 실무 해설 및 지도·점검 기준
+                </div>
+                <div style="font-size:12px; color:#94A3B8; margin-top:2px;">
+                    「노인장기요양보험법」 제35조의2 · 「장기요양기관 재무·회계 규칙」 별표 2 (관: 전출금 / 항: 전출금 / 목: 412·준용 512)
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        with mh2:
+            is_a4_open = bool(st.session_state.get("show_transfer_manual_a4", False))
+            if st.button(
+                "🖨️ A4 인쇄 미리보기 닫기" if is_a4_open else "🖨️ 매뉴얼 해설 A4 인쇄",
+                key="btn_toggle_transfer_manual_a4",
+                type=("primary" if is_a4_open else "secondary"),
+                use_container_width=True,
+            ):
+                st.session_state["show_transfer_manual_a4"] = not is_a4_open
+                st.rerun()
+        with mh3:
+            st.button(
+                "↩️ 검색 초기화 · 원래 화면으로",
+                key="btn_reset_from_transfer_manual",
+                on_click=on_reset_callback,
+                use_container_width=True,
+            )
+
+        mc_l, mc_r = st.columns(2)
+        with mc_l:
+            with st.container(border=True):
+                st.markdown("##### 1) 매뉴얼 원문 기준 및 계정과목 체계")
+                st.markdown(
+                    "- **계정과목 체계**: `관: 전출금 → 항: 전출금 → 목: 412(준용 512) 기타전출금`\n"
+                    "- **과목 정의**: 기타 법인·개인 등 설치·운영자로의 전출금\n"
+                    "- **매뉴얼 해설 요지**: 세입·세출 결산상 **잉여가 예상되는 범위 내에서 사전 예산 편성 후 지출 가능**하며, 적법하게 전출 완료된 이후 대표자의 사적 지출 범위에 대해서는 별도의 제한 규정이 없음."
+                )
+            with st.container(border=True):
+                st.markdown("##### 3) 예산 편성 및 집행 4단계 표준 절차")
+                st.markdown(
+                    "1. **본예산·추경 편성 및 제출**: 세출과목 사전 편성 후 시·군·구(사회복지시설정보시스템/희망이음) 제출\n"
+                    "2. **운영위원회 보고**: 시설급여(요양원·공동생활가정 등) 해당 시 운영위원회 사전 보고 및 회의록 비치\n"
+                    "3. **지출결의서 집행**: 편성 예산 한도 내 지출품의·결의서 작성 후 집행 (**월 분할 또는 일시 전출 가능**)\n"
+                    "4. **결산보고 및 공시**: 회계연도 종료 후 익년 **3월 31일까지** 결산보고서 제출 및 **20일 이내** 시스템 공시"
+                )
+        with mc_r:
+            with st.container(border=True):
+                st.markdown("##### 2) 허용 대상 및 3대 선결 요건")
+                st.markdown(
+                    "- **허용 대상**: 개인 설치 시설 및 일반(기타) 법인 설치 시설 (**※ 사회복지법인은 사용 불가 — 법인전출금만 가능**)\n"
+                    "- **인건비 의무비율 선(先)충족**: 고시 제11조의2 직종별 인건비 의무비율(공동생활가정 64.9%·요양원 60.5%·주간보호 47.4%·방문요양 86.6%) 우선 편성 및 연말 결산 충족\n"
+                    "- **재원 적법성**: **후원금·보조금**(및 비급여 식재료비·퇴직적립금) 전출 엄격 금지"
+                )
+            with st.container(border=True):
+                st.markdown("##### 4) 임의 인출 금지 및 지자체 지도·점검 주요 지적 기준")
+                st.markdown(
+                    "- **① 예산 미편성 선(先)인출·초과 인출 금지**: 위반 시 **전액 환입(반환)** 명령 및 행정처분 대상\n"
+                    "- **② 가지급금 처리 후 연말 일괄 정산 금지**: 임의 선이체 후 가지급금 대체 처리 엄격 금지\n"
+                    "- **③ 하반기 인건비 비율 미달 시 반환·보전 의무**: 입소자 감소 등으로 연간 인건비 비율 미달 시 초과 전출금 시설회계 반환·보전 필수\n"
+                    "- **④ 타 장기요양기관 계좌 직접 전출 금지**: 동일 대표자·법인의 타 시설 계좌로 직접 계좌이체 전출 불가"
+                )
+
+        if st.session_state.get("show_transfer_manual_a4", False):
+            components.html(_build_other_transfer_manual_a4_html(agency_info=agency_info), height=880, scrolling=True)
+
+
 def render_accounting_law_tab(agency_info=None):
     ESSENTIAL_ANNEXES_8[2]["form_kind"] = "budget_form"
     ESSENTIAL_ANNEXES_8[6]["form_kind"] = "donation_form"
@@ -2952,11 +3076,14 @@ def render_accounting_law_tab(agency_info=None):
         st.session_state["law_selected_result_idx"] = None
     if "selected_core_law" not in st.session_state:
         st.session_state["selected_core_law"] = None
+    if "show_transfer_manual_a4" not in st.session_state:
+        st.session_state["show_transfer_manual_a4"] = False
 
     def _reset_law_search():
         st.session_state["law_search_query"] = ""
         st.session_state["law_search_input_box"] = ""
         st.session_state["law_selected_result_idx"] = None
+        st.session_state["show_transfer_manual_a4"] = False
 
     def _toggle_law_chip(kw):
         cur = str(st.session_state.get("law_search_query", "") or "").strip()
@@ -2964,15 +3091,18 @@ def render_accounting_law_tab(agency_info=None):
             st.session_state["law_search_query"] = ""
             st.session_state["law_search_input_box"] = ""
             st.session_state["law_selected_result_idx"] = None
+            st.session_state["show_transfer_manual_a4"] = False
         else:
             st.session_state["law_search_query"] = kw
             st.session_state["law_search_input_box"] = kw
             st.session_state["law_selected_result_idx"] = 0
+            st.session_state["show_transfer_manual_a4"] = False
 
     def _execute_law_search():
         q_val = str(st.session_state.get("law_search_input_box", "") or "").strip()
         st.session_state["law_search_query"] = q_val
         st.session_state["law_selected_result_idx"] = 0 if q_val else None
+        st.session_state["show_transfer_manual_a4"] = False
 
     def _close_search_detail():
         st.session_state["law_selected_result_idx"] = None
@@ -3027,6 +3157,9 @@ def render_accounting_law_tab(agency_info=None):
             )
 
         if active_query:
+            if ("기타전출금" in active_query) or ("전출금" in active_query):
+                _render_other_transfer_manual_card(agency_info=agency_info, on_reset_callback=_reset_law_search)
+
             with st.spinner(f"'{active_query}' 관련 법령 및 보건복지부 고시·지침을 통합 조회 중..."):
                 ranked_items = search_laws_and_rules_ranked(active_query)
             if not ranked_items:
@@ -4325,12 +4458,139 @@ def render_form_transfer_a4(d):
     <div class="footer-note">※ 본 회의록은 운영위원회 철에 보관하며, 지자체 지도점검 및 평가 시 투명한 회계 운영 증빙으로 활용합니다.</div>
     """
 
+    care_revenue = int(d.get("care_revenue", d.get("total_revenue", 0)))
+    direct_labor_cost = int(d.get("direct_labor_cost", 0))
+    operator_type = str(d.get("operator_type", "개인 설치·운영 시설"))
+    operator_ok = ("사회복지법인" not in operator_type)
+    surplus_ok = (transfer_amt <= max(0, int(d["net_profit"]))) and (remain_budget >= 0)
+
+    def _judge_badge(ok_flag):
+        if ok_flag:
+            return "<span class='badge-ok'>☑ 적합</span> / ☐ 부적합"
+        return "☐ 적합 / <span class='badge-warn'>☑ 부적합</span>"
+
+    attach_page = f"""
+    <div class="doc-header">
+        <h1 class="doc-title" style="font-size:clamp(16px, 1.8vw, 20px); white-space:nowrap; letter-spacing:-0.6px;">[별첨] 기타전출금 적법 집행 사전검토 및 산출근거 확인서</h1>
+        <div class="doc-sub">지자체 지도·점검 및 감사 대비 공식 증빙서류 · 보건복지부 「장기요양기관 재무·회계 규칙 매뉴얼」 기준</div>
+        <div class="doc-meta"><span>문서번호: {html.escape(d['doc_no'])}-별첨 · 기관명: {html.escape(d['agency_name'])} ({html.escape(d['facility_type'])})</span><span>대표자(시설장): {html.escape(d['account_holder'])} · 작성일: {html.escape(d['doc_date'])}</span></div>
+    </div>
+
+    <h3>① 법적 근거 및 예산과목 · 당월 산출 현황</h3>
+    <table>
+        <tr>
+            <th style="width:22%;">법적 근거</th>
+            <td colspan="3">「노인장기요양보험법」 제35조의2 및 「장기요양기관 재무·회계 규칙」 별표 2</td>
+        </tr>
+        <tr>
+            <th>세출예산과목</th>
+            <td style="width:32%;"><strong>관: 전출금 / 항: 전출금 / 목: 412(준용 512) 기타전출금</strong></td>
+            <th style="width:18%;">매뉴얼 기준</th>
+            <td style="width:28%;">보건복지부 「장기요양기관 재무·회계 규칙 매뉴얼」 세출예산과목 해설</td>
+        </tr>
+        <tr>
+            <th>당월 장기요양급여 매출액</th>
+            <td class="num"><strong>{care_revenue:,}원</strong></td>
+            <th>직접 인건비 지출액</th>
+            <td class="num"><strong>{direct_labor_cost:,}원</strong> ({d['direct_ratio']:.1f}% / 기준 {d['mandatory_ratio_pct']:.1f}%)</td>
+        </tr>
+        <tr>
+            <th>당월 예상 순수익 (잉여금)</th>
+            <td class="num"><strong>{int(d['net_profit']):,}원</strong></td>
+            <th>금회 전출 예정 금액</th>
+            <td class="num" style="color:#1F4E78; font-weight:800;">{transfer_amt:,}원 (잔액 {remain_budget:,}원)</td>
+        </tr>
+    </table>
+
+    <h3>② 기타전출금 집행 3대 선결 요건 자가점검표 (자동 판정)</h3>
+    <table>
+        <thead>
+            <tr>
+                <th style="width:22%;">점검 항목</th>
+                <th style="width:54%;">법령 · 복지부 매뉴얼 기준 확인 내용</th>
+                <th style="width:24%;">자동 판정 결과</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>1. 설치·운영 주체 요건</strong></td>
+                <td>개인 또는 일반(기타) 법인 설치 시설 여부 (현재: <strong>{html.escape(operator_type)}</strong>)<br><span style="font-size:11px; color:#64748B;">※ 사회복지법인은 기타전출금 사용 불가 (법인전출금 과목만 가능)</span></td>
+                <td class="center">{_judge_badge(operator_ok)}</td>
+            </tr>
+            <tr>
+                <td><strong>2. 인건비 의무비율 선(先)충족</strong></td>
+                <td>「장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시」 제11조의2에 따른 직종별 의무 인건비 비율(<strong>{d['mandatory_ratio_pct']:.1f}%</strong>) 이상 편성·집행 여부 (당월 실적: <strong>{d['direct_ratio']:.1f}%</strong>)</td>
+                <td class="center">{_judge_badge(ratio_ok)}</td>
+            </tr>
+            <tr>
+                <td><strong>3. 전출 재원 적법성</strong></td>
+                <td>후원금·보조금(및 비급여 식재료비·퇴직적립금)을 제외한 시설 고유 운영수입 중 제반 운영비와 의무 인건비 충당 후 발생한 순수 잉여금 및 예산 한도 범위 내 집행 여부</td>
+                <td class="center">{_judge_badge(surplus_ok)}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h3>③ 예산 편성 및 집행 4단계 준수 확인란</h3>
+    <table>
+        <thead>
+            <tr>
+                <th style="width:12%;">단계</th>
+                <th style="width:78%;">표준 회계 절차 준수 확인 사항</th>
+                <th style="width:10%;">확인</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td class="center"><strong>1단계</strong></td>
+                <td>본예산 또는 추가경정예산(추경) 세출과목(기타전출금) 사전 편성 및 시·군·구(사회복지시설정보시스템/희망이음) 제출 완료</td>
+                <td class="center">☑</td>
+            </tr>
+            <tr>
+                <td class="center"><strong>2단계</strong></td>
+                <td>운영위원회 사전 보고 및 회의록 비치 완료 (노인요양시설·공동생활가정 등 시설급여 해당 시)</td>
+                <td class="center">☑</td>
+            </tr>
+            <tr>
+                <td class="center"><strong>3단계</strong></td>
+                <td>편성 예산 한도 내 지출결의서 작성 및 집행 (예산 미편성 임의 인출·가지급금 처리·타 시설 직접 계좌이체 금지 확인)</td>
+                <td class="center">☑</td>
+            </tr>
+            <tr>
+                <td class="center"><strong>4단계</strong></td>
+                <td>회계연도 종료 후 다음 연도 3월 31일까지 결산보고서 제출 및 20일 이내 사회복지시설정보시스템 공시 예정</td>
+                <td class="center">☑</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h3>④ 확인 및 서명</h3>
+    <p style="font-size:12px; color:#1E293B; margin:6px 0 8px 0;">위 기타전출금 집행 내역이 관련 법령 및 보건복지부 재무·회계 규칙 매뉴얼 기준에 적합함을 사전 검토하고 확인합니다.</p>
+    <table>
+        <tr>
+            <th style="width:18%;">확인 일자</th>
+            <td class="center" style="width:32%;"><strong>{html.escape(d['doc_date'])}</strong></td>
+            <th style="width:18%;">기관명</th>
+            <td class="center" style="width:32%;"><strong>{html.escape(d['agency_name'])}</strong></td>
+        </tr>
+        <tr>
+            <th>작성자 (담당자)</th>
+            <td class="center">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (서명 또는 인)</td>
+            <th>대표자 (시설장)</th>
+            <td class="center"><strong>{html.escape(d['account_holder'])}</strong> &nbsp;&nbsp; (서명 또는 인)</td>
+        </tr>
+    </table>
+    <div class="footer-note">※ 본 별첨 확인서는 기타전출금 지출 품의서·지출결의서·통장 이체확인증과 함께 회계 철에 편철하여 5년간 보관하십시오.</div>
+    """
+
     scope = d.get("doc_scope", "2종 일괄 출력 (A4 2장)")
+    include_attach = bool(d.get("include_attach", True))
     if scope.startswith("품의서만"):
-        return wrap_a4_pages_html([page1], agency_info=d.get("agency_info"), override_name=d["agency_name"])
+        pages = [page1, attach_page] if include_attach else [page1]
+        return wrap_a4_pages_html(pages, agency_info=d.get("agency_info"), override_name=d["agency_name"])
     if scope.startswith("운영위"):
         return wrap_a4_pages_html([page2], agency_info=d.get("agency_info"), override_name=d["agency_name"])
-    return wrap_a4_pages_html([page1, page2], agency_info=d.get("agency_info"), override_name=d["agency_name"])
+    pages = [page1, attach_page, page2] if include_attach else [page1, page2]
+    return wrap_a4_pages_html(pages, agency_info=d.get("agency_info"), override_name=d["agency_name"])
 
 def render_form_care_contract_a4(d):
     care_total = int(d["care_total"])
@@ -4397,7 +4657,8 @@ def show_saved_form_dialog(doc_no, form_type, target_title, saved_at, html_conte
 
 def render_forms_center_tab(
     gsheets_connected, facility_type, total_revenue, total_expense, net_profit, current_n, director_gross_pay,
-    direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees, agency_info
+    direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees, agency_info,
+    total_care_revenue=None, direct_labor_cost=None
 ):
     if "active_form_idx" not in st.session_state:
         st.session_state["active_form_idx"] = 0
@@ -4517,11 +4778,25 @@ def render_forms_center_tab(
     elif active_idx == 2:
         with st.container(border=True):
             st.markdown(f'<div class="section-title"><span class="section-num">3</span> 기타전출금 품의서 · 운영위원회 보고서 입력 ({facility_type})</div>', unsafe_allow_html=True)
-            t_scope = st.radio(
-                "출력 양식 선택",
-                ["2종 일괄 출력 (A4 2장)", "품의서만 출력 (회계 철)", "운영위 보고서만 출력 (운영위 철)"],
-                horizontal=True,
-                key="ft_doc_scope",
+            sc_c1, sc_c2 = st.columns([0.62, 0.38], vertical_alignment="center")
+            with sc_c1:
+                t_scope = st.radio(
+                    "출력 양식 선택",
+                    ["2종 일괄 출력 (A4 2장)", "품의서만 출력 (회계 철)", "운영위 보고서만 출력 (운영위 철)"],
+                    horizontal=True,
+                    key="ft_doc_scope",
+                )
+            with sc_c2:
+                t_operator_type = st.selectbox(
+                    "설치·운영 주체 (별첨 자동판정)",
+                    ["개인 설치·운영 시설", "일반(기타) 법인 설치 시설", "사회복지법인 (기타전출금 불가)"],
+                    index=0,
+                    key="ft_operator_type",
+                )
+            t_include_attach = st.checkbox(
+                "☑️ 지출품의서 + 별첨 확인서 함께 A4 인쇄 ([별첨] 기타전출금 적법 집행 사전검토 및 산출근거 확인서 자동 포함)",
+                value=True,
+                key="ft_include_attach",
             )
             r1c1, r1c2, r1c3, r1c4 = st.columns(4)
             with r1c1:
@@ -4567,10 +4842,14 @@ def render_forms_center_tab(
             t_opinion = st.text_input("운영위원회 심의·보고 결과 및 주요 의견", value="세출예산 편성 범위 및 법정 기준 준수 여부를 확인하고 원안대로 보고·접수함.", key="ft_opinion")
 
             t_doc_no = f"TR-{t_date.strftime('%Y%m%d')}-001"
+            care_rev_val = int(total_care_revenue) if total_care_revenue is not None else int(total_revenue)
+            dir_labor_val = int(direct_labor_cost) if direct_labor_cost is not None else int(round(care_rev_val * (float(direct_ratio_val) / 100.0)))
             d_obj = {
-                "doc_no": t_doc_no, "doc_scope": t_scope, "agency_name": t_agency, "facility_type": facility_type,
+                "doc_no": t_doc_no, "doc_scope": t_scope, "include_attach": bool(t_include_attach),
+                "operator_type": t_operator_type, "agency_name": t_agency, "facility_type": facility_type,
                 "current_n": int(current_n), "doc_date": t_date.strftime("%Y-%m-%d"), "transfer_date": t_tr_date.strftime("%Y-%m-%d"),
-                "total_revenue": int(total_revenue), "total_expense": int(total_expense), "net_profit": int(net_profit),
+                "total_revenue": int(total_revenue), "care_revenue": care_rev_val, "direct_labor_cost": dir_labor_val,
+                "total_expense": int(total_expense), "net_profit": int(net_profit),
                 "transfer_amount": int(t_amt), "annual_budget": int(t_budget), "prior_spent": int(t_prior),
                 "bank_name": t_bank, "account_no": t_acct, "account_holder": t_holder,
                 "meeting_no": int(t_meet_no), "meeting_datetime": t_meet_dt, "meeting_place": t_meet_place,
@@ -4590,7 +4869,7 @@ def render_forms_center_tab(
                         doc_no, ok_sheet = save_form_record(gsheets_connected, facility_type, f"{form_type_full} ({t_scope.split(' ')[0]})", f"{t_agency} ({t_date.strftime('%Y-%m')})", f"전출 {t_amt:,}원", d_obj, a4_html)
                         st.session_state["form_drafts"].pop(f"2_{facility_type}", None)
                         st.success(f"✅ 최종 누적 저장 완료 [{doc_no}] ({'구글 시트 반영' if ok_sheet else '세션 임시 보관'})")
-        preview_h = 1520 if t_scope.startswith("2종") else 1120
+        preview_h = 1620 if (t_scope.startswith("2종") or (t_scope.startswith("품의서만") and t_include_attach)) else 1120
         components.html(a4_html, height=preview_h, scrolling=True)
 
     else:
@@ -5772,7 +6051,8 @@ with tab_audit:
 with tab_forms:
     render_forms_center_tab(
         gsheets_connected, facility_type, total_revenue, total_expense, net_profit, current_n, director_gross_pay,
-        direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees, agency_info
+        direct_ratio_val, mandatory_ratio_pct, home_base_wage, home_avg_visit_hours, home_weekly_days, fac_fees, agency_info,
+        total_care_revenue=total_care_revenue, direct_labor_cost=direct_labor_cost,
     )
 
 with tab_law:
