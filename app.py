@@ -13,7 +13,102 @@ from decimal import Decimal, ROUND_HALF_UP, ROUND_DOWN
 
 st.set_page_config(page_title="장기요양 기관 수익·인력 통합 관리", page_icon="🏥", layout="wide")
 
-# 스마트폰(iOS Safari / Android Chrome) 두 손가락 확대(Pinch-to-Zoom) 전면 허용
+# 모바일 A4 미리보기 공통 확대·축소 컨트롤 바 & 2손가락 핀치 줌 스크립트 (768px 이하 전용)
+A4_MOBILE_ZOOM_BAR_HTML = (
+    '<div class="mobile-zoom-bar no-print">'
+    '<button type="button" class="mz-btn" data-mz="out">🔍- 축소</button>'
+    '<button type="button" class="mz-btn mz-reset" data-mz="reset">100% (초기화)</button>'
+    '<button type="button" class="mz-btn" data-mz="in">🔍+ 확대</button>'
+    '</div>'
+    '<div class="mobile-zoom-hint no-print">📱 두 손가락으로 확대·축소하거나 상단 버튼으로 글씨 크기를 조절한 뒤 한 손가락으로 밀어 확인하세요.</div>'
+)
+
+A4_MOBILE_ZOOM_SCRIPT = """
+<script>
+(function() {
+    if (window.__a4PinchZoomReady) return;
+    window.__a4PinchZoomReady = true;
+    var MIN_S = 0.6, MAX_S = 2.5, STEP = 0.15;
+    var curScale = 1.0, startDist = 0, startScale = 1.0, pinching = false;
+    var wrap = document.querySelector('.a4-preview-wrapper');
+    var stage = document.querySelector('.a4-zoom-stage') || document.querySelector('.a4-sheet');
+    var resetBtn = document.querySelector('.mobile-zoom-bar [data-mz="reset"]');
+
+    function clamp(v) { return Math.min(MAX_S, Math.max(MIN_S, Math.round(v * 100) / 100)); }
+    function applyZoom(nextS) {
+        curScale = clamp(nextS);
+        if (stage) {
+            if (Math.abs(curScale - 1.0) < 0.01) {
+                stage.style.transform = '';
+                stage.style.transformOrigin = 'top left';
+                stage.style.width = '';
+                stage.style.marginBottom = '';
+            } else {
+                stage.style.transformOrigin = 'top left';
+                stage.style.transform = 'scale(' + curScale + ')';
+                stage.style.width = curScale < 1 ? (100 / curScale) + '%' : '100%';
+                var baseH = stage.offsetHeight || 0;
+                stage.style.marginBottom = curScale > 1 ? Math.round(baseH * (curScale - 1)) + 'px' : '';
+            }
+        }
+        if (wrap) {
+            wrap.style.overflow = 'auto';
+            wrap.style.webkitOverflowScrolling = 'touch';
+        }
+        if (resetBtn) {
+            resetBtn.textContent = Math.round(curScale * 100) + '% (초기화)';
+        }
+    }
+
+    document.querySelectorAll('.mobile-zoom-bar [data-mz]').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var act = btn.getAttribute('data-mz');
+            if (act === 'in') applyZoom(curScale + STEP);
+            else if (act === 'out') applyZoom(curScale - STEP);
+            else applyZoom(1.0);
+        });
+    });
+
+    function dist(touches) {
+        var dx = touches[0].clientX - touches[1].clientX;
+        var dy = touches[0].clientY - touches[1].clientY;
+        return Math.hypot ? Math.hypot(dx, dy) : Math.sqrt(dx * dx + dy * dy);
+    }
+
+    var targetEl = wrap || document.body;
+    if (targetEl) {
+        targetEl.addEventListener('touchstart', function(e) {
+            if (e.touches && e.touches.length === 2) {
+                pinching = true;
+                startDist = dist(e.touches) || 1;
+                startScale = curScale;
+            }
+        }, { passive: true });
+        targetEl.addEventListener('touchmove', function(e) {
+            if (pinching && e.touches && e.touches.length === 2) {
+                e.preventDefault();
+                var curDist = dist(e.touches);
+                if (startDist > 0) applyZoom(startScale * (curDist / startDist));
+            }
+        }, { passive: false });
+        targetEl.addEventListener('touchend', function(e) {
+            if (!e.touches || e.touches.length < 2) pinching = false;
+        }, { passive: true });
+    }
+
+    window.addEventListener('beforeprint', function() {
+        if (stage) {
+            stage.style.transform = '';
+            stage.style.width = '';
+            stage.style.marginBottom = '';
+        }
+    });
+    window.addEventListener('afterprint', function() { applyZoom(curScale); });
+})();
+</script>
+"""
+
+# 스마트폰(iOS Safari / Android Chrome) 뷰포트 잠금 해제 + 부모 문서 2손가락 터치 핀치 줌 컨트롤러
 components.html(
     """
     <script>
@@ -31,8 +126,60 @@ components.html(
                 meta.setAttribute('content', TARGET_CONTENT);
             }
         }
+        function installParentPinchZoom(pWin, pDoc) {
+            if (!pWin || !pDoc || pWin.__careParentPinchZoomInstalled) return;
+            pWin.__careParentPinchZoomInstalled = true;
+            var MIN_S = 0.6, MAX_S = 2.5;
+            var activeEl = null, startDist = 0, startScale = 1.0, pinching = false;
+
+            function dist(ts) {
+                var dx = ts[0].clientX - ts[1].clientX;
+                var dy = ts[0].clientY - ts[1].clientY;
+                return Math.hypot ? Math.hypot(dx, dy) : Math.sqrt(dx * dx + dy * dy);
+            }
+            function pickTarget(node) {
+                if (node && node.closest) {
+                    var hit = node.closest('.a4-preview-wrapper, .a4-sheet, .stDataFrame, [data-testid="stTable"], [data-testid="stExpanderDetails"]');
+                    if (hit) return hit;
+                }
+                return pDoc.querySelector('[data-testid="stMain"] .block-container') || pDoc.body;
+            }
+            pDoc.addEventListener('touchstart', function(e) {
+                if (e.touches && e.touches.length === 2) {
+                    activeEl = pickTarget(e.target);
+                    if (!activeEl) return;
+                    pinching = true;
+                    startDist = dist(e.touches) || 1;
+                    startScale = parseFloat(activeEl.getAttribute('data-pinch-scale') || '1') || 1.0;
+                }
+            }, { passive: true });
+            pDoc.addEventListener('touchmove', function(e) {
+                if (pinching && activeEl && e.touches && e.touches.length === 2) {
+                    e.preventDefault();
+                    var s = Math.min(MAX_S, Math.max(MIN_S, Math.round(startScale * (dist(e.touches) / startDist) * 100) / 100));
+                    activeEl.setAttribute('data-pinch-scale', String(s));
+                    if (Math.abs(s - 1.0) < 0.02) {
+                        activeEl.style.transform = '';
+                        activeEl.style.transformOrigin = 'top left';
+                    } else {
+                        activeEl.style.transformOrigin = 'top left';
+                        activeEl.style.transform = 'scale(' + s + ')';
+                        if (activeEl.parentElement) {
+                            activeEl.parentElement.style.overflow = 'auto';
+                            activeEl.parentElement.style.webkitOverflowScrolling = 'touch';
+                        }
+                    }
+                }
+            }, { passive: false });
+            pDoc.addEventListener('touchend', function(e) {
+                if (!e.touches || e.touches.length < 2) pinching = false;
+            }, { passive: true });
+        }
         function applyAll() {
-            try { unlockViewport(window.parent.document); } catch (e) {}
+            try {
+                unlockViewport(window.parent.document);
+                installParentPinchZoom(window.parent, window.parent.document);
+            } catch (e) {}
             try { unlockViewport(document); } catch (e) {}
         }
         applyAll();
@@ -1636,11 +1783,14 @@ def build_audit_a4_html(facility_type, check_ym, common_records, facility_record
         .sign-table {{ width: 58%; }}
         .sign-table td {{ height: 42px; text-align: center; }}
         .official-footer {{ margin-top: 18px !important; break-inside: avoid !important; page-break-inside: avoid !important; }}
-        .mobile-zoom-hint {{ display: none; }}
+        .mobile-zoom-hint, .mobile-zoom-bar {{ display: none; }}
         html, body, .a4-preview-wrapper, .a4-sheet, .print-container {{ touch-action: pan-x pan-y pinch-zoom !important; }}
         @media screen and (max-width: 768px) {{
             body {{ padding: 6px !important; }}
-            .mobile-zoom-hint {{ display: block !important; background: #0F172A; color: #E2E8F0; border: 1px solid #334155; border-radius: 8px; padding: 7px 11px; font-size: 11.5px; font-weight: 600; text-align: center; margin: 0 auto 8px auto; line-height: 1.45; }}
+            .mobile-zoom-bar {{ display: flex !important; justify-content: center; align-items: center; gap: 6px; position: sticky; top: 0; z-index: 999; background: linear-gradient(135deg, #0F172A 0%, #172033 100%); border: 1px solid rgba(52, 211, 153, 0.4); border-radius: 10px; padding: 6px 8px; margin: 0 auto 6px auto; box-shadow: 0 4px 12px rgba(2,6,23,0.35); }}
+            .mobile-zoom-bar .mz-btn {{ flex: 1; background: #1E293B; color: #F8FAFC; border: 1px solid #475569; border-radius: 7px; padding: 7px 6px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }}
+            .mobile-zoom-bar .mz-reset {{ background: #0F3D3E; border-color: #10B981; color: #A7F3D0; }}
+            .mobile-zoom-hint {{ display: block !important; background: #0F172A; color: #CBD5E1; border: 1px solid #334155; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 600; text-align: center; margin: 0 auto 8px auto; line-height: 1.45; }}
             .a4-preview-wrapper, .a4-sheet, .print-container {{ width: 100% !important; max-width: 100% !important; min-height: auto !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; padding: 14px 12px !important; box-sizing: border-box !important; }}
             .doc-title, h1, h2, h3, th {{ white-space: normal !important; word-break: keep-all !important; overflow-wrap: break-word !important; }}
             .doc-title {{ font-size: 16px !important; line-height: 1.35 !important; letter-spacing: -0.3px !important; }}
@@ -1652,7 +1802,7 @@ def build_audit_a4_html(facility_type, check_ym, common_records, facility_record
         @media print {{
             html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .block-container {{ overflow: visible !important; height: auto !important; max-height: none !important; padding-top: 0 !important; margin-top: 0 !important; }}
             html, body {{ width: 100% !important; background: #fff !important; margin: 0 !important; padding: 0 !important; font-size: 10pt !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
-            .no-print, .mobile-zoom-hint {{ display: none !important; }}
+            .no-print, .mobile-zoom-hint, .mobile-zoom-bar {{ display: none !important; }}
             .a4-sheet {{ display: block !important; width: 100% !important; max-width: none !important; min-height: auto !important; height: auto !important; padding: 0 !important; margin: 0 !important; border: none !important; border-top: 4px solid #1F4E78 !important; box-shadow: none !important; border-radius: 0 !important; overflow: visible !important; }}
             table {{ font-size: 9.5pt !important; margin-bottom: 10px !important; }}
             th, td {{ padding: 5px 8px !important; line-height: 1.38 !important; }}
@@ -1660,9 +1810,9 @@ def build_audit_a4_html(facility_type, check_ym, common_records, facility_record
             h3 {{ font-size: 11pt !important; margin: 10px 0 6px 0 !important; }}
         }}
     </style></head><body>
-        <div class="mobile-zoom-hint no-print">📱 두 손가락으로 화면을 확대하거나 좌우로 밀어 전체 양식을 확인할 수 있습니다.</div>
+        {A4_MOBILE_ZOOM_BAR_HTML}
         <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>문서번호·기관정보·공식 푸터</b> 자동 반영 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
-        <div class="a4-sheet a4-preview-wrapper">
+        <div class="a4-preview-wrapper"><div class="a4-zoom-stage"><div class="a4-sheet">
             <div class="doc-header">
                 <h1 class="doc-title">{facility_type} 월간 감사 대비 자체점검표</h1>
                 <div class="doc-sub">지자체 지도점검 · 재무회계규칙 자체 진단 서식</div>
@@ -1687,7 +1837,8 @@ def build_audit_a4_html(facility_type, check_ym, common_records, facility_record
                 </table>
             </div>
             {build_official_footer_html(agency_info)}
-        </div>
+        </div></div></div>
+        {A4_MOBILE_ZOOM_SCRIPT}
     </body></html>"""
 
 @st.dialog("🖨️ 감사 점검표 A4 인쇄용 요약", width="large")
@@ -2344,11 +2495,14 @@ def render_a4_report(
         .profit-box {{ margin-top: 10px; border: 2px solid {accent}; border-radius: 6px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; background: {sub_bg}; }}
         .profit-label {{ font-size: 14.5px; font-weight: bold; }} .profit-val {{ font-size: 20px; font-weight: 800; color: {profit_color}; }}
         .footer-note {{ margin-top: 10px; font-size: 11px; color: #475569; line-height: 1.55; }}
-        .mobile-zoom-hint {{ display: none; }}
+        .mobile-zoom-hint, .mobile-zoom-bar {{ display: none; }}
         html, body, .a4-preview-wrapper, .a4-sheet, .print-container {{ touch-action: pan-x pan-y pinch-zoom !important; }}
         @media screen and (max-width: 768px) {{
             body {{ padding: 6px !important; }}
-            .mobile-zoom-hint {{ display: block !important; background: #0F172A; color: #E2E8F0; border: 1px solid #334155; border-radius: 8px; padding: 7px 11px; font-size: 11.5px; font-weight: 600; text-align: center; margin: 0 auto 8px auto; line-height: 1.45; }}
+            .mobile-zoom-bar {{ display: flex !important; justify-content: center; align-items: center; gap: 6px; position: sticky; top: 0; z-index: 999; background: linear-gradient(135deg, #0F172A 0%, #172033 100%); border: 1px solid rgba(52, 211, 153, 0.4); border-radius: 10px; padding: 6px 8px; margin: 0 auto 6px auto; box-shadow: 0 4px 12px rgba(2,6,23,0.35); }}
+            .mobile-zoom-bar .mz-btn {{ flex: 1; background: #1E293B; color: #F8FAFC; border: 1px solid #475569; border-radius: 7px; padding: 7px 6px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }}
+            .mobile-zoom-bar .mz-reset {{ background: #0F3D3E; border-color: #10B981; color: #A7F3D0; }}
+            .mobile-zoom-hint {{ display: block !important; background: #0F172A; color: #CBD5E1; border: 1px solid #334155; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 600; text-align: center; margin: 0 auto 8px auto; line-height: 1.45; }}
             .a4-preview-wrapper, .a4-sheet, .print-container {{ width: 100% !important; max-width: 100% !important; min-height: auto !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; padding: 14px 12px !important; box-sizing: border-box !important; }}
             .doc-title, h1, h2, h3, th {{ white-space: normal !important; word-break: keep-all !important; overflow-wrap: break-word !important; }}
             .doc-title {{ font-size: 16px !important; line-height: 1.35 !important; letter-spacing: -0.3px !important; }}
@@ -2360,7 +2514,7 @@ def render_a4_report(
         @media print {{
             html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .block-container {{ overflow: visible !important; height: auto !important; max-height: none !important; padding-top: 0 !important; margin-top: 0 !important; }}
             html, body {{ width: 100% !important; background: #fff !important; margin: 0 !important; padding: 0 !important; font-size: 10pt !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
-            .no-print, .mobile-zoom-hint {{ display: none !important; }}
+            .no-print, .mobile-zoom-hint, .mobile-zoom-bar {{ display: none !important; }}
             .a4-sheet {{ display: block !important; width: 100% !important; max-width: none !important; min-height: auto !important; height: auto !important; padding: 0 !important; margin: 0 !important; border: none !important; border-top: 4px solid {accent} !important; box-shadow: none !important; border-radius: 0 !important; overflow: visible !important; }}
             table {{ font-size: 9.5pt !important; margin-bottom: 10px !important; }}
             th, td {{ padding: 5px 8px !important; line-height: 1.38 !important; }}
@@ -2368,9 +2522,9 @@ def render_a4_report(
             h3 {{ font-size: 11pt !important; margin: 10px 0 6px 0 !important; }}
         }}
     </style></head><body>
-        <div class="mobile-zoom-hint no-print">📱 두 손가락으로 화면을 확대하거나 좌우로 밀어 전체 양식을 확인할 수 있습니다.</div>
+        {A4_MOBILE_ZOOM_BAR_HTML}
         <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>문서번호·기관정보·공식 푸터</b> 자동 반영 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
-        <div class="a4-sheet a4-preview-wrapper">
+        <div class="a4-preview-wrapper"><div class="a4-zoom-stage"><div class="a4-sheet">
             <div class="doc-header"><h1 class="doc-title">{facility_name} 월간 수지분석 리포트</h1><div class="doc-meta"><span>적용기준: 2026년 장기요양급여 고시</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>작성일: {today_str}</span></div></div>
             <h3>1. 기관 개요 및 운영 기준</h3>
             <table><tr><th style="width:20%;">기관 유형</th><td class="center" style="width:30%;">{facility_type}</td><th style="width:20%;">기준 수급자(현원)</th><td class="center" style="width:30%;"><strong>{current_n}명</strong></td></tr>
@@ -2397,7 +2551,7 @@ def render_a4_report(
             {accounting_guide_html}
             <div class="footer-note">※ 본 리포트는 입력된 수급자 현원 및 2026년 기준정보를 바탕으로 산출된 결과입니다.</div>
             {build_official_footer_html(agency_info, override_name=facility_name)}
-        </div></body></html>"""
+        </div></div></div>{A4_MOBILE_ZOOM_SCRIPT}</body></html>"""
 
 BASIC_LAWS = ["노인장기요양보험법", "노인장기요양보험법 시행규칙", "노인복지법", "노인복지법 시행규칙", "사회복지사업법"]
 COMMON_LAWS = ["근로기준법", "건축법", "소방시설 설치 및 관리에 관한 법률", "식품위생법"]
@@ -4254,11 +4408,14 @@ th { background: #EDF4FA; font-weight: 700; text-align: center; color: #0F172A; 
 .approval-tbl { width: 54%; border: 1.5px solid #334155 !important; }
 .approval-tbl td { height: 38px; text-align: center; }
 .footer-note { margin-top: 10px; font-size: 11px; color: #475569; line-height: 1.5; border-top: 1.5px dashed #94A3B8; padding-top: 6px; }
-.mobile-zoom-hint { display: none; }
+.mobile-zoom-hint, .mobile-zoom-bar { display: none; }
 html, body, .a4-preview-wrapper, .a4-sheet, .print-container { touch-action: pan-x pan-y pinch-zoom !important; }
 @media screen and (max-width: 768px) {
     body { padding: 6px !important; }
-    .mobile-zoom-hint { display: block !important; background: #0F172A; color: #E2E8F0; border: 1px solid #334155; border-radius: 8px; padding: 7px 11px; font-size: 11.5px; font-weight: 600; text-align: center; margin: 0 auto 8px auto; line-height: 1.45; }
+    .mobile-zoom-bar { display: flex !important; justify-content: center; align-items: center; gap: 6px; position: sticky; top: 0; z-index: 999; background: linear-gradient(135deg, #0F172A 0%, #172033 100%); border: 1px solid rgba(52, 211, 153, 0.4); border-radius: 10px; padding: 6px 8px; margin: 0 auto 6px auto; box-shadow: 0 4px 12px rgba(2,6,23,0.35); }
+    .mobile-zoom-bar .mz-btn { flex: 1; background: #1E293B; color: #F8FAFC; border: 1px solid #475569; border-radius: 7px; padding: 7px 6px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    .mobile-zoom-bar .mz-reset { background: #0F3D3E; border-color: #10B981; color: #A7F3D0; }
+    .mobile-zoom-hint { display: block !important; background: #0F172A; color: #CBD5E1; border: 1px solid #334155; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 600; text-align: center; margin: 0 auto 8px auto; line-height: 1.45; }
     .a4-preview-wrapper, .a4-sheet, .print-container { width: 100% !important; max-width: 100% !important; min-height: auto !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; padding: 14px 12px !important; box-sizing: border-box !important; touch-action: pan-x pan-y pinch-zoom !important; }
     .doc-title, h1, h2, h3, th { white-space: normal !important; word-break: keep-all !important; overflow-wrap: break-word !important; }
     .doc-title { font-size: 16px !important; line-height: 1.35 !important; letter-spacing: -0.3px !important; }
@@ -4277,7 +4434,7 @@ html, body, .a4-preview-wrapper, .a4-sheet, .print-container { touch-action: pan
         margin-top: 0 !important;
     }
     html, body { width: 100% !important; background: #fff !important; margin: 0 !important; padding: 0 !important; font-size: 10pt !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .no-print, .mobile-zoom-hint { display: none !important; }
+    .no-print, .mobile-zoom-hint, .mobile-zoom-bar { display: none !important; }
     .a4-sheet { display: block !important; width: 100% !important; max-width: none !important; min-height: auto !important; height: auto !important; padding: 0 !important; margin: 0 !important; border: none !important; border-top: 4px solid #1F4E78 !important; box-shadow: none !important; border-radius: 0 !important; overflow: visible !important; }
     .doc-header { padding: 4px 2px 10px 2px !important; margin-bottom: 10px !important; }
     .doc-title { font-size: 17.5px !important; white-space: nowrap !important; letter-spacing: -0.6px !important; text-align: center !important; }
@@ -4356,9 +4513,9 @@ def build_official_footer_html(agency_info=None, override_name=None, doc_no=None
 def wrap_a4_html(inner_html, agency_info=None, override_name=None, doc_no=None):
     footer_html = build_official_footer_html(agency_info, override_name=override_name, doc_no=doc_no)
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5.0, user-scalable=yes"><style>{A4_BASE_CSS}</style></head><body>
-    <div class="mobile-zoom-hint no-print">📱 두 손가락으로 화면을 확대하거나 좌우로 밀어 전체 양식을 확인할 수 있습니다.</div>
+    {A4_MOBILE_ZOOM_BAR_HTML}
     <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>문서번호·기관정보·공식 푸터</b> 자동 반영 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
-    <div class="a4-preview-wrapper"><div class="a4-sheet">{inner_html}{footer_html}</div></div></body></html>"""
+    <div class="a4-preview-wrapper"><div class="a4-zoom-stage"><div class="a4-sheet">{inner_html}{footer_html}</div></div></div>{A4_MOBILE_ZOOM_SCRIPT}</body></html>"""
 
 def generate_doc_number(prefix="DOC"):
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -4639,9 +4796,9 @@ def wrap_a4_pages_html(pages_list, agency_info=None, override_name=None, doc_no=
     }
     """
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5.0, user-scalable=yes"><style>{A4_BASE_CSS}{extra_css}</style></head><body>
-    <div class="mobile-zoom-hint no-print">📱 두 손가락으로 화면을 확대하거나 좌우로 밀어 전체 양식을 확인할 수 있습니다.</div>
+    {A4_MOBILE_ZOOM_BAR_HTML}
     <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>문서번호·기관정보·공식 푸터</b> 자동 반영 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
-    <div class="a4-preview-wrapper">{"".join(sheets)}</div></body></html>"""
+    <div class="a4-preview-wrapper"><div class="a4-zoom-stage">{"".join(sheets)}</div></div>{A4_MOBILE_ZOOM_SCRIPT}</body></html>"""
 
 def render_form_transfer_a4(d):
     ratio_ok = float(d["direct_ratio"]) >= float(d["mandatory_ratio_pct"])
