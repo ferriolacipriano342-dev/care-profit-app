@@ -5425,12 +5425,6 @@ else:
         f"👥 수급자 등급인원 (총 {total_beneficiaries}명)",
         expanded=bool(st.session_state.get(_keep_grade_open_key, False)),
     ):
-        owner_concurrent = st.checkbox(
-            "대표자 시설장 겸직 (시설장 급여 포함 · 수익모델 반영)",
-            value=(facility_type in ["방문요양", "노인요양공동생활가정"]),
-            key=f"sim_owner_concurrent_{facility_type}",
-            on_change=_mark_grade_exp_open,
-        )
         grade_counts = {}
         for gi in range(0, len(grade_keys), 2):
             gcols = st.columns(2, gap="small")
@@ -5579,7 +5573,15 @@ else:
 
 with tab1:
     with st.container(border=True):
-        st.markdown('<div class="section-title-flat"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
+        s1_h1, s1_h2 = st.columns([0.52, 0.48], vertical_alignment="center")
+        with s1_h1:
+            st.markdown('<div class="section-title-flat"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
+        with s1_h2:
+            owner_concurrent = st.toggle(
+                "대표자 시설장 겸직 · 시설장 급여 포함 (해제 시 급여 제외)",
+                value=(facility_type in ["방문요양", "노인요양공동생활가정"]),
+                key=f"sim_owner_concurrent_{facility_type}",
+            )
         st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
         if app_mode == "시뮬레이션 모드":
             ins_rate = float(rates.get("employer_ins_rate", 0.105))
@@ -5595,13 +5597,20 @@ with tab1:
                     elif act_cnt > req_cnt:
                         st.markdown(f'<div class="staff-status status-extra">+{act_cnt - req_cnt}명 추가</div>', unsafe_allow_html=True)
                     else:
-                        badge_txt = "법정 적정 · 겸직(급여 포함)" if (role == "시설장" and owner_concurrent) else "법정 적정"
+                        if role == "시설장":
+                            badge_txt = "법정 적정 · 겸직(급여 포함)" if owner_concurrent else "법정 적정 · 겸직(급여 제외)"
+                        else:
+                            badge_txt = "법정 적정"
                         st.markdown(f'<div class="staff-status status-ok">{badge_txt}</div>', unsafe_allow_html=True)
                     role_sal = active_salaries.get(role, 2500000)
-                    role_cost = int(act_cnt * role_sal * (1 + ins_rate + sev_rate))
+                    if role == "시설장" and not owner_concurrent:
+                        role_cost = 0
+                        director_gross_pay = 0
+                    else:
+                        role_cost = int(act_cnt * role_sal * (1 + ins_rate + sev_rate))
+                        if role == "시설장":
+                            director_gross_pay = int(act_cnt * role_sal)
                     total_labor_cost += role_cost
-                    if role == "시설장":
-                        director_gross_pay = int(act_cnt * role_sal)
                     if role in DIRECT_SERVICE_ROLES:
                         direct_labor_cost += role_cost
             if facility_type == "요양원":
@@ -5634,7 +5643,25 @@ with tab1:
                     variable_caregiver_cost = hourly_cost
                     st.caption(f"※ 방문요양 시급제 요양보호사 인건비(급여매출의 {hourly_ratio_pct}%): **{hourly_cost:,}원** 자동 합산")
         else:
-            st.caption(f"구글 시트 연동 현원 **{current_n}명** | 공단부담금 **{res['total_nhis_rev']:,}원** + 본인부담금 **{res['total_copay_rev']:,}원**")
+            # 실제 운영 모드에서도 대표자 시설장 겸직(급여 포함·제외) 토글을 실시간 반영
+            if not df_staff.empty and "role" in df_staff.columns:
+                _dir_mask = (
+                    (df_staff.get("facility_type", "") == facility_type)
+                    & (df_staff.get("status", "재직") == "재직")
+                    & (df_staff["role"] == "시설장")
+                )
+                _dir_df = df_staff[_dir_mask]
+                if not _dir_df.empty:
+                    _dir_gross = int(pd.to_numeric(_dir_df.get("base_salary", 0), errors="coerce").fillna(0).sum())
+                    _ins_r = float(rates.get("employer_ins_rate", 0.105))
+                    _sev_r = float(rates.get("severance_rate", 0.0833))
+                    _dir_total = int(round(_dir_gross * (1 + _ins_r + _sev_r)))
+                    if owner_concurrent:
+                        director_gross_pay = _dir_gross
+                    else:
+                        director_gross_pay = 0
+                        total_labor_cost = max(0, total_labor_cost - _dir_total)
+            st.caption(f"구글 시트 연동 현원 **{current_n}명** | 공단부담금 **{res['total_nhis_rev']:,}원** + 본인부담금 **{res['total_copay_rev']:,}원** | 시설장 급여: **{'포함' if owner_concurrent else '제외'}**")
             for idx, (role, req_cnt) in enumerate(legal_staff.items()):
                 if idx % 4 == 0:
                     cols = st.columns(4)
@@ -5687,10 +5714,15 @@ with tab1:
             """,
             unsafe_allow_html=True,
         )
-        if app_mode == "시뮬레이션 모드" and owner_concurrent:
+        if owner_concurrent:
             owner_total_income = net_profit + director_gross_pay
             st.markdown(
-                f'<div class="bonus-bar bonus-ok">💼 대표자 월 총수령액 (기관 순수익 {net_profit:,}원 + 시설장 급여 {director_gross_pay:,}원): <b>{owner_total_income:,}원</b></div>',
+                f'<div class="bonus-bar bonus-ok">💼 대표자 월 총수령액 — 시설장 급여 포함 (기관 순수익 {net_profit:,}원 + 시설장 급여 {director_gross_pay:,}원): <b>{owner_total_income:,}원</b></div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                f'<div class="bonus-bar bonus-none">💼 대표자 월 총수령액 — 시설장 급여 제외 (기관 순수익 전액 반영): <b>{net_profit:,}원</b></div>',
                 unsafe_allow_html=True,
             )
         direct_ratio_val = render_mandatory_labor_alert(direct_labor_cost, total_care_revenue, mandatory_ratio_pct, total_labor_ratio=labor_ratio, owner_concurrent=owner_concurrent)
@@ -5719,34 +5751,68 @@ with tab1:
                     "등급 합계 매출": f"{r['등급 합계 매출']:,}원",
                 } for r in facility_grade_sim["rows"]])
                 st.dataframe(disp_df, hide_index=True, use_container_width=True)
-        st.markdown('<div class="chart-spacer">항목별 월간 매출·지출 구성 (단위: 원)</div>', unsafe_allow_html=True)
+        st.markdown('<div class="chart-spacer">항목별 월간 매출·지출 구성 (단위: 원 · 월 총매출 대비 비중 %)</div>', unsafe_allow_html=True)
 
-        chart_plot_df = pd.DataFrame({
-            "항목": ["급여매출", "비급여·가산", "종사자 인건비", "임대·고정비", "변동비"],
-            "금액(원)": [total_care_revenue - penalty_amount, non_covered_revenue + bonus_revenue, total_labor_cost, fixed_rent + fixed_util, total_var_cost],
-            "색상": ["#3B82F6", "#10B981", "#FB7185", "#64748B", "#94A3B8"],
-        })
-        max_val = max(chart_plot_df["금액(원)"].max(), 1)
+        _rev_denom = float(total_revenue) if total_revenue > 0 else 0.0
+        _chart_rows = [
+            ("급여매출", int(total_care_revenue - penalty_amount), "#3B82F6"),
+            ("비급여매출", int(non_covered_revenue), "#10B981"),
+            ("가산금", int(bonus_revenue), "#14B8A6"),
+            ("종사자 인건비", int(total_labor_cost), "#FB7185"),
+            ("고정비", int(fixed_rent + fixed_util), "#64748B"),
+            ("변동비", int(total_var_cost), "#94A3B8"),
+            ("예상 순수익", int(net_profit), "#F59E0B" if net_profit >= 0 else "#EF4444"),
+        ]
+        chart_plot_df = pd.DataFrame([
+            {
+                "항목": nm,
+                "금액(원)": val,
+                "비중(%)": round((val / _rev_denom * 100.0), 1) if _rev_denom > 0 else 0.0,
+                "비중표시": f"{(val / _rev_denom * 100.0):.1f}%" if _rev_denom > 0 else "0.0%",
+                "금액표시": f"{val:,}원",
+                "라벨": f"{val:,}원\n({(val / _rev_denom * 100.0):.1f}%)" if _rev_denom > 0 else f"{val:,}원\n(0.0%)",
+                "색상": col,
+            }
+            for nm, val, col in _chart_rows
+        ])
+        max_val = max(float(chart_plot_df["금액(원)"].max()), 1.0)
+        min_val = min(float(chart_plot_df["금액(원)"].min()), 0.0)
+        y_low = min_val * 1.28 if min_val < 0 else 0.0
+        y_high = max_val * 1.28
         base_chart = alt.Chart(chart_plot_df).encode(
             x=alt.X(
                 "항목:N",
                 sort=None,
-                axis=alt.Axis(labelAngle=0, title=None, labelColor="#E2E8F0", labelFontSize=12.5, labelPadding=8, domainColor="rgba(148,163,184,0.25)", tickColor="rgba(148,163,184,0.25)"),
+                axis=alt.Axis(labelAngle=0, title=None, labelColor="#E2E8F0", labelFontSize=12, labelPadding=8, domainColor="rgba(148,163,184,0.25)", tickColor="rgba(148,163,184,0.25)"),
             ),
             y=alt.Y(
                 "금액(원):Q",
-                scale=alt.Scale(domain=[0, max_val * 1.16]),
+                scale=alt.Scale(domain=[y_low, y_high]),
                 axis=alt.Axis(format=",.0f", title=None, labelColor="#94A3B8", labelFontSize=11, gridColor="rgba(148,163,184,0.12)", domain=False, tickSize=0),
             ),
-        ).properties(height=295)
-        bars = base_chart.mark_bar(cornerRadiusTopLeft=7, cornerRadiusTopRight=7, size=48).encode(
+        )
+        bars = base_chart.mark_bar(cornerRadiusTopLeft=7, cornerRadiusTopRight=7, size=44).encode(
             color=alt.Color("색상:N", scale=None, legend=None),
-            tooltip=[alt.Tooltip("항목:N", title="항목"), alt.Tooltip("금액(원):Q", title="금액(원)", format=",.0f")],
+            tooltip=[
+                alt.Tooltip("항목:N", title="항목"),
+                alt.Tooltip("금액표시:N", title="월간 금액"),
+                alt.Tooltip("비중표시:N", title="총매출 대비 비중"),
+            ],
         )
-        labels = base_chart.mark_text(dy=-10, fontSize=12.5, fontWeight="bold", color="#F8FAFC").encode(
-            text=alt.Text("금액(원):Q", format=",.0f")
+        labels = base_chart.mark_text(
+            dy=-16,
+            fontSize=11.5,
+            fontWeight="bold",
+            color="#F8FAFC",
+            lineBreak="\n",
+            clip=False,
+        ).encode(
+            text=alt.Text("라벨:N"),
         )
-        final_chart = (bars + labels).configure_view(strokeWidth=0).configure(background="transparent")
+        final_chart = (bars + labels).properties(
+            height=330,
+            padding={"top": 28, "left": 16, "right": 24, "bottom": 10},
+        ).configure_view(strokeWidth=0).configure(background="transparent")
         st.altair_chart(final_chart, use_container_width=True)
         render_legal_accounting_guide(net_profit, director_gross_pay, owner_concurrent, direct_ratio_val, mandatory_ratio_pct)
 
@@ -5770,7 +5836,7 @@ with tab2:
             total_labor_cost, fixed_rent, fixed_util, total_var_cost, total_expense, net_profit, labor_ratio, bw_mode,
             home_grade_summary=home_grade_sim,
             facility_grade_summary=facility_grade_sim,
-            owner_concurrent=(app_mode == "시뮬레이션 모드" and owner_concurrent),
+            owner_concurrent=owner_concurrent,
             director_gross_pay=director_gross_pay,
             direct_ratio=direct_ratio_val,
             mandatory_ratio_pct=mandatory_ratio_pct,
@@ -5782,7 +5848,7 @@ with tab2:
             facility_name, facility_type, current_n, avg_days, total_care_revenue, non_covered_revenue,
             bonus_revenue, penalty_amount, total_revenue, total_labor_cost, fixed_rent, fixed_util,
             total_var_cost, total_expense, net_profit, labor_ratio, bonus_info,
-            (app_mode == "시뮬레이션 모드" and owner_concurrent), director_gross_pay,
+            owner_concurrent, director_gross_pay,
             direct_labor_cost, direct_ratio_val, mandatory_ratio_pct, variable_caregiver_cost=variable_caregiver_cost, agency_info=agency_info,
         )
         rep_form_name = "창업·인수 타당성 검토 제안서"
