@@ -3885,7 +3885,7 @@ def _call_gemini_consult(question, ai_ctx, history=None):
     prompt_parts.append(f"[현재 자문 질문]\n{question}")
     full_user_prompt = "\n\n".join(prompt_parts)
 
-    models_to_try = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"]
+    models_to_try = ["gemini-2.5-flash", "gemini-3-flash-preview", "gemini-2.5-flash-lite", "gemini-flash-latest"]
     errs = []
 
     def _try_rest(m_list):
@@ -3895,9 +3895,9 @@ def _call_gemini_consult(question, ai_ctx, history=None):
                 payload = {
                     "systemInstruction": {"parts": [{"text": sys_prompt}]},
                     "contents": [{"role": "user", "parts": [{"text": full_user_prompt}]}],
-                    "generationConfig": {"temperature": 0.25, "maxOutputTokens": 2048},
+                    "generationConfig": {"temperature": 0.25, "maxOutputTokens": 8192},
                 }
-                r = requests.post(url, json=payload, timeout=35)
+                r = requests.post(url, json=payload, timeout=50)
                 if r.status_code == 200:
                     j = r.json()
                     cands = j.get("candidates") or []
@@ -3926,6 +3926,7 @@ def _call_gemini_consult(question, ai_ctx, history=None):
                     config=genai_types.GenerateContentConfig(
                         system_instruction=sys_prompt,
                         temperature=0.25,
+                        max_output_tokens=8192,
                     ),
                 )
                 txt = getattr(resp, "text", None) or ""
