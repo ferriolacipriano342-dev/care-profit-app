@@ -2340,21 +2340,36 @@ def search_laws_and_rules_ranked(query):
     merged.sort(key=lambda x: (-x["score"], x["title"]))
     return merged[:20]
 
+def _flatten_raw_annex_content(val):
+    """별표내용 원본(HTML 태그 및 괘선·공백 포함)을 손실 없이 문자열로 합침."""
+    if val is None:
+        return ""
+    if isinstance(val, str):
+        return val
+    if isinstance(val, list):
+        parts = [_flatten_raw_annex_content(x) for x in val]
+        return "\n".join(p for p in parts if p is not None and p != "")
+    if isinstance(val, dict):
+        parts = [_flatten_raw_annex_content(v) for v in val.values()]
+        return "\n".join(p for p in parts if p)
+    return str(val)
+
+def _abs_law_url(u):
+    s = str(u or "").strip()
+    if not s:
+        return ""
+    if s.startswith("/"):
+        return "https://www.law.go.kr" + s
+    return s
+
 def _extract_annex_list(detail, kind="law"):
-    """lawService.do 응답에서 별표단위(별표·별지 서식)를 추출."""
+    """lawService.do 응답에서 별표단위(원본 별표내용 + 공식 PDF/HWP/이미지 첨부파일) 추출."""
     raw = []
-    if kind == "law":
-        b = detail.get("별표")
-        if isinstance(b, dict):
-            raw = _aslist(b.get("별표단위"))
-        elif isinstance(b, list):
-            raw = b
-    else:
-        b = detail.get("별표")
-        if isinstance(b, dict):
-            raw = _aslist(b.get("별표단위"))
-        elif isinstance(b, list):
-            raw = b
+    b = detail.get("별표")
+    if isinstance(b, dict):
+        raw = _aslist(b.get("별표단위"))
+    elif isinstance(b, list):
+        raw = b
     out = []
     for a in raw:
         if not isinstance(a, dict):
@@ -2362,19 +2377,184 @@ def _extract_annex_list(detail, kind="law"):
         no = str(a.get("별표번호", "")).strip()
         kind_lbl = str(a.get("별표구분", "별표")).strip() or "별표"
         title = clean_html_text(a.get("별표제목") or "")
-        body_lines = []
-        _collect_texts(a.get("별표내용"), body_lines)
-        if not body_lines and a.get("별표내용"):
-            body_lines.append(clean_html_text(a.get("별표내용")))
-        pdf_link = str(a.get("별표서식PDF파일링크") or a.get("별표서식파일링크") or "").strip()
-        if pdf_link and pdf_link.startswith("/"):
-            pdf_link = "https://www.law.go.kr" + pdf_link
+        raw_body = _flatten_raw_annex_content(a.get("별표내용")).strip("\n")
+        pdf_link = _abs_law_url(a.get("별표서식PDF파일링크"))
+        hwp_link = _abs_law_url(a.get("별표서식파일링크"))
+        img_link = _abs_law_url(a.get("별표서식이미지파일링크"))
+        pdf_name = str(a.get("별표PDF파일명") or "").strip()
+        hwp_name = str(a.get("별표HWP파일명") or "").strip()
+        img_name = str(a.get("별표이미지파일명") or "").strip()
         out.append({
             "label": f"[{kind_lbl} {no}] {title}".strip() if no else (title or kind_lbl),
-            "body": "\n\n".join(body_lines).strip(),
-            "link": pdf_link,
+            "raw_body": raw_body,
+            "pdf_link": pdf_link,
+            "hwp_link": hwp_link,
+            "img_link": img_link,
+            "pdf_name": pdf_name,
+            "hwp_name": hwp_name,
+            "img_name": img_name,
         })
     return out
+
+def _is_box_border_line(line):
+    s = line.strip()
+    if not s:
+        return False
+    return bool(re.fullmatch(r"[\s┌┐└┘├┤┬┴┼─━═┃│┏┓┗┛┣┫┳┻╋+\-=]+", s))
+
+def _merge_cell_text(prev_txt, frag_txt):
+    p = prev_txt.strip()
+    f = frag_txt.strip()
+    if not f:
+        return p
+    if not p:
+        return f
+    # 1~3글자 한글 파편(입, 출, 등 등)이 잘려 내려온 경우 자연스럽게 붙임
+    if len(f) <= 3 and re.fullmatch(r"[가-힣0-9·()]+", f) and re.search(r"[가-힣]$", p):
+        return p + f
+    return p + " " + f
+
+def _parse_box_table_to_html(lines):
+    """괘선 문자(┌─┬─┐, │) 기반 텍스트 표를 깔끔한 HTML <table>로 복원.
+    규칙적인 표로 판별되지 않으면 None을 반환하여 <pre> 고정폭 fallback으로 넘김."""
+    parsed_rows = []
+    for ln in lines:
+        if _is_box_border_line(ln):
+            continue
+        if "│" in ln or "┃" in ln:
+            norm = ln.replace("┃", "│").strip()
+            if norm.startswith("│"):
+                norm = norm[1:]
+            if norm.endswith("│"):
+                norm = norm[:-1]
+            cells = [c.strip() for c in norm.split("│")]
+            if len(cells) >= 2:
+                parsed_rows.append(cells)
+
+    if len(parsed_rows) < 2:
+        return None
+    # 열 개수가 들쭉날쭉한 복잡한 서식(결재란·혼합 양식)은 고정폭 <pre>가 훨씬 정확함
+    col_counts = [len(r) for r in parsed_rows]
+    dominant_cols = max(set(col_counts), key=col_counts.count)
+    if dominant_cols < 2 or dominant_cols > 8:
+        return None
+    consistent_ratio = sum(1 for c in col_counts if c == dominant_cols) / len(col_counts)
+    if consistent_ratio < 0.75:
+        return None
+
+    # 파편 행(continuation row) 자동 병합
+    merged_rows = []
+    for row in parsed_rows:
+        if len(row) != dominant_cols:
+            if len(row) < dominant_cols:
+                row = row + [""] * (dominant_cols - len(row))
+            else:
+                row = row[:dominant_cols - 1] + [" ".join(row[dominant_cols - 1:])]
+        if merged_rows:
+            non_empty = [c for c in row if c]
+            has_empty_cell = any(c == "" for c in row)
+            short_frags = non_empty and all(len(c) <= 4 for c in non_empty)
+            if has_empty_cell or short_frags:
+                prev = merged_rows[-1]
+                merged_rows[-1] = [_merge_cell_text(prev[i], row[i]) for i in range(dominant_cols)]
+                continue
+        merged_rows.append(row)
+
+    if not merged_rows:
+        return None
+    header = merged_rows[0]
+    body = merged_rows[1:]
+    ths = "".join(
+        f"<th style='background:#1e293b; color:#f8fafc; border:1px solid #334155; padding:7px 9px; text-align:center; font-weight:700;'>{html.escape(c)}</th>"
+        for c in header
+    )
+    trs = ""
+    for r in body:
+        tds = "".join(
+            f"<td style='background:#0f172a; color:#e2e8f0; border:1px solid #334155; padding:6px 9px; line-height:1.5; vertical-align:top;'>{html.escape(c)}</td>"
+            for c in r
+        )
+        trs += f"<tr>{tds}</tr>"
+    return (
+        "<div style='overflow-x:auto; margin:6px 0;'>"
+        "<table style='width:100%; border-collapse:collapse; font-size:12.6px; border:1px solid #334155;'>"
+        f"<thead><tr>{ths}</tr></thead><tbody>{trs}</tbody></table></div>"
+    )
+
+def render_annex_content(raw_text):
+    """별표내용 3단계 스마트 렌더러:
+    1단계: 원본 HTML <table> 포함 시 태그 보존 렌더링
+    2단계: 괘선(┌┬│├└─) 텍스트 표 -> 파편 행 병합 후 HTML <table> 복원
+    3단계: 복잡한 서식/결재란 양식 -> 고정폭 <pre> 블록으로 어긋남 방지"""
+    txt = str(raw_text or "").strip("\n")
+    if not txt.strip():
+        st.caption("※ 본문 텍스트 없이 이미지/PDF 서식으로만 제공되는 별표입니다. 상단 [공식 별표 PDF/원문 열기] 버튼을 이용해 주세요.")
+        return
+
+    # 1단계: HTML 태그(<table> 등) 포함 시 태그를 제거하지 않고 스타일링된 표로 직접 출력
+    if re.search(r"<(table|tr|td|th|div|p)\b", txt, flags=re.I):
+        styled = (
+            "<style>"
+            ".annex-raw-html table { width:100%; border-collapse:collapse; font-size:12.6px; color:#e2e8f0; background:#0f172a; margin:8px 0; }"
+            ".annex-raw-html th, .annex-raw-html td { border:1px solid #334155; padding:6px 9px; line-height:1.45; vertical-align:middle; }"
+            ".annex-raw-html th { background:#1e293b; color:#f8fafc; font-weight:700; text-align:center; }"
+            "</style>"
+            f"<div class='annex-raw-html' style='overflow-x:auto; padding:10px; background:#0f172a; border:1px solid #334155; border-radius:10px;'>{txt}</div>"
+        )
+        st.markdown(styled, unsafe_allow_html=True)
+        return
+
+    # 2단계: 괘선 문자 기반 텍스트 표 감지 및 HTML <table> 복원
+    lines = txt.splitlines()
+    has_box = any(ch in txt for ch in ("┌", "┬", "│", "├", "└", "┃"))
+    if has_box:
+        table_html = _parse_box_table_to_html(lines)
+        if table_html:
+            # 표 앞/뒤의 일반 안내 문구 추출
+            prose_top = []
+            prose_bot = []
+            seen_tbl = False
+            for ln in lines:
+                is_tbl_ln = _is_box_border_line(ln) or ("│" in ln) or ("┃" in ln)
+                if is_tbl_ln:
+                    seen_tbl = True
+                elif ln.strip():
+                    (prose_bot if seen_tbl else prose_top).append(ln.strip())
+            if prose_top:
+                st.markdown("<div style='font-size:13px; color:#cbd5e1; margin-bottom:6px;'>" + "<br>".join(html.escape(p) for p in prose_top[:4]) + "</div>", unsafe_allow_html=True)
+            st.markdown(table_html, unsafe_allow_html=True)
+            if prose_bot:
+                st.markdown("<div style='font-size:12px; color:#94a3b8; margin-top:6px;'>" + "<br>".join(html.escape(p) for p in prose_bot[:6]) + "</div>", unsafe_allow_html=True)
+            return
+
+    # 3단계: 복잡한 서식·결재란·비정형 텍스트 -> 고정폭 <pre> 블록으로 괘선 유지 출력
+    st.markdown(
+        "<pre style=\"font-family: 'NanumGothicCoding', 'D2Coding', 'Consolas', monospace; "
+        "white-space: pre; overflow-x: auto; background: #0f172a; color: #e2e8f0; "
+        "padding: 16px; border-radius: 10px; border: 1px solid #334155; "
+        "line-height: 1.45; font-size: 13px; margin: 6px 0;\">"
+        f"{html.escape(txt[:12000])}</pre>",
+        unsafe_allow_html=True,
+    )
+
+def _render_annex_accordion_list(annexes, fallback_law_url):
+    if not annexes:
+        st.info("이 법령·고시에는 별도 추출된 별표·서식이 없거나, 국가법령정보센터 원문 링크에서 첨부파일로 제공됩니다.")
+        return
+    for idx_x, ax in enumerate(annexes[:20]):
+        with st.expander(ax["label"], expanded=(idx_x == 0)):
+            has_official_file = any([ax["pdf_link"], ax["hwp_link"], ax["img_link"], ax["pdf_name"], ax["hwp_name"], ax["img_name"]])
+            if has_official_file:
+                primary_url = ax["pdf_link"] or ax["img_link"] or ax["hwp_link"] or fallback_law_url
+                if ax["hwp_link"] and ax["hwp_link"] != primary_url:
+                    lc1, lc2 = st.columns(2)
+                    with lc1:
+                        st.link_button("📄 공식 별표 PDF/원문 열기", primary_url, use_container_width=True)
+                    with lc2:
+                        st.link_button("📎 공식 서식 HWP 다운로드", ax["hwp_link"], use_container_width=True)
+                else:
+                    st.link_button("📄 공식 별표 PDF/원문 열기", primary_url)
+            render_annex_content(ax["raw_body"])
 
 def _render_law_detail_panel(item, highlight_kw=""):
     kind = item["kind"]
@@ -2415,17 +2595,7 @@ def _render_law_detail_panel(item, highlight_kw=""):
                     with st.expander(header_lbl, expanded=(idx_a < 2)):
                         st.markdown(txt.replace("\n", "  \n"))
             with vtab2:
-                if not annexes:
-                    st.info("이 법령에는 별도 추출된 별표·서식이 없거나, 국가법령정보센터 원문 링크에서 첨부파일로 제공됩니다.")
-                else:
-                    for idx_x, ax in enumerate(annexes[:20]):
-                        with st.expander(ax["label"], expanded=(idx_x == 0)):
-                            if ax["body"]:
-                                st.markdown(ax["body"][:4000].replace("\n", "  \n"))
-                            else:
-                                st.caption("※ 표·서식 이미지/PDF로 구성된 별표입니다. 아래 원문 링크에서 확인·다운로드하세요.")
-                            if ax["link"]:
-                                st.link_button(f"📎 {ax['label'][:28]} 서식·별표 보기", ax["link"])
+                _render_annex_accordion_list(annexes, html_link)
         except Exception as e:
             law_error_box(e, html_link)
     else:
@@ -2457,15 +2627,7 @@ def _render_law_detail_panel(item, highlight_kw=""):
                     with st.expander(first_line, expanded=(idx_b < 2)):
                         st.markdown(blk.replace("\n", "  \n"))
             with vtab2:
-                if not annexes:
-                    st.info("이 고시·규칙의 별표는 국가법령정보센터 원문 페이지의 첨부파일(HWP/PDF)에서 확인하실 수 있습니다.")
-                else:
-                    for idx_x, ax in enumerate(annexes[:20]):
-                        with st.expander(ax["label"], expanded=(idx_x == 0)):
-                            if ax["body"]:
-                                st.markdown(ax["body"][:4000].replace("\n", "  \n"))
-                            if ax["link"]:
-                                st.link_button(f"📎 {ax['label'][:28]} 서식·별표 보기", ax["link"])
+                _render_annex_accordion_list(annexes, html_link)
         except Exception as e:
             law_error_box(e, html_link)
 
