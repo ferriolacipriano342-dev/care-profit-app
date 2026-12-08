@@ -2677,13 +2677,13 @@ def _score_law_record(title, dept, query, status_str="", law_type_name=""):
     t_norm = re.sub(r"\s+", "", t)
     canonical_target = CANONICAL_BASE_LAWS.get(q_norm)
 
-    # 1. 기본법·정확 일치 최상단 고정 가중치
+    # 1. 기본법·정확 일치 / 접두 일치 최상단 고정 가중치
     if q_norm and (t_norm == q_norm or (canonical_target and t_norm == canonical_target)):
-        score += 1200
+        score += 1500
     elif q_norm and t_norm.startswith(q_norm):
-        score += 240
+        score += 900
     elif q and q in t:
-        score += 120
+        score += 240
 
     # 2. 법률/헌법 > 시행령/시행규칙 > 내부규칙
     if lt in ("헌법", "법률"):
@@ -2757,22 +2757,39 @@ def search_laws_and_rules_ranked(query):
             "score": sc,
         })
 
-    # 1) 법령명+본문검색 (search=2, display=20) + 법령명 직접일치 보강
-    for scope in ("2", "1"):
+    # 1) 법령명 중심 검색(search=1) 우선 실행 -> 본문에 단어만 스친 무관 법령 원천 차단
+    title_hits_cnt = 0
+    try:
+        for r in search_laws(q, search_scope="1", display="20"):
+            before = len(merged)
+            _add_law(r)
+            if len(merged) > before:
+                title_hits_cnt += 1
+    except Exception:
+        pass
+    try:
+        for r in search_admruls(q, search_scope="1", display="20"):
+            before = len(merged)
+            _add_admrul(r)
+            if len(merged) > before:
+                title_hits_cnt += 1
+    except Exception:
+        pass
+
+    # 2) 명칭 검색 결과가 0건인 개념 키워드(예: 인건비 지출비율, 기타전출금 등)에 한해 본문검색(search=2) 보강
+    if title_hits_cnt == 0:
         try:
-            for r in search_laws(q, search_scope=scope, display="20"):
+            for r in search_laws(q, search_scope="2", display="15"):
                 _add_law(r)
         except Exception:
             pass
-    # 2) 행정규칙·고시 본문검색 (search=2, display=20) + 명칭 직접일치 보강
-    for scope in ("2", "1"):
         try:
-            for r in search_admruls(q, search_scope=scope, display="20"):
+            for r in search_admruls(q, search_scope="2", display="15"):
                 _add_admrul(r)
         except Exception:
             pass
 
-    merged.sort(key=lambda x: (-x["score"], x["title"]))
+    merged.sort(key=lambda x: (-x["score"], len(x["title"]), x["title"]))
     return merged[:20]
 
 def _flatten_raw_annex_content(val):
@@ -3535,7 +3552,7 @@ CORE_BRIEFING_CARDS_6 = {
             ("4) 지자체 주요 지적 기준", "① 예산 미편성·초과 인출 시 전액 환입 · ② 가지급금 처리 후 연말 일괄 정산 금지 · ③ 하반기 인건비 미달 시 초과 전출금 시설회계 반환·보전 · ④ 타 장기요양기관 계좌 직접 전출 금지"),
         ],
     },
-    "부당이득 환수·판례": {
+    "부당이득 환수": {
         "title": "장기요양급여 부당청구 환수 및 업무정지·지정취소 기준",
         "basis": "「노인장기요양보험법」 제37조(지정취소 등) · 제43조(부당이득의 징수) · 시행규칙 별표 2(행정처분 기준)",
         "rules": [
@@ -3616,7 +3633,7 @@ def _build_core_briefing_a4_html(chip_key, agency_info=None):
         <div class="clause-box"><strong>{html.escape(card['basis'])}</strong></div>
     </div>
     <div class="print-box">
-        <h3>2. 원장님 설명용 핵심 실무 기준</h3>
+        <h3>2. 핵심 실무 기준</h3>
         <div class="clause-box"><ul style="margin:0; padding-left:18px;">{rules_li}</ul></div>
     </div>
     <div class="print-box">
@@ -3683,7 +3700,7 @@ def _render_core_briefing_card(chip_key, agency_info=None, on_close_callback=Non
         bc1, bc2 = st.columns([0.54, 0.46])
         with bc1:
             with st.container(border=True):
-                st.markdown("##### 💡 원장님 설명용 핵심 기준")
+                st.markdown("##### 💡 핵심 실무 기준")
                 st.markdown(rules_md)
         with bc2:
             with st.container(border=True):
@@ -3780,8 +3797,24 @@ def render_accounting_law_tab(agency_info=None):
             label_visibility="collapsed",
         )
 
-        # 대표 키워드 칩 (1줄 6개 -> 원클릭 핵심 브리핑 카드 1장 즉시 오픈 & 토글)
-        REC_CHIPS = ["인건비 지출비율", "기타전출금", "부당이득 환수·판례", "인력배치·가산", "겸직·특수관계인", "퇴직적립금·노무"]
+        # 대표 키워드 칩 (1줄 6개 고정 -> 원클릭 핵심 브리핑 카드 1장 즉시 오픈 & 토글)
+        st.markdown(
+            """
+            <style>
+            .law-chip-row-marker + div [data-testid="stButton"] button,
+            .law-chip-row-marker + div [data-testid="stButton"] button p {
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+                font-size: 13px !important;
+                line-height: 1.25 !important;
+            }
+            </style>
+            <div class="law-chip-row-marker" style="display:none;"></div>
+            """,
+            unsafe_allow_html=True,
+        )
+        REC_CHIPS = ["인건비 지출비율", "기타전출금", "부당이득 환수", "인력배치·가산", "겸직·특수관계인", "퇴직적립금·노무"]
         active_chip = st.session_state.get("law_briefing_chip")
         chip_cols = st.columns(len(REC_CHIPS))
         for idx_c, chip_kw in enumerate(REC_CHIPS):
@@ -3831,13 +3864,10 @@ def render_accounting_law_tab(agency_info=None):
             elif search_scope == "⚖️ 대법원·하급심 판례":
                 combined = prec_res
             else:
-                # 전체 모드: 법령 상위 결과와 최신 판례를 균형 있게 교차/병합 (기본법 정확 일치는 최상단)
-                combined = []
-                if law_res and law_res[0].get("score", 0) >= 1000:
-                    combined.append(law_res[0])
-                    law_rest = law_res[1:]
-                else:
-                    law_rest = law_res
+                # 전체 모드: 정확·접두 일치 기본 법령(예: 주택임대차보호법, 시행령) 최상단 고정 후 나머지 법령·판례 병합
+                priority_laws = [x for x in law_res if x.get("score", 0) >= 850]
+                law_rest = [x for x in law_res if x.get("score", 0) < 850]
+                combined = list(priority_laws)
                 max_len = max(len(law_rest), len(prec_res))
                 for i in range(max_len):
                     if i < len(law_rest):
@@ -3863,11 +3893,13 @@ def render_accounting_law_tab(agency_info=None):
 
                 for r_idx, it in enumerate(visible_items):
                     is_card_sel = (cur_res_idx == r_idx)
+                    raw_title = re.sub(r"\s+", " ", str(it.get("title", "") or "")).strip()
+                    short_title = (raw_title[:48].rstrip() + "...") if len(raw_title) > 48 else raw_title
                     if it["kind"] == "prec":
                         cno_s = f" ({it['case_no']})" if it.get("case_no") else ""
-                        card_lbl = f"{'✅ ' if is_card_sel else ''}[{it['ef_date']} · {it['court']}] {it['title']}{cno_s}"
+                        card_lbl = f"{'✅ ' if is_card_sel else ''}[{it['ef_date']} · {it['court']}] {short_title}{cno_s}"
                     else:
-                        card_lbl = f"{'✅ ' if is_card_sel else ''}[{it['badge']}] {it['title']} ({it['ef_date']})"
+                        card_lbl = f"{'✅ ' if is_card_sel else ''}[{it['badge']}] {short_title} ({it['ef_date']})"
                     if st.button(
                         card_lbl,
                         key=f"law_res_card_{r_idx}",
