@@ -57,10 +57,15 @@ st.markdown(
         border-radius: 10px !important;
     }
     [data-testid="stSidebar"] [data-testid="stExpander"] summary {
-        padding: 0.55rem 0.75rem !important;
-        font-size: 13.2px !important;
+        padding: 0.52rem 0.72rem !important;
+        font-size: 13.5px !important;
         font-weight: 600 !important;
         color: #F1F5F9 !important;
+        white-space: nowrap !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stExpander"] summary p {
+        white-space: nowrap !important;
+        font-size: 13.5px !important;
     }
     [data-testid="stSidebar"] [data-testid="stExpander"] summary:hover {
         background: rgba(59, 130, 246, 0.12) !important;
@@ -95,18 +100,37 @@ st.markdown(
         margin: 4px 0 !important;
     }
     [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] button {
-        min-height: 54px !important;
-        padding: 7px 6px !important;
-        font-size: 14px !important;
+        min-height: 56px !important;
+        padding: 9px 12px !important;
+        justify-content: flex-start !important;
+        text-align: left !important;
+        white-space: normal !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] button p {
+        font-size: 11.5px !important;
+        font-weight: 500 !important;
+        color: #94a3b8 !important;
+        line-height: 1.42 !important;
+        text-align: left !important;
+        margin: 0 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] button p strong {
+        font-size: 15px !important;
         font-weight: 700 !important;
-        line-height: 1.3 !important;
-        white-space: pre-line !important;
+        color: #F8FAFC !important;
+        display: inline-block;
+        margin-bottom: 1px;
     }
     [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] button[data-testid="stBaseButton-primary"] {
-        background: rgba(16, 185, 129, 0.22) !important;
-        border: 1.5px solid #34d399 !important;
-        color: #FFFFFF !important;
-        box-shadow: 0 0 12px rgba(16, 185, 129, 0.25) !important;
+        background: rgba(16, 185, 129, 0.20) !important;
+        border: 1.5px solid #10b981 !important;
+        box-shadow: 0 0 14px rgba(16, 185, 129, 0.22) !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] button[data-testid="stBaseButton-primary"] p strong {
+        color: #6EE7B7 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] button[data-testid="stBaseButton-primary"] p {
+        color: #CBD5E1 !important;
     }
     [data-testid="stSidebar"] [data-testid="stRadio"] > div[role="radiogroup"] {
         gap: 5px !important;
@@ -4424,11 +4448,11 @@ if st.sidebar.button("🚪 로그아웃", key="btn_sidebar_logout", use_containe
     st.rerun()
 
 # 상시 노출 가로 1단(좌우 1:1) 실행 모드 전환 (충분한 상단 여백 확보)
-st.sidebar.markdown('<div style="font-size:12px; font-weight:700; color:#94A3B8; letter-spacing:0.02em; margin:10px 0 4px 0;">실행 모드 전환</div>', unsafe_allow_html=True)
+st.sidebar.markdown('<div style="font-size:12px; font-weight:700; color:#94A3B8; letter-spacing:0.02em; margin:14px 0 4px 0;">실행 모드 전환</div>', unsafe_allow_html=True)
 _m1, _m2 = st.sidebar.columns(2, gap="small")
 with _m1:
     if st.button(
-        "🟢 실제 운영",
+        "🟢 실제",
         key="btn_mode_real",
         type=("primary" if app_mode.startswith("실제") else "secondary"),
         use_container_width=True,
@@ -4437,7 +4461,7 @@ with _m1:
         st.rerun()
 with _m2:
     if st.button(
-        "🟡 시뮬레이션",
+        "🟡 가상",
         key="btn_mode_sim",
         type=("primary" if not app_mode.startswith("실제") else "secondary"),
         use_container_width=True,
@@ -4445,11 +4469,11 @@ with _m2:
         st.session_state["sidebar_app_mode"] = "시뮬레이션 모드"
         st.rerun()
 
-FACILITY_GRID_ITEMS = [
-    ("노인요양공동생활가정", "공동생활가정", "소규모 9인 이하"),
-    ("요양원", "요양원·노인요양", "입소 10인 이상"),
-    ("주간보호", "주·야간보호", "데이케어센터"),
-    ("방문요양", "방문요양·재가", "재가복지센터"),
+FACILITY_LIST_ITEMS = [
+    ("노인요양공동생활가정", "노인요양공동생활가정", "소규모 요양원 · 정원 9인 이하 입소시설"),
+    ("요양원", "요양원 · 노인요양시설", "일반 요양원 · 정원 10인 이상 입소시설"),
+    ("주간보호", "주·야간보호센터", "주간보호 · 데이케어 이용시설"),
+    ("방문요양", "방문요양 · 재가복지센터", "가정방문 급여 · 재가노인복지기관"),
 ]
 FACILITY_LEGAL_ONE_LINER = {
     "노인요양공동생활가정": "📌 9인 이하 입소 · 의무 인건비 64.9%",
@@ -4461,33 +4485,30 @@ FACILITY_LEGAL_ONE_LINER = {
 if "sidebar_facility_type" not in st.session_state or st.session_state["sidebar_facility_type"] not in FACILITY_LEGAL_ONE_LINER:
     st.session_state["sidebar_facility_type"] = "노인요양공동생활가정"
 
-# 고시인성 다크 카드: 기관 유형 선택 (2×2 그리드 + 큰 글씨)
+# 고시인성 다크 카드: 기관 유형 선택 (세로 1단 4행 · 큰 제목 + 작은 보조설명)
 with st.sidebar.container(border=True):
-    st.markdown('<div style="font-size:16px; font-weight:800; color:#F5D08A; letter-spacing:-0.01em; margin-bottom:6px;">✦ 기관 유형 선택</div>', unsafe_allow_html=True)
+    st.markdown('<div style="font-size:15.5px; font-weight:800; color:#F5D08A; letter-spacing:-0.01em; margin-bottom:6px;">✦ 기관 유형 선택</div>', unsafe_allow_html=True)
     if is_client_user:
         facility_type = auth_state.get("type", "노인요양공동생활가정")
         if facility_type not in FACILITY_LEGAL_ONE_LINER:
             facility_type = "노인요양공동생활가정"
-        _c_lbl = next((t for k, t, _ in FACILITY_GRID_ITEMS if k == facility_type), facility_type)
+        _c_title, _c_sub = next(((t, s) for k, t, s in FACILITY_LIST_ITEMS if k == facility_type), (facility_type, ""))
         st.markdown(
-            f'<div style="background:rgba(16,185,129,0.22); border:1.5px solid #34d399; border-radius:8px; padding:8px 10px; font-size:14.5px; font-weight:700; color:#FFFFFF; text-align:center;">{html.escape(_c_lbl)} (전용 고정)</div>',
+            f'<div style="background:rgba(16,185,129,0.20); border:1.5px solid #10b981; border-radius:8px; padding:9px 12px;"><div style="font-size:15px; font-weight:700; color:#6EE7B7;">{html.escape(_c_title)}</div><div style="font-size:11.5px; color:#CBD5E1; margin-top:2px;">{html.escape(_c_sub)} (전용 고정)</div></div>',
             unsafe_allow_html=True,
         )
     else:
         facility_type = st.session_state["sidebar_facility_type"]
-        for row_idx in (0, 2):
-            fc1, fc2 = st.columns(2, gap="small")
-            for col_w, (fkey, ftitle, fsub) in zip((fc1, fc2), FACILITY_GRID_ITEMS[row_idx:row_idx + 2]):
-                with col_w:
-                    is_sel = (facility_type == fkey)
-                    if st.button(
-                        f"{ftitle}\n{fsub}",
-                        key=f"btn_fac_grid_{fkey}",
-                        type=("primary" if is_sel else "secondary"),
-                        use_container_width=True,
-                    ):
-                        st.session_state["sidebar_facility_type"] = fkey
-                        st.rerun()
+        for fkey, ftitle, fsub in FACILITY_LIST_ITEMS:
+            is_sel = (facility_type == fkey)
+            if st.button(
+                f"**{ftitle}**  \n{fsub}",
+                key=f"btn_fac_grid_{fkey}",
+                type=("primary" if is_sel else "secondary"),
+                use_container_width=True,
+            ):
+                st.session_state["sidebar_facility_type"] = fkey
+                st.rerun()
     st.markdown(
         f'<div style="background:rgba(16,185,129,0.12); border:1px solid rgba(52,211,153,0.36); border-radius:8px; padding:6px 8px; margin-top:6px; font-size:11.6px; font-weight:600; color:#A7F3D0; text-align:center; white-space:nowrap;">{FACILITY_LEGAL_ONE_LINER.get(facility_type, "")}</div>',
         unsafe_allow_html=True,
@@ -4502,9 +4523,9 @@ fac_fees = df_fees[df_fees["facility_type"] == facility_type]
 nhis_rate = float(fac_fees["nhis_rate"].iloc[0]) if not fac_fees.empty else 0.80
 
 # ==============================================================================
-# [버튼 1] ⚙️ 자체 설정 (시트 · 보안 · 가이드)
+# [버튼 1] ⚙️ 자체 설정 · 보안 · 가이드
 # ==============================================================================
-with st.sidebar.expander("⚙️ 자체 설정 (시트 · 보안 · 가이드)", expanded=False):
+with st.sidebar.expander("⚙️ 자체 설정 · 보안 · 가이드", expanded=False):
     st.caption(f"현재 실행 모드: **{_cur_mode_preview}** (상단 2분할 버튼에서 즉시 전환)")
 
     if is_admin_user:
@@ -4603,7 +4624,7 @@ with st.sidebar.expander("⚙️ 자체 설정 (시트 · 보안 · 가이드)",
 # ==============================================================================
 # [버튼 2] 🏢 기관 정보 및 거래처 불러오기
 # ==============================================================================
-with st.sidebar.expander("🏢 기관 정보 · 거래처 불러오기", expanded=False):
+with st.sidebar.expander("🏢 기관 정보 · 거래처 선택", expanded=False):
     if is_admin_user:
         saved_client_opts = ["➕ 신규 거래처 직접 입력"] + [
             f"{oname} · {ftype}" for (oname, ftype) in sorted(saved_clients_registry.keys())
@@ -4669,7 +4690,7 @@ if app_mode == "실제 운영 모드 (구글 시트)":
     actual_staff, total_labor_cost, direct_labor_cost = res["actual_staff"], res["total_labor_cost"], res["direct_labor_cost"]
     fixed_rent, fixed_util, total_var_cost = res["fixed_rent"], res["fixed_util"], res["total_var_cost"]
     legal_staff = calc_legal_staff(facility_type, current_n)
-    with st.sidebar.expander(f"👥 수급자 등급별 인원 (총 {current_n}명)", expanded=False):
+    with st.sidebar.expander(f"👥 수급자 등급인원 (총 {current_n}명)", expanded=False):
         st.info(f"실제 운영 모드 적용 중: 현재 [{agency_info['name']}] 이용중·입원중 수급자 {current_n}명 기준으로 자동 집계됩니다.")
     with st.sidebar.expander("💰 이용일수 · 지출 · 급여단가", expanded=False):
         st.info("실제 운영 모드에서는 구글 시트에 등록된 수급자·종사자·고정비 데이터를 기준으로 손익이 계산됩니다.")
@@ -4697,7 +4718,7 @@ else:
     # [버튼 3] 👥 수급자 등급별 인원 설정 (총 O명)
     # ==========================================================================
     with st.sidebar.expander(
-        f"👥 수급자 등급별 인원 (총 {total_beneficiaries}명)",
+        f"👥 수급자 등급인원 (총 {total_beneficiaries}명)",
         expanded=bool(st.session_state.get(_keep_grade_open_key, False)),
     ):
         owner_concurrent = st.checkbox(
@@ -4789,7 +4810,7 @@ else:
 # ==============================================================================
 # [버튼 5] 🎯 등급판정 시뮬레이터 & 산정기준 (사이드바 계층 통합)
 # ==============================================================================
-with st.sidebar.expander("🎯 등급판정 시뮬레이터 · 산정기준", expanded=False):
+with st.sidebar.expander("🎯 등급판정 · 산정기준표", expanded=False):
     if st.button("🎯 52항목 정밀 판정 시뮬레이터 열기", key=f"btn_sb_open_52sim_{facility_type}", type="primary", use_container_width=True):
         show_grade_criteria_dialog(facility_type)
     st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin:8px 0 4px 0;">📋 등급별 요양인정점수 구간표</div>', unsafe_allow_html=True)
