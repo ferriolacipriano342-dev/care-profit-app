@@ -696,6 +696,19 @@ st.markdown(
     .step-chip span { display: block; font-size: 11.5px; font-weight: 700; color: #93C5FD; }
     .step-chip small { display: block; font-size: 10.5px; color: #94A3B8; margin-top: 2px; }
     .step-arrow { color: #64748B; font-weight: 700; font-size: 13px; }
+    @page { size: A4 portrait; margin: 14mm 14mm 15mm 14mm; }
+    @media print {
+        html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .block-container {
+            overflow: visible !important;
+            height: auto !important;
+            max-height: none !important;
+            padding-top: 0 !important;
+            margin-top: 0 !important;
+        }
+        [data-testid="stSidebar"], [data-testid="stHeader"], .stDeployButton { display: none !important; }
+        .print-box, tr, .official-footer { break-inside: avoid !important; page-break-inside: avoid !important; }
+        h1, h2, h3, .section-header { break-after: avoid !important; page-break-after: avoid !important; }
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -1414,29 +1427,43 @@ def build_audit_a4_html(facility_type, check_ym, common_records, facility_record
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
         @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;800&display=swap');
-        @page {{ size: A4 portrait; margin: 10mm; }}
+        @page {{ size: A4 portrait; margin: 14mm 14mm 15mm 14mm; }}
         * {{ box-sizing: border-box; }}
         body {{ font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
-        .no-print {{ text-align: right; max-width: 210mm; margin: 0 auto 10px auto; }}
-        .print-btn {{ background: #1F4E78; color: #fff; border: none; padding: 10px 22px; font-size: 14.5px; font-weight: 700; border-radius: 7px; cursor: pointer; }}
+        .no-print {{ display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 210mm; margin: 0 auto 12px auto; padding: 10px 14px; background: linear-gradient(135deg, #0F172A 0%, #162033 100%); border: 1px solid #2A3A54; border-radius: 10px; }}
+        .print-meta-chip {{ color: #CBD5E1; font-size: 12px; font-weight: 600; }}
+        .print-meta-chip b {{ color: #6EE7B7; }}
+        .print-btn {{ background: linear-gradient(135deg, #0f3d3e 0%, #134e4a 100%); color: #fff; border: 1px solid #10b981; height: 38px; padding: 0 18px; font-size: 13.5px; font-weight: 700; border-radius: 8px; cursor: pointer; }}
         .a4-sheet {{ width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 13mm 13mm; border: 1.5px solid #CBD5E1; border-top: 6px solid #1F4E78; box-shadow: 0 6px 22px rgba(15,23,42,0.16); border-radius: 4px; display: flex; flex-direction: column; }}
-        .doc-header {{ text-align: center; padding: 8px 12px 14px 12px; margin-bottom: 16px; border-bottom: 2.5px solid #1F4E78; background: linear-gradient(180deg, #F8FBFF 0%, #FFFFFF 100%); }}
-        .doc-title {{ font-size: 25px; font-weight: 800; color: #0F2942; margin: 0; letter-spacing: 0.04em; line-height: 1.3; }}
+        .doc-header {{ text-align: center; padding: 8px 12px 14px 12px; margin-bottom: 14px; border-bottom: 2.5px solid #1F4E78; background: linear-gradient(180deg, #F8FBFF 0%, #FFFFFF 100%); break-after: avoid; page-break-after: avoid; }}
+        .doc-title {{ font-size: clamp(17px, 1.8vw, 21px); font-weight: 800; color: #0F2942; margin: 0; letter-spacing: -0.6px; line-height: 1.3; white-space: nowrap; text-align: center; }}
         .doc-sub {{ display: inline-block; font-size: 12px; font-weight: 600; color: #1F4E78; background: #E8F1FA; border: 1px solid #BFDBFE; border-radius: 999px; padding: 3px 14px; margin-top: 8px; }}
         .doc-meta {{ display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid #CBD5E1; font-size: 12px; color: #334155; font-weight: 600; }}
-        h3 {{ font-size: 15px; color: #0F2942; margin: 16px 0 8px 0; border-left: 5px solid #1F4E78; padding: 4px 0 4px 10px; background: #F1F6FB; }}
-        table {{ width: 100%; border-collapse: collapse; border: 1.5px solid #334155 !important; font-size: 13px; margin-bottom: 12px; }}
-        th, td {{ border: 1px solid #475569 !important; padding: 9px 10px; line-height: 1.5; vertical-align: middle; }}
+        h1, h2, h3, .section-header {{ break-after: avoid; page-break-after: avoid; }}
+        h3 {{ font-size: 14.5px; color: #0F2942; margin: 14px 0 6px 0; border-left: 5px solid #1F4E78; padding: 3px 0 3px 10px; background: #F1F6FB; }}
+        table {{ width: 100%; border-collapse: collapse; border: 1.5px solid #334155 !important; font-size: 12.5px; margin-bottom: 10px; }}
+        thead {{ display: table-header-group; }}
+        tr, .print-box, .opinion-box, .sign-box, .official-footer {{ break-inside: avoid; page-break-inside: avoid; }}
+        th, td {{ border: 1px solid #475569 !important; padding: 7px 9px; line-height: 1.45; vertical-align: middle; }}
         th {{ background: #EDF4FA; font-weight: 700; text-align: center; color: #0F172A; white-space: nowrap; }}
         .center {{ text-align: center; white-space: nowrap; }}
         .ok {{ color: #0B6E4F; font-weight: 700; }}
         .pending {{ color: #C0392B; font-weight: 700; }}
-        .opinion-box {{ border: 1.5px solid #475569; border-radius: 6px; padding: 12px 14px; min-height: 68px; background: #F8FAFC; font-size: 12.5px; color: #334155; line-height: 1.65; margin-bottom: 14px; }}
+        .opinion-box {{ border: 1.5px solid #475569; border-radius: 6px; padding: 10px 12px; min-height: 60px; background: #F8FAFC; font-size: 12px; color: #334155; line-height: 1.6; margin-bottom: 10px; }}
         .sign-box {{ margin-top: 8px; display: flex; justify-content: flex-end; }}
         .sign-table {{ width: 58%; }}
-        .sign-table td {{ height: 48px; text-align: center; }}
-        .official-footer {{ margin-top: auto !important; padding-top: 10px !important; }}
-        @media print {{ html, body {{ width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }} .no-print {{ display: none !important; }} .a4-sheet {{ width: 100%; max-width: none; min-height: 276mm; padding: 3mm 2mm; border: none; border-top: 5px solid #1F4E78; box-shadow: none; border-radius: 0; display: flex; flex-direction: column; }} }}
+        .sign-table td {{ height: 42px; text-align: center; }}
+        .official-footer {{ margin-top: 18px !important; break-inside: avoid !important; page-break-inside: avoid !important; }}
+        @media print {{
+            html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .block-container {{ overflow: visible !important; height: auto !important; max-height: none !important; padding-top: 0 !important; margin-top: 0 !important; }}
+            html, body {{ width: 100% !important; background: #fff !important; margin: 0 !important; padding: 0 !important; font-size: 10pt !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+            .no-print {{ display: none !important; }}
+            .a4-sheet {{ display: block !important; width: 100% !important; max-width: none !important; min-height: auto !important; height: auto !important; padding: 0 !important; margin: 0 !important; border: none !important; border-top: 4px solid #1F4E78 !important; box-shadow: none !important; border-radius: 0 !important; overflow: visible !important; }}
+            table {{ font-size: 9.5pt !important; margin-bottom: 10px !important; }}
+            th, td {{ padding: 5px 8px !important; line-height: 1.38 !important; }}
+            .opinion-box {{ padding: 8px 12px !important; margin-bottom: 10px !important; font-size: 9.5pt !important; }}
+            h3 {{ font-size: 11pt !important; margin: 10px 0 6px 0 !important; }}
+        }}
     </style></head><body>
         <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>문서번호·기관정보·공식 푸터</b> 자동 반영 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
         <div class="a4-sheet">
@@ -2098,25 +2125,39 @@ def render_a4_report(
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
         @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;800&display=swap');
-        @page {{ size: A4 portrait; margin: 10mm; }}
+        @page {{ size: A4 portrait; margin: 14mm 14mm 15mm 14mm; }}
         * {{ box-sizing: border-box; }}
         body {{ font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
-        .no-print {{ text-align: right; max-width: 210mm; margin: 0 auto 10px auto; }}
-        .print-btn {{ background: {accent}; color: #fff; border: none; padding: 10px 22px; font-size: 14.5px; font-weight: bold; border-radius: 7px; cursor: pointer; }}
+        .no-print {{ display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 210mm; margin: 0 auto 12px auto; padding: 10px 14px; background: linear-gradient(135deg, #0F172A 0%, #162033 100%); border: 1px solid #2A3A54; border-radius: 10px; }}
+        .print-meta-chip {{ color: #CBD5E1; font-size: 12px; font-weight: 600; }}
+        .print-meta-chip b {{ color: #6EE7B7; }}
+        .print-btn {{ background: {accent}; color: #fff; border: none; padding: 9px 20px; font-size: 13.5px; font-weight: bold; border-radius: 7px; cursor: pointer; }}
         .a4-sheet {{ width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 13mm 13mm; border: 1.5px solid #CBD5E1; border-top: 6px solid {accent}; box-shadow: 0 6px 22px rgba(15,23,42,0.16); border-radius: 4px; display: flex; flex-direction: column; }}
-        .official-footer {{ margin-top: auto !important; padding-top: 10px !important; }}
-        .doc-header {{ text-align: center; border-bottom: 2.5px solid {accent}; padding: 6px 10px 12px 10px; margin-bottom: 16px; background: {sub_bg}; border-radius: 4px 4px 0 0; }}
-        .doc-title {{ font-size: 24px; font-weight: 800; color: {accent}; margin: 0; letter-spacing: 0.03em; }}
+        .official-footer {{ margin-top: 18px !important; break-inside: avoid !important; page-break-inside: avoid !important; }}
+        .doc-header {{ text-align: center; border-bottom: 2.5px solid {accent}; padding: 6px 10px 12px 10px; margin-bottom: 14px; background: {sub_bg}; border-radius: 4px 4px 0 0; break-after: avoid; page-break-after: avoid; }}
+        .doc-title {{ font-size: clamp(17px, 1.8vw, 22px); font-weight: 800; color: {accent}; margin: 0; letter-spacing: -0.5px; white-space: nowrap; text-align: center; }}
         .doc-meta {{ display: flex; justify-content: space-between; font-size: 12px; color: #334155; font-weight: 600; margin-top: 8px; padding-top: 6px; border-top: 1px solid #CBD5E1; }}
-        h3 {{ font-size: 15px; color: {accent}; margin: 16px 0 8px 0; border-left: 5px solid {accent}; padding: 3px 0 3px 10px; background: {sub_bg}; }}
-        table {{ width: 100%; border-collapse: collapse; border: 1.5px solid #334155 !important; font-size: 13px; margin-bottom: 10px; }}
-        th, td {{ border: 1px solid #475569 !important; padding: 7px 10px; line-height: 1.45; }}
+        h1, h2, h3, .section-header {{ break-after: avoid; page-break-after: avoid; }}
+        h3 {{ font-size: 14.5px; color: {accent}; margin: 14px 0 6px 0; border-left: 5px solid {accent}; padding: 3px 0 3px 10px; background: {sub_bg}; }}
+        table {{ width: 100%; border-collapse: collapse; border: 1.5px solid #334155 !important; font-size: 12.5px; margin-bottom: 10px; }}
+        thead {{ display: table-header-group; }}
+        tr, .print-box, .profit-box, .footer-note, .official-footer {{ break-inside: avoid; page-break-inside: avoid; }}
+        th, td {{ border: 1px solid #475569 !important; padding: 6px 9px; line-height: 1.4; }}
         th {{ background: {sub_bg}; font-weight: bold; text-align: center; }}
         .num {{ text-align: right; }} .center {{ text-align: center; }} .total-row {{ background: {sub_bg}; font-weight: bold; }}
-        .profit-box {{ margin-top: 14px; border: 2px solid {accent}; border-radius: 6px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; background: {sub_bg}; }}
-        .profit-label {{ font-size: 15px; font-weight: bold; }} .profit-val {{ font-size: 21px; font-weight: 800; color: {profit_color}; }}
-        .footer-note {{ margin-top: 14px; font-size: 11.5px; color: #475569; line-height: 1.6; }}
-        @media print {{ html, body {{ width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }} .no-print {{ display: none !important; }} .a4-sheet {{ width: 100%; max-width: none; min-height: 276mm; padding: 3mm 2mm; border: none; border-top: 5px solid {accent}; box-shadow: none; border-radius: 0; display: flex; flex-direction: column; }} }}
+        .profit-box {{ margin-top: 10px; border: 2px solid {accent}; border-radius: 6px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; background: {sub_bg}; }}
+        .profit-label {{ font-size: 14.5px; font-weight: bold; }} .profit-val {{ font-size: 20px; font-weight: 800; color: {profit_color}; }}
+        .footer-note {{ margin-top: 10px; font-size: 11px; color: #475569; line-height: 1.55; }}
+        @media print {{
+            html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .block-container {{ overflow: visible !important; height: auto !important; max-height: none !important; padding-top: 0 !important; margin-top: 0 !important; }}
+            html, body {{ width: 100% !important; background: #fff !important; margin: 0 !important; padding: 0 !important; font-size: 10pt !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+            .no-print {{ display: none !important; }}
+            .a4-sheet {{ display: block !important; width: 100% !important; max-width: none !important; min-height: auto !important; height: auto !important; padding: 0 !important; margin: 0 !important; border: none !important; border-top: 4px solid {accent} !important; box-shadow: none !important; border-radius: 0 !important; overflow: visible !important; }}
+            table {{ font-size: 9.5pt !important; margin-bottom: 10px !important; }}
+            th, td {{ padding: 5px 8px !important; line-height: 1.38 !important; }}
+            .profit-box {{ padding: 8px 12px !important; margin-bottom: 10px !important; }}
+            h3 {{ font-size: 11pt !important; margin: 10px 0 6px 0 !important; }}
+        }}
     </style></head><body>
         <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>문서번호·기관정보·공식 푸터</b> 자동 반영 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
         <div class="a4-sheet">
@@ -2948,40 +2989,48 @@ def _build_other_transfer_manual_a4_html(agency_info=None):
         <div class="doc-meta"><span>기관명: {org_nm}</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>출력일: {today_s}</span></div>
     </div>
 
-    <h3>1. 매뉴얼 원문 기준 및 계정과목 체계</h3>
-    <table>
-        <tr><th style="width:22%;">세출예산과목</th><td style="width:78%;"><strong>관: 전출금 → 항: 전출금 → 목: 412(준용 512) 기타전출금</strong></td></tr>
-        <tr><th>과목 정의</th><td>기타 법인·개인 등 장기요양기관의 설치·운영자로의 전출금</td></tr>
-        <tr><th>매뉴얼 해설 요지</th><td>세입·세출 결산상 잉여가 예상되는 범위 내에서 사전에 세출예산(또는 추가경정예산)으로 편성한 후 적법하게 지출 가능하며, 적법하게 전출이 완료된 이후 대표자 개인의 사적 지출 범위에 대해서는 별도의 제한 규정이 없음.</td></tr>
-    </table>
+    <div class="print-box">
+        <h3>1. 매뉴얼 원문 기준 및 계정과목 체계</h3>
+        <table>
+            <tr><th style="width:22%;">세출예산과목</th><td style="width:78%;"><strong>관: 전출금 → 항: 전출금 → 목: 412(준용 512) 기타전출금</strong></td></tr>
+            <tr><th>과목 정의</th><td>기타 법인·개인 등 장기요양기관의 설치·운영자로의 전출금</td></tr>
+            <tr><th>매뉴얼 해설 요지</th><td>세입·세출 결산상 잉여가 예상되는 범위 내에서 사전에 세출예산(또는 추가경정예산)으로 편성한 후 적법하게 지출 가능하며, 적법하게 전출이 완료된 이후 대표자 개인의 사적 지출 범위에 대해서는 별도의 제한 규정이 없음.</td></tr>
+        </table>
+    </div>
 
-    <h3>2. 허용 대상 및 3대 선결 요건</h3>
-    <table>
-        <thead><tr><th style="width:24%;">구분</th><th style="width:76%;">보건복지부 매뉴얼 및 고시 기준</th></tr></thead>
-        <tbody>
-            <tr><td><strong>① 허용 대상 주체</strong></td><td>개인 설치 시설 및 일반(기타) 법인 설치 시설에 한하여 허용<br><span style="color:#B91C1C; font-weight:700;">※ 사회복지법인은 기타전출금 과목 사용 불가 (법인전출금 과목만 사용 가능)</span></td></tr>
-            <tr><td><strong>② 인건비 의무비율 선(先)충족</strong></td><td>「장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시」 제11조의2에 따른 직종별 인건비 의무 지출비율(공동생활가정 64.9%, 요양원 60.5%, 주간보호 47.4%, 방문요양 86.6%)을 예산에 우선 편성하고, 연말 결산 기준 충족 필수</td></tr>
-            <tr><td><strong>③ 전출 불가 재원 배제</strong></td><td>후원금·국고 및 지자체 보조금(및 비급여 식재료비·퇴직적립금)은 기타전출금 재원으로 엄격 금지 (고유 운영수입 중 제반 운영비와 의무 인건비 충당 후 발생한 순수 잉여금만 전출 가능)</td></tr>
-        </tbody>
-    </table>
+    <div class="print-box">
+        <h3>2. 허용 대상 및 3대 선결 요건</h3>
+        <table>
+            <thead><tr><th style="width:24%;">구분</th><th style="width:76%;">보건복지부 매뉴얼 및 고시 기준</th></tr></thead>
+            <tbody>
+                <tr><td><strong>① 허용 대상 주체</strong></td><td>개인 설치 시설 및 일반(기타) 법인 설치 시설에 한하여 허용<br><span style="color:#B91C1C; font-weight:700;">※ 사회복지법인은 기타전출금 과목 사용 불가 (법인전출금 과목만 사용 가능)</span></td></tr>
+                <tr><td><strong>② 인건비 의무비율 선(先)충족</strong></td><td>「장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시」 제11조의2에 따른 직종별 인건비 의무 지출비율(공동생활가정 64.9%, 요양원 60.5%, 주간보호 47.4%, 방문요양 86.6%)을 예산에 우선 편성하고, 연말 결산 기준 충족 필수</td></tr>
+                <tr><td><strong>③ 전출 불가 재원 배제</strong></td><td>후원금·국고 및 지자체 보조금(및 비급여 식재료비·퇴직적립금)은 기타전출금 재원으로 엄격 금지 (고유 운영수입 중 제반 운영비와 의무 인건비 충당 후 발생한 순수 잉여금만 전출 가능)</td></tr>
+            </tbody>
+        </table>
+    </div>
 
-    <h3>3. 예산 편성 및 집행 4단계 표준 절차</h3>
-    <table>
-        <thead><tr><th style="width:14%;">단계</th><th style="width:86%;">표준 실무 절차 및 필수 증빙</th></tr></thead>
-        <tbody>
-            <tr><td class="center"><strong>1단계</strong></td><td><strong>예산 편성 및 제출</strong>: 본예산 또는 추가경정예산(추경) 세출과목에 사전 편성 후 관할 시·군·구(사회복지시설정보시스템/희망이음) 제출</td></tr>
-            <tr><td class="center"><strong>2단계</strong></td><td><strong>운영위원회 보고</strong>: 노인요양시설·공동생활가정 등 시설급여 기관 해당 시 운영위원회 사전 보고 및 회의록·서명부 비치</td></tr>
-            <tr><td class="center"><strong>3단계</strong></td><td><strong>지출결의서 집행</strong>: 편성 예산 한도 내에서 지출품의서·지출결의서 작성 후 대표자 계좌로 집행 (월 분할 전출 또는 일시 전출 모두 가능)</td></tr>
-            <tr><td class="center"><strong>4단계</strong></td><td><strong>결산보고 및 공시</strong>: 회계연도 종료 후 다음 연도 <strong>3월 31일까지</strong> 결산보고서 제출 및 <strong>20일 이내</strong> 사회복지시설정보시스템 공시</td></tr>
-        </tbody>
-    </table>
+    <div class="print-box">
+        <h3>3. 예산 편성 및 집행 4단계 표준 절차</h3>
+        <table>
+            <thead><tr><th style="width:14%;">단계</th><th style="width:86%;">표준 실무 절차 및 필수 증빙</th></tr></thead>
+            <tbody>
+                <tr><td class="center"><strong>1단계</strong></td><td><strong>예산 편성 및 제출</strong>: 본예산 또는 추가경정예산(추경) 세출과목에 사전 편성 후 관할 시·군·구(사회복지시설정보시스템/희망이음) 제출</td></tr>
+                <tr><td class="center"><strong>2단계</strong></td><td><strong>운영위원회 보고</strong>: 노인요양시설·공동생활가정 등 시설급여 기관 해당 시 운영위원회 사전 보고 및 회의록·서명부 비치</td></tr>
+                <tr><td class="center"><strong>3단계</strong></td><td><strong>지출결의서 집행</strong>: 편성 예산 한도 내에서 지출품의서·지출결의서 작성 후 대표자 계좌로 집행 (월 분할 전출 또는 일시 전출 모두 가능)</td></tr>
+                <tr><td class="center"><strong>4단계</strong></td><td><strong>결산보고 및 공시</strong>: 회계연도 종료 후 다음 연도 <strong>3월 31일까지</strong> 결산보고서 제출 및 <strong>20일 이내</strong> 사회복지시설정보시스템 공시</td></tr>
+            </tbody>
+        </table>
+    </div>
 
-    <h3>4. 임의 인출 금지 및 지자체 지도·점검 주요 지적 기준</h3>
-    <div class="clause-box">
-        <strong>① 예산 미편성 선(先)인출 · 초과 인출 금지</strong>: 세출예산에 편성하지 않고 임의 인출하거나 편성 예산을 초과 집행한 경우 전액 환입(반환) 명령 및 행정처분 대상.<br>
-        <strong>② 가지급금 처리 후 연말 일괄 정산 금지</strong>: 대표자 계좌로 먼저 이체한 뒤 가지급금으로 처리했다가 연말에 일괄 정산·대체하는 회계처리 엄격 금지.<br>
-        <strong>③ 하반기 인건비 비율 미달 시 반환·보전 의무</strong>: 하반기 입소자 감소·인력 변동 등으로 연간 인건비 의무비율 미달 시 초과 전출된 금액은 시설회계로 반환·보전해야 함.<br>
-        <strong>④ 타 장기요양기관 계좌 직접 전출 금지</strong>: 동일 대표자·법인이 운영하는 타 장기요양기관 계좌로 직접 계좌이체 전출 금지 (반드시 대표자 본인 계좌로 적법 전출 후 별도 회계 처리).
+    <div class="print-box">
+        <h3>4. 임의 인출 금지 및 지자체 지도·점검 주요 지적 기준</h3>
+        <div class="clause-box">
+            <strong>① 예산 미편성 선(先)인출 · 초과 인출 금지</strong>: 세출예산에 편성하지 않고 임의 인출하거나 편성 예산을 초과 집행한 경우 전액 환입(반환) 명령 및 행정처분 대상.<br>
+            <strong>② 가지급금 처리 후 연말 일괄 정산 금지</strong>: 대표자 계좌로 먼저 이체한 뒤 가지급금으로 처리했다가 연말에 일괄 정산·대체하는 회계처리 엄격 금지.<br>
+            <strong>③ 하반기 인건비 비율 미달 시 반환·보전 의무</strong>: 하반기 입소자 감소·인력 변동 등으로 연간 인건비 의무비율 미달 시 초과 전출된 금액은 시설회계로 반환·보전해야 함.<br>
+            <strong>④ 타 장기요양기관 계좌 직접 전출 금지</strong>: 동일 대표자·법인이 운영하는 타 장기요양기관 계좌로 직접 계좌이체 전출 금지 (반드시 대표자 본인 계좌로 적법 전출 후 별도 회계 처리).
+        </div>
     </div>
     """
     html_out = wrap_a4_html(inner, agency_info=agency_info)
@@ -3958,99 +4007,130 @@ FORM_ARCHIVE_COLUMNS = ["ID", "저장일시", "문서번호", "기관명", "기�
 A4_BASE_CSS = """
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;800&display=swap');
-@page { size: A4 portrait; margin: 10mm; }
+@page { size: A4 portrait; margin: 14mm 14mm 15mm 14mm; }
 * { box-sizing: border-box; }
-body { font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; font-size: 13px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .no-print { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 210mm; margin: 0 auto 12px auto; padding: 10px 14px; background: linear-gradient(135deg, #0F172A 0%, #162033 100%); border: 1px solid #2A3A54; border-radius: 10px; box-shadow: 0 4px 14px rgba(2,6,23,0.22); }
 .print-meta-chip { color: #CBD5E1; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
 .print-meta-chip b { color: #6EE7B7; }
 .print-btn { background: linear-gradient(135deg, #0f3d3e 0%, #134e4a 100%); color: #fff; border: 1px solid #10b981; height: 38px; padding: 0 18px; font-size: 13.5px; font-weight: 700; border-radius: 8px; cursor: pointer; box-shadow: 0 3px 10px rgba(16,185,129,0.24); letter-spacing: -0.01em; }
 .print-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .a4-sheet { width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 13mm 13mm; border: 1.5px solid #CBD5E1; border-top: 6px solid #1F4E78; box-shadow: 0 6px 22px rgba(15,23,42,0.16); border-radius: 4px; display: flex; flex-direction: column; }
-.official-footer { margin-top: auto !important; padding-top: 10px !important; }
-.doc-header { text-align: center; padding: 6px 4px 14px 4px; margin-bottom: 16px; border-bottom: 2.5px solid #1F4E78; background: linear-gradient(180deg, #F8FBFF 0%, #FFFFFF 100%); }
+.print-box { break-inside: avoid; page-break-inside: avoid; margin-bottom: 10px; }
+.official-footer { margin-top: 18px !important; break-inside: avoid !important; page-break-inside: avoid !important; }
+.doc-header { text-align: center; padding: 6px 4px 12px 4px; margin-bottom: 12px; border-bottom: 2.5px solid #1F4E78; background: linear-gradient(180deg, #F8FBFF 0%, #FFFFFF 100%); break-after: avoid; page-break-after: avoid; }
 .doc-title { font-size: clamp(16px, 1.8vw, 20px); font-weight: 800; color: #0F2942; margin: 0; letter-spacing: -0.6px; line-height: 1.3; white-space: nowrap; text-align: center; }
-.doc-sub { display: inline-block; font-size: 12px; font-weight: 600; color: #1F4E78; background: #E8F1FA; border: 1px solid #BFDBFE; border-radius: 999px; padding: 3px 14px; margin-top: 8px; }
-.doc-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid #CBD5E1; font-size: 12px; color: #334155; font-weight: 600; }
-h3 { font-size: 15px; color: #0F2942; margin: 16px 0 8px 0; border-left: 5px solid #1F4E78; padding: 3px 0 3px 10px; background: #F1F6FB; }
-table { width: 100%; border-collapse: collapse; border: 1.5px solid #334155 !important; font-size: 13px; margin-bottom: 12px; }
-th, td { border: 1px solid #475569 !important; padding: 7px 10px; line-height: 1.45; vertical-align: middle; }
+.doc-sub { display: inline-block; font-size: 11.5px; font-weight: 600; color: #1F4E78; background: #E8F1FA; border: 1px solid #BFDBFE; border-radius: 999px; padding: 3px 14px; margin-top: 6px; }
+.doc-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding-top: 7px; border-top: 1px solid #CBD5E1; font-size: 11.5px; color: #334155; font-weight: 600; }
+h1, h2, h3, .section-header { break-after: avoid; page-break-after: avoid; }
+h3 { font-size: 14.5px; color: #0F2942; margin: 12px 0 6px 0; border-left: 5px solid #1F4E78; padding: 3px 0 3px 10px; background: #F1F6FB; }
+table { width: 100%; border-collapse: collapse; border: 1.5px solid #334155 !important; font-size: 12.5px; margin-bottom: 10px; }
+thead { display: table-header-group; }
+tr, .clause-box, .kpi-strip, .kpi-box, .sign-grid, .sign-card, .approval-wrap, .warn-banner, .footer-note { break-inside: avoid; page-break-inside: avoid; }
+th, td { border: 1px solid #475569 !important; padding: 6px 9px; line-height: 1.42; vertical-align: middle; }
 th { background: #EDF4FA; font-weight: 700; text-align: center; color: #0F172A; white-space: nowrap; }
 .num { text-align: right; white-space: nowrap; } .center { text-align: center; } .nowrap { white-space: nowrap; }
 .total-row { background: #E2EEF9; font-weight: 700; }
-.kpi-strip { display: flex; gap: 10px; margin: 12px 0; }
-.kpi-box { flex: 1; border: 1.5px solid #475569; border-top: 4px solid #1F4E78; border-radius: 6px; padding: 10px 12px; background: #F8FAFC; text-align: center; }
-.kpi-box .kl { font-size: 11.5px; color: #475569; font-weight: 700; }
-.kpi-box .kv { font-size: 16.5px; font-weight: 800; color: #0F172A; margin-top: 4px; white-space: nowrap; }
-.clause-box { border: 1.5px solid #475569; border-radius: 6px; padding: 12px 14px; background: #F8FAFC; font-size: 12.8px; line-height: 1.75; margin-bottom: 12px; }
+.kpi-strip { display: flex; gap: 10px; margin: 10px 0; }
+.kpi-box { flex: 1; border: 1.5px solid #475569; border-top: 4px solid #1F4E78; border-radius: 6px; padding: 8px 12px; background: #F8FAFC; text-align: center; }
+.kpi-box .kl { font-size: 11px; color: #475569; font-weight: 700; }
+.kpi-box .kv { font-size: 16px; font-weight: 800; color: #0F172A; margin-top: 3px; white-space: nowrap; }
+.clause-box { border: 1.5px solid #475569; border-radius: 6px; padding: 10px 12px; background: #F8FAFC; font-size: 12.2px; line-height: 1.65; margin-bottom: 10px; }
 .badge-ok { color: #0B6E4F; font-weight: 700; }
 .badge-warn { color: #C0392B; font-weight: 700; }
-.sign-grid { margin-top: 18px; display: flex; justify-content: space-between; gap: 14px; font-size: 12.8px; }
-.sign-card { flex: 1; border: 1.5px solid #475569; padding: 13px 15px; border-radius: 6px; line-height: 1.95; background: #FFFFFF; }
-.approval-wrap { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.sign-grid { margin-top: 14px; display: flex; justify-content: space-between; gap: 12px; font-size: 12.2px; }
+.sign-card { flex: 1; border: 1.5px solid #475569; padding: 10px 12px; border-radius: 6px; line-height: 1.85; background: #FFFFFF; }
+.approval-wrap { display: flex; justify-content: flex-end; margin-bottom: 10px; }
 .approval-tbl { width: 54%; border: 1.5px solid #334155 !important; }
-.approval-tbl td { height: 42px; text-align: center; }
-.footer-note { margin-top: 14px; font-size: 11.5px; color: #475569; line-height: 1.55; border-top: 1.5px dashed #94A3B8; padding-top: 8px; }
+.approval-tbl td { height: 38px; text-align: center; }
+.footer-note { margin-top: 10px; font-size: 11px; color: #475569; line-height: 1.5; border-top: 1.5px dashed #94A3B8; padding-top: 6px; }
 @media print {
-    html, body { width: 100%; background: #fff; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .block-container {
+        overflow: visible !important;
+        height: auto !important;
+        max-height: none !important;
+        padding-top: 0 !important;
+        margin-top: 0 !important;
+    }
+    html, body { width: 100% !important; background: #fff !important; margin: 0 !important; padding: 0 !important; font-size: 10pt !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .no-print { display: none !important; }
-    .a4-sheet { width: 100%; max-width: none; min-height: 276mm; padding: 3mm 2mm; border: none; border-top: 5px solid #1F4E78; box-shadow: none; border-radius: 0; display: flex; flex-direction: column; }
-    .doc-header { padding: 4px 2px 12px 2px !important; }
-    .doc-title { font-size: 18px !important; white-space: nowrap !important; letter-spacing: -0.6px !important; text-align: center !important; }
+    .a4-sheet { display: block !important; width: 100% !important; max-width: none !important; min-height: auto !important; height: auto !important; padding: 0 !important; margin: 0 !important; border: none !important; border-top: 4px solid #1F4E78 !important; box-shadow: none !important; border-radius: 0 !important; overflow: visible !important; }
+    .doc-header { padding: 4px 2px 10px 2px !important; margin-bottom: 10px !important; }
+    .doc-title { font-size: 17.5px !important; white-space: nowrap !important; letter-spacing: -0.6px !important; text-align: center !important; }
+    h1, h2, h3, .section-header { break-after: avoid !important; page-break-after: avoid !important; }
+    h3 { font-size: 11pt !important; margin: 10px 0 6px 0 !important; }
+    table { font-size: 9.5pt !important; margin-bottom: 10px !important; }
+    th, td { padding: 5px 8px !important; line-height: 1.38 !important; }
+    .print-box, .clause-box, .kpi-strip, .kpi-box, .sign-grid, .sign-card, .approval-wrap, .warn-banner, .official-footer, tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+    .clause-box { padding: 8px 12px !important; margin-bottom: 10px !important; font-size: 9.5pt !important; line-height: 1.55 !important; }
+    .print-box { margin-bottom: 10px !important; }
+    .official-footer { margin-top: 18px !important; }
 }
 """
 
-def build_official_footer_html(agency_info=None, override_name=None):
+def build_official_footer_html(agency_info=None, override_name=None, doc_no=None):
     info = agency_info or {}
-    name = (override_name or info.get("name") or "").strip()
+    name = (override_name or info.get("name") or "장기요양기관").strip()
     code = str(info.get("code") or "").strip()
-    rep = str(info.get("rep") or "").strip()
+    rep = str(info.get("rep") or "-").strip() or "-"
     addr = str(info.get("addr") or "").strip()
     tel = str(info.get("tel") or "").strip()
     fax = str(info.get("fax") or "").strip()
-    line1 = html.escape(name) if name else ""
+    today_kor = date.today().strftime("%Y년 %m월 %d일")
+
+    org_disp = html.escape(name)
     if code:
-        line1 = f"{line1} (장기요양기관기호: {html.escape(code)})" if line1 else f"장기요양기관기호: {html.escape(code)}"
-    parts = []
-    if rep:
-        parts.append(f"대표자(시설장): {html.escape(rep)}")
+        org_disp = f"{org_disp} <span style='font-weight:500; color:#475569;'>(기호: {html.escape(code)})</span>"
+
+    contact_parts = []
     if addr:
-        parts.append(f"소재지: {html.escape(addr)}")
+        contact_parts.append(html.escape(addr))
     if tel:
-        parts.append(f"TEL: {html.escape(tel)}")
+        contact_parts.append(f"TEL {html.escape(tel)}")
     if fax:
-        parts.append(f"FAX: {html.escape(fax)}")
-    line2 = " &nbsp;|&nbsp; ".join(parts)
-    if not line1 and not line2:
-        return ""
-    rows = []
-    if line1:
-        rows.append(f"<div style='font-weight:700; color:#1F4E78; font-size:11.5px;'>{line1}</div>")
-    if line2:
-        rows.append(f"<div style='color:#475569; font-size:10.8px; margin-top:2px;'>{line2}</div>")
-    consultant_bar = (
-        "<div style='margin-top:8px; padding:6px 12px; border-top:1px solid #CBD5E1; "
-        "background:linear-gradient(90deg, #F8FAFC 0%, #EDF4FA 50%, #F8FAFC 100%); "
-        "border-radius:4px; display:flex; justify-content:center; align-items:center; gap:8px; "
-        "font-size:11px; color:#1E293B; letter-spacing:0.01em;'>"
-        "<span style='color:#B45309; font-weight:800;'>✦</span>"
-        "<strong style='color:#0F2942; font-size:11.5px;'>케어인사이트(Care Insight) 컨설팅</strong>"
-        "<span style='color:#94A3B8;'>|</span>"
-        "<strong style='color:#1F4E78; font-size:11.5px;'>대표 신동근</strong>"
-        "<span style='color:#64748B; font-size:10.3px;'>(장기요양기관 경영·회계·인력 컨설팅 자문)</span>"
-        "</div>"
-    )
-    disclaimer_bar = (
-        f"<div style='margin-top:5px; font-size:9.3px; color:#64748B; line-height:1.4;'>"
-        f"{LEGAL_DISCLAIMER_TEXT}</div>"
-    )
-    return (
-        "<div class='official-footer' style='margin-top:16px; padding-top:9px; border-top:1.5px solid #94A3B8; "
-        "text-align:center; line-height:1.55;'>" + "".join(rows) + consultant_bar + disclaimer_bar + "</div>"
+        contact_parts.append(f"FAX {html.escape(fax)}")
+    contact_disp = " · ".join(contact_parts) if contact_parts else "-"
+
+    right_bottom_cell = (
+        f"<span style='color:#475569; font-weight:600;'>문서관리번호:</span> <strong style='color:#0F2942;'>{html.escape(str(doc_no))}</strong>"
+        if doc_no else
+        "<span style='color:#475569; font-weight:600;'>확인 필:</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <strong style='color:#0F2942;'>(서명 또는 인)</strong>"
     )
 
-def wrap_a4_html(inner_html, agency_info=None, override_name=None):
-    footer_html = build_official_footer_html(agency_info, override_name=override_name)
+    disclaimer_text = "※ 본 서식 및 산출 자료는 노인장기요양보험법 및 재무·회계 규칙에 근거한 경영·행정 참고용이며, 최종 법령 해석 및 관할 지자체·공단 신고 책임은 해당 기관에 있습니다."
+
+    return f"""
+    <div class="official-footer" style="margin-top:18px; break-inside:avoid; page-break-inside:avoid;">
+        <table style="width:100%; border-collapse:collapse; background:#FFFFFF; border:1px solid #1E293B !important; margin-bottom:6px; font-size:9.2pt;">
+            <tbody>
+                <tr>
+                    <td style="border:1px solid #1E293B !important; background:#F8FAFC; padding:6px 10px; text-align:left; line-height:1.5; width:64%;">
+                        <span style="color:#475569; font-weight:600;">기관명:</span> <strong style="color:#0F2942;">{org_disp}</strong>
+                        &nbsp;<span style="color:#94A3B8;">|</span>&nbsp;
+                        <span style="color:#475569; font-weight:600;">대표자(시설장):</span> <strong style="color:#0F172A;">{html.escape(rep)}</strong><br>
+                        <span style="color:#475569; font-weight:600;">소재지 / 연락처:</span> <span style="color:#1E293B;">{contact_disp}</span>
+                    </td>
+                    <td style="border:1px solid #1E293B !important; background:#FFFFFF; padding:6px 10px; text-align:left; vertical-align:middle; width:36%;">
+                        <span style="color:#475569; font-weight:600;">출력일:</span> <strong style="color:#0F172A;">{today_kor}</strong>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="border:1px solid #1E293B !important; background:#FFFFFF; padding:6px 10px; text-align:left; vertical-align:middle;">
+                        <strong style="color:#0F2942;">✦ 케어인사이트(Care Insight) 컨설팅 · 대표 신동근</strong>
+                        <span style="color:#475569; font-size:8.5pt;"> (장기요양기관 경영·회계·인사·감사 자문)</span>
+                    </td>
+                    <td style="border:1px solid #1E293B !important; background:#FFFFFF; padding:6px 10px; text-align:left; vertical-align:middle;">
+                        {right_bottom_cell}
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+        <div style="font-size:8.5pt; color:#475569; line-height:1.45; text-align:left; padding:0 2px;">{disclaimer_text}</div>
+    </div>
+    """
+
+def wrap_a4_html(inner_html, agency_info=None, override_name=None, doc_no=None):
+    footer_html = build_official_footer_html(agency_info, override_name=override_name, doc_no=doc_no)
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><style>{A4_BASE_CSS}</style></head><body>
     <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>문서번호·기관정보·공식 푸터</b> 자동 반영 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
     <div class="a4-sheet">{inner_html}{footer_html}</div></body></html>"""
@@ -4318,12 +4398,14 @@ def render_form_payslip_a4(d):
     """
     return wrap_a4_html(inner, agency_info=d.get("agency_info"), override_name=d["agency_name"])
 
-def wrap_a4_pages_html(pages_list, agency_info=None, override_name=None):
-    footer_html = build_official_footer_html(agency_info, override_name=override_name)
+def wrap_a4_pages_html(pages_list, agency_info=None, override_name=None, doc_no=None):
+    footer_html = build_official_footer_html(agency_info, override_name=override_name, doc_no=doc_no)
     sheets = []
+    last_idx = len(pages_list) - 1
     for idx, inner in enumerate(pages_list):
         cls = "a4-sheet page-break" if idx > 0 else "a4-sheet"
-        sheets.append(f'<div class="{cls}">{inner}{footer_html}</div>')
+        page_footer = footer_html if idx == last_idx else ""
+        sheets.append(f'<div class="{cls}">{inner}{page_footer}</div>')
     extra_css = """
     .page-break { margin-top: 18px; }
     .warn-banner { border: 2px solid #C0392B; background: #FEF2F2; color: #991B1B; padding: 10px 13px; border-radius: 6px; font-size: 12.5px; font-weight: 700; line-height: 1.55; margin-bottom: 12px; }
@@ -4476,6 +4558,7 @@ def render_form_transfer_a4(d):
         <div class="doc-meta"><span>문서번호: {html.escape(d['doc_no'])}-별첨 · 기관명: {html.escape(d['agency_name'])} ({html.escape(d['facility_type'])})</span><span>대표자(시설장): {html.escape(d['account_holder'])} · 작성일: {html.escape(d['doc_date'])}</span></div>
     </div>
 
+    <div class="print-box">
     <h3>① 법적 근거 및 예산과목 · 당월 산출 현황</h3>
     <table>
         <tr>
@@ -4501,7 +4584,9 @@ def render_form_transfer_a4(d):
             <td class="num" style="color:#1F4E78; font-weight:800;">{transfer_amt:,}원 (잔액 {remain_budget:,}원)</td>
         </tr>
     </table>
+    </div>
 
+    <div class="print-box">
     <h3>② 기타전출금 집행 3대 선결 요건 자가점검표 (자동 판정)</h3>
     <table>
         <thead>
@@ -4529,7 +4614,9 @@ def render_form_transfer_a4(d):
             </tr>
         </tbody>
     </table>
+    </div>
 
+    <div class="print-box">
     <h3>③ 예산 편성 및 집행 4단계 준수 확인란</h3>
     <table>
         <thead>
@@ -4562,7 +4649,9 @@ def render_form_transfer_a4(d):
             </tr>
         </tbody>
     </table>
+    </div>
 
+    <div class="print-box">
     <h3>④ 확인 및 서명</h3>
     <p style="font-size:12px; color:#1E293B; margin:6px 0 8px 0;">위 기타전출금 집행 내역이 관련 법령 및 보건복지부 재무·회계 규칙 매뉴얼 기준에 적합함을 사전 검토하고 확인합니다.</p>
     <table>
@@ -4580,17 +4669,18 @@ def render_form_transfer_a4(d):
         </tr>
     </table>
     <div class="footer-note">※ 본 별첨 확인서는 기타전출금 지출 품의서·지출결의서·통장 이체확인증과 함께 회계 철에 편철하여 5년간 보관하십시오.</div>
+    </div>
     """
 
     scope = d.get("doc_scope", "2종 일괄 출력 (A4 2장)")
     include_attach = bool(d.get("include_attach", True))
     if scope.startswith("품의서만"):
         pages = [page1, attach_page] if include_attach else [page1]
-        return wrap_a4_pages_html(pages, agency_info=d.get("agency_info"), override_name=d["agency_name"])
+        return wrap_a4_pages_html(pages, agency_info=d.get("agency_info"), override_name=d["agency_name"], doc_no=d.get("doc_no"))
     if scope.startswith("운영위"):
-        return wrap_a4_pages_html([page2], agency_info=d.get("agency_info"), override_name=d["agency_name"])
+        return wrap_a4_pages_html([page2], agency_info=d.get("agency_info"), override_name=d["agency_name"], doc_no=d.get("doc_no"))
     pages = [page1, attach_page, page2] if include_attach else [page1, page2]
-    return wrap_a4_pages_html(pages, agency_info=d.get("agency_info"), override_name=d["agency_name"])
+    return wrap_a4_pages_html(pages, agency_info=d.get("agency_info"), override_name=d["agency_name"], doc_no=d.get("doc_no"))
 
 def render_form_care_contract_a4(d):
     care_total = int(d["care_total"])
