@@ -4110,14 +4110,29 @@ def _build_ai_consult_a4_html(qa_list, ai_ctx):
     html_out = wrap_a4_html(inner, agency_info=agency_info, override_name=str(c.get("agency_name") or ""))
     return html_out.replace("A4 공식 문서 즉시 인쇄 (관공서·보관용)", "🖨️ 자문 보고서 A4 즉시 인쇄")
 
+def _is_valid_ai_prompt(text):
+    """빈 문자열이나 </div> 같은 HTML 태그 조각만 남은 잘못된 입력 차단."""
+    raw = str(text or "").strip()
+    if not raw:
+        return False
+    stripped = re.sub(r"<[^>]+>", "", raw).strip()
+    return bool(stripped)
+
 @st.dialog("✦ 케어인사이트 AI 장기요양 실무 자문", width="large")
 def show_ai_consult_dialog(ai_ctx):
     c = ai_ctx or {}
-    if "ai_chat_history" not in st.session_state:
-        st.session_state["ai_chat_history"] = list(st.session_state.get("ai_consult_history") or [])
+    raw_hist = st.session_state.get("ai_chat_history")
+    if raw_hist is None:
+        raw_hist = list(st.session_state.get("ai_consult_history") or [])
+    # 기존 세션에 잘못 저장된 빈 문자열 / </div> 태그 항목 자동 필터링
+    clean_hist = [
+        item for item in raw_hist
+        if isinstance(item, dict) and _is_valid_ai_prompt(item.get("q", "")) and str(item.get("a", "")).strip()
+    ]
+    st.session_state["ai_chat_history"] = clean_hist
+
     if "active_qa_index" not in st.session_state:
-        hist_init = st.session_state["ai_chat_history"]
-        st.session_state["active_qa_index"] = (len(hist_init) - 1) if hist_init else None
+        st.session_state["active_qa_index"] = (len(clean_hist) - 1) if clean_hist else None
     if "ai_consult_show_a4" not in st.session_state:
         st.session_state["ai_consult_show_a4"] = False
     if "ai_show_history_drawer" not in st.session_state:
@@ -4139,18 +4154,22 @@ def show_ai_consult_dialog(ai_ctx):
         st.session_state["ai_show_history_drawer"] = not bool(st.session_state.get("ai_show_history_drawer", False))
 
     def _submit_rec_question(q_text):
-        st.session_state["ai_pending_prompt"] = str(q_text or "").strip()
-        st.session_state["ai_pending_attachments"] = []
-        st.session_state["ai_direct_q_box"] = ""
-        st.session_state["ai_show_history_drawer"] = False
+        q_clean = str(q_text or "").strip()
+        if _is_valid_ai_prompt(q_clean):
+            st.session_state["ai_pending_prompt"] = q_clean
+            st.session_state["ai_pending_attachments"] = []
+            st.session_state["ai_direct_q_box"] = ""
+            st.session_state["ai_show_history_drawer"] = False
 
     def _submit_direct_question():
         q_val = str(st.session_state.get("ai_direct_q_box", "") or "").strip()
         raw_uploads = st.session_state.get(uploader_key)
         parsed_atts = _parse_uploaded_attachments(raw_uploads) if raw_uploads else []
+        if not _is_valid_ai_prompt(q_val):
+            q_val = ""
         if not q_val and parsed_atts:
             q_val = "첨부된 문서(또는 사진)의 핵심 내용을 판독하고, 관련 법령 및 실무 조치사항을 상세히 자문해 주세요."
-        if q_val:
+        if _is_valid_ai_prompt(q_val):
             st.session_state["ai_pending_prompt"] = q_val
             st.session_state["ai_pending_attachments"] = parsed_atts
             st.session_state["ai_direct_q_box"] = ""
@@ -4169,37 +4188,27 @@ def show_ai_consult_dialog(ai_ctx):
         st.session_state["ai_show_history_drawer"] = False
 
     st.markdown(
-        """
-        <style>
-        [class*="st-key-ai_hist_item_"] button {
-            justify-content: flex-start !important;
-            text-align: left !important;
-            padding: 9px 14px !important;
-            font-size: 13.5px !important;
-            border-left: 3px solid #38bdf8 !important;
-        }
-        [class*="st-key-ai_hist_item_"] button p {
-            text-align: left !important;
-            width: 100% !important;
-            white-space: nowrap !important;
-            overflow: hidden !important;
-            text-overflow: ellipsis !important;
-        }
-        .st-key-btn_ai_new_q button, .st-key-btn_ai_new_q button p,
-        .st-key-btn_ai_consult_a4 button, .st-key-btn_ai_consult_a4 button p,
-        .st-key-btn_ai_hist_toggle button, .st-key-btn_ai_hist_toggle button p {
-            white-space: nowrap !important;
-            font-size: 12.5px !important;
-        }
-        .gem-capsule-marker + div {
-            border-radius: 18px !important;
-            border: 1px solid rgba(52, 211, 153, 0.38) !important;
-            background: linear-gradient(145deg, #0f172a 0%, #141e30 100%) !important;
-            padding: 10px 14px 12px 14px !important;
-            box-shadow: 0 6px 20px rgba(2, 6, 23, 0.38) !important;
-        }
-        </style>
-        """,
+        "<style>"
+        "[class*='st-key-ai_hist_item_'] button { justify-content: flex-start !important; text-align: left !important; padding: 8px 13px !important; font-size: 13px !important; border-left: 3px solid #38bdf8 !important; border-radius: 9px !important; }"
+        "[class*='st-key-ai_hist_item_'] button p { text-align: left !important; width: 100% !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }"
+        ".st-key-btn_ai_new_q button, .st-key-btn_ai_consult_a4 button, .st-key-btn_ai_hist_toggle button { border-radius: 999px !important; background: rgba(30, 41, 59, 0.72) !important; border: 1px solid rgba(148, 163, 184, 0.28) !important; padding: 4px 12px !important; min-height: 32px !important; backdrop-filter: blur(8px); }"
+        ".st-key-btn_ai_new_q button:hover, .st-key-btn_ai_consult_a4 button:hover, .st-key-btn_ai_hist_toggle button:hover { border-color: rgba(52, 211, 153, 0.55) !important; background: rgba(15, 61, 62, 0.55) !important; }"
+        ".st-key-btn_ai_new_q button p, .st-key-btn_ai_consult_a4 button p, .st-key-btn_ai_hist_toggle button p { white-space: nowrap !important; font-size: 12px !important; font-weight: 600 !important; }"
+        "[class*='st-key-ai_rec_q_'] button { border-radius: 14px !important; border: 1px solid rgba(148, 163, 184, 0.24) !important; background: linear-gradient(145deg, rgba(15,23,42,0.85), rgba(23,32,51,0.85)) !important; padding: 12px 14px !important; text-align: left !important; justify-content: flex-start !important; transition: all 0.18s ease !important; }"
+        "[class*='st-key-ai_rec_q_'] button:hover { border-color: rgba(52, 211, 153, 0.65) !important; background: linear-gradient(145deg, rgba(15,61,62,0.55), rgba(14,116,144,0.35)) !important; transform: translateY(-1px); }"
+        "[class*='st-key-ai_rec_q_'] button p { font-size: 13px !important; font-weight: 600 !important; color: #F1F5F9 !important; text-align: left !important; }"
+        ".gem-answer-marker + div { border-radius: 16px !important; border: 1px solid rgba(148, 163, 184, 0.2) !important; background: linear-gradient(180deg, rgba(15,23,42,0.88) 0%, rgba(17,24,39,0.94) 100%) !important; padding: 20px 24px !important; }"
+        ".gem-answer-marker + div p, .gem-answer-marker + div li { font-size: 15px !important; line-height: 1.72 !important; color: #E2E8F0 !important; }"
+        ".gem-answer-marker + div h1, .gem-answer-marker + div h2, .gem-answer-marker + div h3, .gem-answer-marker + div h4 { color: #F8FAFC !important; margin-top: 14px !important; margin-bottom: 6px !important; }"
+        ".gem-capsule-marker + div { border-radius: 20px !important; border: 1px solid rgba(148, 163, 184, 0.25) !important; background: linear-gradient(145deg, #0f172a 0%, #131d31 100%) !important; padding: 12px 16px 10px 16px !important; box-shadow: 0 8px 28px rgba(2, 6, 23, 0.45) !important; }"
+        ".st-key-ai_direct_q_box textarea { background: transparent !important; border: none !important; box-shadow: none !important; color: #F8FAFC !important; font-size: 14.5px !important; line-height: 1.6 !important; padding: 4px 2px !important; }"
+        ".st-key-ai_direct_q_box [data-baseweb='textarea'] { background: transparent !important; border: none !important; }"
+        "[class*='st-key-ai_file_uploader_'] [data-testid='stFileUploaderDropzone'] { padding: 4px 10px !important; min-height: 36px !important; background: rgba(30, 41, 59, 0.62) !important; border: 1px dashed rgba(148, 163, 184, 0.32) !important; border-radius: 999px !important; display: flex !important; align-items: center !important; justify-content: flex-start !important; gap: 8px !important; }"
+        "[class*='st-key-ai_file_uploader_'] [data-testid='stFileUploaderDropzoneInstructions'] { display: none !important; }"
+        "[class*='st-key-ai_file_uploader_'] [data-testid='stFileUploaderDropzone'] button { font-size: 12px !important; padding: 3px 10px !important; border-radius: 999px !important; background: rgba(15, 61, 62, 0.7) !important; border: 1px solid rgba(52, 211, 153, 0.45) !important; color: #A7F3D0 !important; }"
+        "[class*='st-key-ai_file_uploader_'] small { font-size: 11px !important; color: #64748B !important; }"
+        ".st-key-btn_send_ai_question button { border-radius: 999px !important; min-height: 36px !important; font-weight: 700 !important; }"
+        "</style>",
         unsafe_allow_html=True,
     )
 
@@ -4211,38 +4220,34 @@ def show_ai_consult_dialog(ai_ctx):
     active_qa = hist[act_idx] if (act_idx is not None and hist) else None
 
     # ==========================================================================
-    # [1단] 상단 헤더 바 (심플 & 직관적: 기관명 배지 + 새 질문 / A4 인쇄 / 이전 기록)
+    # [1단] 상단 슬림 헤더 바 (기관 상태 배지 + 글래스모피즘 필 버튼 3종)
     # ==========================================================================
     dir_ratio = float(c.get("direct_ratio_val") or 0.0)
     mand_ratio = float(c.get("mandatory_ratio_pct") or 0.0)
-    hdr_l, hdr_b1, hdr_b2, hdr_b3 = st.columns([0.46, 0.16, 0.20, 0.18], vertical_alignment="center")
+    hdr_l, hdr_b1, hdr_b2, hdr_b3 = st.columns([0.48, 0.16, 0.18, 0.18], vertical_alignment="center")
     with hdr_l:
-        st.markdown(
-            f"""
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <span style="font-size:14.5px; font-weight:800; color:#F5D08A;">✦ 케어인사이트 AI 실무 자문</span>
-                <span style="font-size:11.5px; font-weight:600; color:#A7F3D0; background:rgba(16,185,129,0.16); border:1px solid rgba(52,211,153,0.4); border-radius:999px; padding:2px 9px;">
-                    🏥 {html.escape(str(c.get('agency_name') or '장기요양기관'))} · 인건비 {dir_ratio:.1f}%/{mand_ratio:.1f}%
-                </span>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        org_badge_html = (
+            "<div style='display:flex; align-items:center; gap:6px; flex-wrap:wrap;'>"
+            "<span style='font-size:12px; font-weight:600; color:#A7F3D0; background:rgba(16,185,129,0.14); "
+            "border:1px solid rgba(52,211,153,0.36); border-radius:999px; padding:4px 12px; backdrop-filter:blur(6px);'>"
+            f"🏥 {html.escape(str(c.get('agency_name') or '장기요양기관'))} · 인건비 {dir_ratio:.1f}%/{mand_ratio:.1f}%"
+            "</span></div>"
         )
+        st.markdown(org_badge_html, unsafe_allow_html=True)
     with hdr_b1:
         st.button("+ 새 질문", key="btn_ai_new_q", on_click=_start_new_question, use_container_width=True)
     with hdr_b2:
         is_a4_open = bool(st.session_state.get("ai_consult_show_a4", False))
         if st.button(
-            "🖨️ A4 닫기" if is_a4_open else "🖨️ 현재 답변 A4 인쇄",
+            "🖨️ 닫기" if is_a4_open else "🖨️ A4 인쇄",
             key="btn_ai_consult_a4",
             disabled=(active_qa is None),
-            type=("primary" if is_a4_open else "secondary"),
             use_container_width=True,
         ):
             st.session_state["ai_consult_show_a4"] = not is_a4_open
     with hdr_b3:
         st.button(
-            f"🗂️ 이전 기록 ({len(hist)}건)",
+            f"🗂️ 기록 ({len(hist)})",
             key="btn_ai_hist_toggle",
             on_click=_toggle_history_drawer,
             use_container_width=True,
@@ -4271,7 +4276,7 @@ def show_ai_consult_dialog(ai_ctx):
             if cleaned_k:
                 st.session_state["user_gemini_api_key"] = cleaned_k
                 api_key = cleaned_k
-                st.success("✅ Gemini API 키가 연결되었습니다. 아래에서 즉시 자문을 시작하실 수 있습니다.")
+                st.success("✅ Gemini API 키가 연결되었습니다.")
             else:
                 st.warning("유효한 Gemini API 키(AIza...)를 입력해 주세요.")
         if not api_key:
@@ -4280,7 +4285,7 @@ def show_ai_consult_dialog(ai_ctx):
     # 단일 활성 질문(Single-Turn) + 첨부파일 1회 소비 및 API 호출
     active_user_prompt = st.session_state.pop("ai_pending_prompt", None)
     pending_atts = st.session_state.pop("ai_pending_attachments", [])
-    if active_user_prompt:
+    if active_user_prompt and _is_valid_ai_prompt(active_user_prompt):
         with st.spinner("✦ 케어인사이트 AI 수석 컨설턴트가 질문과 첨부자료를 심층 분석 중입니다..."):
             try:
                 ans_txt, used_model = _call_gemini_consult(active_user_prompt, c, attachments=pending_atts)
@@ -4303,17 +4308,21 @@ def show_ai_consult_dialog(ai_ctx):
             except Exception as e:
                 st.error(f"AI 자문 응답을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요. ({e})")
 
-    # 상단 [이전 기록] 토글 시 접이식 서랍 표시
+    # 상단 [기록 (N)] 토글 시 접이식 서랍 표시
     if st.session_state.get("ai_show_history_drawer", False):
         with st.container(border=True):
             hc_l, hc_r = st.columns([0.74, 0.26], vertical_alignment="center")
             with hc_l:
-                st.markdown(f"**🗂️ 이전 자문 기록 목록 (총 {len(hist)}건)** — 항목을 클릭하면 메인 캔버스로 불러옵니다.")
+                st.markdown(
+                    f"<div style='font-size:13px; font-weight:700; color:#F8FAFC;'>🗂️ 이전 자문 기록 ({len(hist)}건) "
+                    f"<span style='font-size:11.5px; font-weight:400; color:#64748B;'>· 항목을 클릭하면 메인 화면으로 불러옵니다.</span></div>",
+                    unsafe_allow_html=True,
+                )
             with hc_r:
                 if hist:
                     st.button("🗑️ 기록 전체 삭제", key="btn_ai_consult_clear", on_click=_clear_all_ai_history, use_container_width=True)
             if not hist:
-                st.caption("아직 저장된 자문 기록이 없습니다.")
+                st.markdown("<div style='font-size:11.5px; color:#64748B;'>아직 저장된 자문 기록이 없습니다.</div>", unsafe_allow_html=True)
             else:
                 for orig_idx in range(len(hist) - 1, -1, -1):
                     qa_item = hist[orig_idx]
@@ -4332,22 +4341,19 @@ def show_ai_consult_dialog(ai_ctx):
                     )
 
     # ==========================================================================
-    # [2단] 중앙 메인 대화 캔버스 (제미나이 스타일: 초기 환영+4칩 OR 단일 Q&A 말풍선)
+    # [2단] 중앙 메인 대화 캔버스 (초기 환영+4칩 OR 단일 Q&A 말풍선 + 보고서)
     # ==========================================================================
     if active_qa is None:
-        st.markdown(
-            """
-            <div style="text-align:center; padding:22px 16px 14px 16px;">
-                <div style="font-size:21px; font-weight:800; background:linear-gradient(90deg,#6EE7B7,#93C5FD,#F5D08A); -webkit-background-clip:text; -webkit-text-fill-color:transparent; margin-bottom:6px;">
-                    ✦ 무엇을 도와드릴까요?
-                </div>
-                <div style="font-size:13.2px; color:#CBD5E1; line-height:1.55;">
-                    법령·회계·노무 질의나 공문·영수증·장부 사진을 첨부해 자문받으실 수 있습니다.
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        welcome_html = (
+            "<div style='text-align:center; padding:26px 14px 18px 14px;'>"
+            "<div style='font-size:23px; font-weight:800; letter-spacing:-0.02em; "
+            "background:linear-gradient(90deg,#6EE7B7,#93C5FD,#F5D08A); -webkit-background-clip:text; "
+            "-webkit-text-fill-color:transparent; margin-bottom:8px;'>✦ 무엇을 도와드릴까요?</div>"
+            "<div style='font-size:13px; color:#94A3B8; line-height:1.55;'>"
+            "법령·회계·노무 질의나 공문·영수증·장부 사진을 첨부해 자문받으실 수 있습니다.</div>"
+            "</div>"
         )
+        st.markdown(welcome_html, unsafe_allow_html=True)
         for row_s in (0, 2):
             qcols = st.columns(2)
             for ci, idx_q in enumerate(range(row_s, row_s + 2)):
@@ -4364,64 +4370,82 @@ def show_ai_consult_dialog(ai_ctx):
         if st.session_state.get("ai_consult_show_a4", False):
             components.html(_build_ai_consult_a4_html([active_qa], c), height=620, scrolling=True)
 
-        # (1) 사용자 질문 말풍선 (우측 정렬 + 첨부파일/이미지 썸네일 배지)
-        att_badges_html = ""
+        # (1) 사용자 질문 말풍선 (무들여쓰기 단일 블록 HTML — </div> 노출 원천 차단)
+        att_badges = []
         for am in (active_qa.get("atts") or []):
+            nm_esc = html.escape(str(am.get("name", "첨부파일")))
             if am.get("thumb_b64"):
-                att_badges_html += (
+                att_badges.append(
                     f"<span style='display:inline-flex; align-items:center; gap:5px; background:rgba(15,23,42,0.75); "
-                    f"border:1px solid rgba(148,163,184,0.35); border-radius:8px; padding:3px 7px; margin:4px 4px 0 0; font-size:11.5px; color:#E2E8F0;'>"
-                    f"<img src='{am['thumb_b64']}' style='width:24px; height:24px; object-fit:cover; border-radius:4px;'/>"
-                    f"{html.escape(am['name'])}</span>"
+                    f"border:1px solid rgba(148,163,184,0.35); border-radius:8px; padding:2px 7px; margin:4px 4px 0 0; "
+                    f"font-size:11.5px; color:#E2E8F0;'><img src='{am['thumb_b64']}' style='width:22px; height:22px; "
+                    f"object-fit:cover; border-radius:4px;'/>{nm_esc}</span>"
                 )
             else:
-                att_badges_html += (
+                att_badges.append(
                     f"<span style='display:inline-block; background:rgba(15,23,42,0.75); border:1px solid rgba(148,163,184,0.35); "
-                    f"border-radius:8px; padding:3px 8px; margin:4px 4px 0 0; font-size:11.5px; color:#A7F3D0;'>📄 {html.escape(am['name'])}</span>"
+                    f"border-radius:8px; padding:2px 8px; margin:4px 4px 0 0; font-size:11.5px; color:#A7F3D0;'>📄 {nm_esc}</span>"
                 )
-        att_row = f"<div style='margin-top:6px;'>{att_badges_html}</div>" if att_badges_html else ""
+        att_row = f"<div style='margin-top:6px;'>{''.join(att_badges)}</div>" if att_badges else ""
         q_escaped = html.escape(str(active_qa.get("q", ""))).replace("\n", "<br>")
-        st.markdown(
-            f"""
-            <div style="display:flex; justify-content:flex-end; margin:8px 0 12px 0;">
-                <div style="max-width:85%; background:linear-gradient(135deg,#0f3d3e 0%,#164e63 100%); border:1px solid rgba(52,211,153,0.45); border-radius:16px 16px 4px 16px; padding:11px 15px; color:#F8FAFC; font-size:13.5px; line-height:1.6; box-shadow:0 3px 10px rgba(2,6,23,0.28);">
-                    {q_escaped}
-                    {att_row}
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        bubble_html = (
+            "<div style='display:flex; justify-content:flex-end; margin:10px 0 14px 0;'>"
+            "<div style='max-width:84%; background:linear-gradient(135deg,#0f3d3e 0%,#164e63 100%); "
+            "border:1px solid rgba(52,211,153,0.42); border-radius:18px 18px 4px 18px; padding:12px 16px; "
+            "color:#F8FAFC; font-size:14.5px; line-height:1.62; box-shadow:0 4px 12px rgba(2,6,23,0.28);'>"
+            f"{q_escaped}{att_row}"
+            "</div></div>"
         )
+        st.markdown(bubble_html, unsafe_allow_html=True)
 
-        # (2) AI 상세 답변 (좌측 ✦ 아이콘 + 보고서형 마크다운 본문)
+        # (2) AI 상세 답변 (좌측 ✦ 시그니처 + 여유로운 20px 24px 보고서 본문 + 11.5px 보조 메타/면책)
+        st.markdown("<div class='gem-answer-marker' style='display:none;'></div>", unsafe_allow_html=True)
         with st.container(border=True):
-            st.markdown(
-                f"""
-                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid rgba(148,163,184,0.2);">
-                    <span style="font-size:13.5px; font-weight:800; color:#6EE7B7;">✦ 케어인사이트 AI 수석 컨설턴트</span>
-                    <span style="font-size:11.5px; color:#94A3B8;">🕒 {html.escape(str(active_qa.get('ts', '')))} · {html.escape(str(active_qa.get('model', 'gemini')))}</span>
-                </div>
-                """,
-                unsafe_allow_html=True,
+            ai_hdr_html = (
+                "<div style='display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; "
+                "padding-bottom:8px; border-bottom:1px solid rgba(148,163,184,0.18);'>"
+                "<span style='font-size:14px; font-weight:800; color:#6EE7B7;'>✦ 케어인사이트 AI 수석 컨설턴트</span>"
+                f"<span style='font-size:11.5px; color:#64748B;'>{html.escape(str(active_qa.get('ts', '')))} · {html.escape(str(active_qa.get('model', 'gemini')))}</span>"
+                "</div>"
             )
+            st.markdown(ai_hdr_html, unsafe_allow_html=True)
             st.markdown(active_qa["a"])
-            st.markdown(
-                f"<div style='margin-top:10px; padding-top:8px; border-top:1px dashed rgba(148,163,184,0.3); font-size:11.5px; color:#94A3B8;'>{AI_CONSULT_DISCLAIMER}</div>",
-                unsafe_allow_html=True,
+            disc_html = (
+                "<div style='margin-top:14px; padding-top:8px; border-top:1px dashed rgba(148,163,184,0.24); "
+                f"font-size:11.5px; color:#64748B; line-height:1.45;'>{html.escape(AI_CONSULT_DISCLAIMER)}</div>"
             )
+            st.markdown(disc_html, unsafe_allow_html=True)
 
     # ==========================================================================
-    # [3단] 하단 플로팅 캡슐형 입력창 (제미나이 스타일: 파일 첨부 + 다중줄 text_area + 전송)
+    # [3단] 하단 일체형 캡슐 입력창 (text_area + 하단 툴바: 좌측 컴팩트 파일첨부 / 우측 전송)
     # ==========================================================================
-    st.markdown('<div class="gem-capsule-marker" style="margin-top:10px; display:none;"></div>', unsafe_allow_html=True)
+    st.markdown("<div class='gem-capsule-marker' style='margin-top:12px; display:none;'></div>", unsafe_allow_html=True)
     with st.container(border=True):
-        up_files = st.file_uploader(
-            "📎 사진(PNG/JPG/WEBP) · 문서(PDF/엑셀/CSV/TXT) 첨부",
-            type=["png", "jpg", "jpeg", "webp", "pdf", "xlsx", "xls", "csv", "txt"],
-            accept_multiple_files=True,
-            key=uploader_key,
+        st.text_area(
+            "자문 질문 입력",
+            height=88,
+            placeholder="여기에 자문 내용을 입력하세요 (Enter로 줄바꿈, 첨부파일과 함께 질문 가능)...",
+            key="ai_direct_q_box",
             label_visibility="collapsed",
         )
+        tb_l, tb_r = st.columns([0.72, 0.28], vertical_alignment="center")
+        with tb_l:
+            up_files = st.file_uploader(
+                "📎 파일 첨부",
+                type=["png", "jpg", "jpeg", "webp", "pdf", "xlsx", "xls", "csv", "txt"],
+                accept_multiple_files=True,
+                key=uploader_key,
+                label_visibility="collapsed",
+            )
+        with tb_r:
+            st.button(
+                "✦ 질문 전송",
+                key="btn_send_ai_question",
+                type="primary",
+                on_click=_submit_direct_question,
+                use_container_width=True,
+            )
+
         if up_files:
             img_files = [f for f in up_files if str(f.name).lower().endswith((".png", ".jpg", ".jpeg", ".webp"))]
             doc_files = [f for f in up_files if f not in img_files]
@@ -4429,29 +4453,16 @@ def show_ai_consult_dialog(ai_ctx):
                 tcols = st.columns(min(len(img_files), 4))
                 for ti, imf in enumerate(img_files[:4]):
                     with tcols[ti]:
-                        st.image(imf, width=96, caption=imf.name[:16])
+                        st.image(imf, width=84, caption=imf.name[:14])
             if doc_files:
-                doc_badges = " &nbsp; ".join(f"📄 `{df.name}`" for df in doc_files[:4])
-                st.caption(f"첨부 문서: {doc_badges}")
+                doc_badges = " · ".join(f"📄 {html.escape(df.name)}" for df in doc_files[:4])
+                st.markdown(f"<div style='font-size:11.5px; color:#94A3B8; margin-top:4px;'>{doc_badges}</div>", unsafe_allow_html=True)
 
-        st.text_area(
-            "자문 질문 입력",
-            height=96,
-            placeholder="여기에 자문 내용을 입력하세요 (Enter로 줄바꿈, 첨부파일과 함께 질문 가능)...",
-            key="ai_direct_q_box",
-            label_visibility="collapsed",
+        st.markdown(
+            "<div style='font-size:11.5px; color:#64748B; margin-top:6px; text-align:left;'>"
+            "공문·영수증·근로계약서 사진·PDF·엑셀 첨부 가능 · Enter 줄바꿈</div>",
+            unsafe_allow_html=True,
         )
-        cap_l, cap_r = st.columns([0.70, 0.30], vertical_alignment="center")
-        with cap_l:
-            st.caption("📎 공문·영수증·근로계약서 사진·PDF·엑셀 첨부 가능 · Enter 줄바꿈")
-        with cap_r:
-            st.button(
-                "➤ 질문 전송",
-                key="btn_send_ai_question",
-                type="primary",
-                on_click=_submit_direct_question,
-                use_container_width=True,
-            )
 
 
 def render_accounting_law_tab(agency_info=None, ai_ctx=None):
