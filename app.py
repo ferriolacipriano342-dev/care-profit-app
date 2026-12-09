@@ -3865,28 +3865,124 @@ def _discover_available_gemini_models(api_key):
     except Exception:
         return []
 
-def _call_gemini_consult(question, ai_ctx, history=None):
+def _parse_uploaded_attachments(uploaded_files):
+    """업로드된 사진·PDF·엑셀·CSV·TXT 파일을 Gemini 멀티모달 파트 및 요약 메타로 변환."""
+    import base64
+    import io
+    parsed = []
+    if not uploaded_files:
+        return parsed
+    files_list = uploaded_files if isinstance(uploaded_files, list) else [uploaded_files]
+    mime_map = {
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "webp": "image/webp",
+        "pdf": "application/pdf",
+    }
+    for uf in files_list[:4]:
+        try:
+            fname = str(getattr(uf, "name", "") or "첨부파일").strip()
+            ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+            raw_bytes = uf.getvalue()
+            if not raw_bytes:
+                continue
+            if ext in mime_map:
+                mtype = mime_map[ext]
+                thumb_b64 = ""
+                if ext != "pdf" and len(raw_bytes) <= 2_500_000:
+                    thumb_b64 = f"data:{mtype};base64,{base64.b64encode(raw_bytes).decode('ascii')}"
+                parsed.append({
+                    "kind": "binary",
+                    "name": fname,
+                    "ext": ext,
+                    "mime_type": mtype,
+                    "bytes": raw_bytes,
+                    "thumb_b64": thumb_b64,
+                })
+            elif ext in ("xlsx", "xls"):
+                extracted = ""
+                try:
+                    sheets = pd.read_excel(io.BytesIO(raw_bytes), sheet_name=None)
+                    parts_txt = []
+                    for sname, sdf in sheets.items():
+                        parts_txt.append(f"[시트: {sname} (총 {len(sdf)}행)]\n" + sdf.head(60).to_csv(index=False))
+                    extracted = "\n\n".join(parts_txt)[:12000]
+                except Exception as ex_e:
+                    extracted = f"(엑셀 표 자동 파싱 실패: {ex_e})"
+                parsed.append({"kind": "text", "name": fname, "ext": ext, "text": extracted, "thumb_b64": ""})
+            elif ext == "csv":
+                extracted = ""
+                for enc in ("utf-8-sig", "cp949", "euc-kr", "utf-8"):
+                    try:
+                        df_csv = pd.read_csv(io.BytesIO(raw_bytes), encoding=enc)
+                        extracted = f"[CSV 표 (총 {len(df_csv)}행)]\n" + df_csv.head(80).to_csv(index=False)
+                        extracted = extracted[:12000]
+                        break
+                    except Exception:
+                        continue
+                if not extracted:
+                    extracted = raw_bytes.decode("utf-8", errors="ignore")[:12000]
+                parsed.append({"kind": "text", "name": fname, "ext": ext, "text": extracted, "thumb_b64": ""})
+            else:
+                extracted = ""
+                for enc in ("utf-8-sig", "cp949", "euc-kr", "utf-8"):
+                    try:
+                        extracted = raw_bytes.decode(enc)[:12000]
+                        break
+                    except Exception:
+                        continue
+                if not extracted:
+                    extracted = raw_bytes.decode("utf-8", errors="ignore")[:12000]
+                parsed.append({"kind": "text", "name": fname, "ext": ext, "text": extracted, "thumb_b64": ""})
+        except Exception:
+            continue
+    return parsed
+
+def _call_gemini_consult(question, ai_ctx, history=None, attachments=None):
+    import base64
     api_key = _get_gemini_api_key()
     if not api_key:
         raise RuntimeError("MISSING_GEMINI_API_KEY")
 
     sys_prompt = _build_ai_system_prompt(ai_ctx)
-    # 이전 추천 질문 주제가 새 직접 질문에 섞이지 않도록 방금 입력된 단일 질문만 정확히 전송
-    full_user_prompt = f"[현재 자문 질문]\n{str(question or '').strip()}"
+    atts = attachments or []
+    text_att_sections = []
+    binary_atts = []
+    for a in atts:
+        if a.get("kind") == "binary" and a.get("bytes"):
+            binary_atts.append(a)
+        elif a.get("kind") == "text" and a.get("text"):
+            text_att_sections.append(f"[첨부 문서: {a['name']}]\n{a['text']}")
+
+    prompt_body = f"[현재 자문 질문]\n{str(question or '').strip()}"
+    if text_att_sections:
+        prompt_body += "\n\n[첨부 문서 추출 데이터]\n" + "\n\n".join(text_att_sections)
+    if binary_atts:
+        b_names = ", ".join(a["name"] for a in binary_atts)
+        prompt_body += f"\n\n[첨부 이미지·PDF 파일: {b_names}] — 첨부된 이미지·PDF 원문의 글자·표·금액·조항을 정밀 판독하여 질문에 상세히 답변해 주십시오."
 
     models_to_try = ["gemini-2.5-flash", "gemini-3-flash-preview", "gemini-2.5-flash-lite", "gemini-flash-latest"]
     errs = []
 
     def _try_rest(m_list):
+        rest_parts = [{"text": prompt_body}]
+        for ba in binary_atts:
+            rest_parts.append({
+                "inlineData": {
+                    "mimeType": ba["mime_type"],
+                    "data": base64.b64encode(ba["bytes"]).decode("ascii"),
+                }
+            })
         for m_name in m_list:
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent?key={api_key}"
                 payload = {
                     "systemInstruction": {"parts": [{"text": sys_prompt}]},
-                    "contents": [{"role": "user", "parts": [{"text": full_user_prompt}]}],
+                    "contents": [{"role": "user", "parts": rest_parts}],
                     "generationConfig": {"temperature": 0.3, "maxOutputTokens": 8192},
                 }
-                r = requests.post(url, json=payload, timeout=50)
+                r = requests.post(url, json=payload, timeout=55)
                 if r.status_code == 200:
                     j = r.json()
                     cands = j.get("candidates") or []
@@ -3902,16 +3998,19 @@ def _call_gemini_consult(question, ai_ctx, history=None):
                 errs.append(f"{m_name}: {e}")
         return None, None
 
-    # 1) google-genai SDK 우선 시도 (설치된 경우)
+    # 1) google-genai SDK 우선 시도 (설치된 경우: Part.from_bytes 멀티모달 직접 전달)
     try:
         from google import genai
         from google.genai import types as genai_types
         client = genai.Client(api_key=api_key)
+        sdk_contents = [prompt_body]
+        for ba in binary_atts:
+            sdk_contents.append(genai_types.Part.from_bytes(data=ba["bytes"], mime_type=ba["mime_type"]))
         for m_name in models_to_try:
             try:
                 resp = client.models.generate_content(
                     model=m_name,
-                    contents=full_user_prompt,
+                    contents=sdk_contents,
                     config=genai_types.GenerateContentConfig(
                         system_instruction=sys_prompt,
                         temperature=0.3,
@@ -4021,27 +4120,53 @@ def show_ai_consult_dialog(ai_ctx):
         st.session_state["active_qa_index"] = (len(hist_init) - 1) if hist_init else None
     if "ai_consult_show_a4" not in st.session_state:
         st.session_state["ai_consult_show_a4"] = False
+    if "ai_show_history_drawer" not in st.session_state:
+        st.session_state["ai_show_history_drawer"] = False
     if "ai_direct_q_box" not in st.session_state:
         st.session_state["ai_direct_q_box"] = ""
+    if "ai_uploader_nonce" not in st.session_state:
+        st.session_state["ai_uploader_nonce"] = 0
+
+    uploader_key = f"ai_file_uploader_{st.session_state['ai_uploader_nonce']}"
+
+    def _start_new_question():
+        st.session_state["active_qa_index"] = None
+        st.session_state["ai_consult_show_a4"] = False
+        st.session_state["ai_show_history_drawer"] = False
+        st.session_state["ai_direct_q_box"] = ""
+
+    def _toggle_history_drawer():
+        st.session_state["ai_show_history_drawer"] = not bool(st.session_state.get("ai_show_history_drawer", False))
 
     def _submit_rec_question(q_text):
         st.session_state["ai_pending_prompt"] = str(q_text or "").strip()
+        st.session_state["ai_pending_attachments"] = []
         st.session_state["ai_direct_q_box"] = ""
+        st.session_state["ai_show_history_drawer"] = False
 
     def _submit_direct_question():
         q_val = str(st.session_state.get("ai_direct_q_box", "") or "").strip()
+        raw_uploads = st.session_state.get(uploader_key)
+        parsed_atts = _parse_uploaded_attachments(raw_uploads) if raw_uploads else []
+        if not q_val and parsed_atts:
+            q_val = "첨부된 문서(또는 사진)의 핵심 내용을 판독하고, 관련 법령 및 실무 조치사항을 상세히 자문해 주세요."
         if q_val:
             st.session_state["ai_pending_prompt"] = q_val
+            st.session_state["ai_pending_attachments"] = parsed_atts
             st.session_state["ai_direct_q_box"] = ""
+            st.session_state["ai_uploader_nonce"] = int(st.session_state.get("ai_uploader_nonce", 0)) + 1
+            st.session_state["ai_show_history_drawer"] = False
 
     def _select_past_qa(idx_val):
         st.session_state["active_qa_index"] = idx_val
         st.session_state["ai_consult_show_a4"] = False
+        st.session_state["ai_show_history_drawer"] = False
 
     def _clear_all_ai_history():
         st.session_state["ai_chat_history"] = []
         st.session_state["active_qa_index"] = None
         st.session_state["ai_consult_show_a4"] = False
+        st.session_state["ai_show_history_drawer"] = False
 
     st.markdown(
         """
@@ -4060,30 +4185,68 @@ def show_ai_consult_dialog(ai_ctx):
             overflow: hidden !important;
             text-overflow: ellipsis !important;
         }
+        .st-key-btn_ai_new_q button, .st-key-btn_ai_new_q button p,
+        .st-key-btn_ai_consult_a4 button, .st-key-btn_ai_consult_a4 button p,
+        .st-key-btn_ai_hist_toggle button, .st-key-btn_ai_hist_toggle button p {
+            white-space: nowrap !important;
+            font-size: 12.5px !important;
+        }
+        .gem-capsule-marker + div {
+            border-radius: 18px !important;
+            border: 1px solid rgba(52, 211, 153, 0.38) !important;
+            background: linear-gradient(145deg, #0f172a 0%, #141e30 100%) !important;
+            padding: 10px 14px 12px 14px !important;
+            box-shadow: 0 6px 20px rgba(2, 6, 23, 0.38) !important;
+        }
         </style>
         """,
         unsafe_allow_html=True,
     )
 
+    hist = st.session_state.get("ai_chat_history") or []
+    act_idx = st.session_state.get("active_qa_index")
+    if act_idx is not None and (act_idx < 0 or act_idx >= len(hist)):
+        act_idx = (len(hist) - 1) if hist else None
+        st.session_state["active_qa_index"] = act_idx
+    active_qa = hist[act_idx] if (act_idx is not None and hist) else None
+
+    # ==========================================================================
+    # [1단] 상단 헤더 바 (심플 & 직관적: 기관명 배지 + 새 질문 / A4 인쇄 / 이전 기록)
+    # ==========================================================================
     dir_ratio = float(c.get("direct_ratio_val") or 0.0)
     mand_ratio = float(c.get("mandatory_ratio_pct") or 0.0)
-    diff_amt = int(c.get("diff_amt") or 0)
-    ratio_badge = (
-        f"<span style='color:#6EE7B7; font-weight:700;'>충족 (+{diff_amt:,}원)</span>"
-        if diff_amt >= 0 else
-        f"<span style='color:#FCA5A5; font-weight:700;'>미달 ({diff_amt:,}원)</span>"
-    )
-    st.markdown(
-        f"""
-        <div style="background:linear-gradient(135deg,#0f172a,#14262b); border:1px solid rgba(52,211,153,0.4); border-radius:10px; padding:10px 14px; margin-bottom:10px; font-size:12.5px; color:#E2E8F0; line-height:1.55;">
-            <b style="color:#F5D08A;">🏥 실시간 연동 기관:</b> <b>{html.escape(str(c.get('agency_name') or '-'))}</b> ({html.escape(str(c.get('facility_type') or '-'))})
-            &nbsp;|&nbsp; 월 총매출 <b>{int(c.get('total_revenue') or 0):,}원</b>
-            &nbsp;|&nbsp; 법정 인건비 <b>{dir_ratio:.1f}%</b> / 기준 {mand_ratio:.1f}% ({ratio_badge})
-            &nbsp;|&nbsp; 시설장 겸직: <b>{'급여 포함' if c.get('owner_concurrent') else '급여 제외'}</b>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    hdr_l, hdr_b1, hdr_b2, hdr_b3 = st.columns([0.46, 0.16, 0.20, 0.18], vertical_alignment="center")
+    with hdr_l:
+        st.markdown(
+            f"""
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span style="font-size:14.5px; font-weight:800; color:#F5D08A;">✦ 케어인사이트 AI 실무 자문</span>
+                <span style="font-size:11.5px; font-weight:600; color:#A7F3D0; background:rgba(16,185,129,0.16); border:1px solid rgba(52,211,153,0.4); border-radius:999px; padding:2px 9px;">
+                    🏥 {html.escape(str(c.get('agency_name') or '장기요양기관'))} · 인건비 {dir_ratio:.1f}%/{mand_ratio:.1f}%
+                </span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with hdr_b1:
+        st.button("+ 새 질문", key="btn_ai_new_q", on_click=_start_new_question, use_container_width=True)
+    with hdr_b2:
+        is_a4_open = bool(st.session_state.get("ai_consult_show_a4", False))
+        if st.button(
+            "🖨️ A4 닫기" if is_a4_open else "🖨️ 현재 답변 A4 인쇄",
+            key="btn_ai_consult_a4",
+            disabled=(active_qa is None),
+            type=("primary" if is_a4_open else "secondary"),
+            use_container_width=True,
+        ):
+            st.session_state["ai_consult_show_a4"] = not is_a4_open
+    with hdr_b3:
+        st.button(
+            f"🗂️ 이전 기록 ({len(hist)}건)",
+            key="btn_ai_hist_toggle",
+            on_click=_toggle_history_drawer,
+            use_container_width=True,
+        )
 
     api_key = _get_gemini_api_key()
     if not api_key:
@@ -4114,119 +4277,181 @@ def show_ai_consult_dialog(ai_ctx):
         if not api_key:
             return
 
-    st.caption("💡 아래 추천 실무 질문을 클릭하거나 여러 줄로 질문을 작성한 뒤 [📨 자문 질문 전송]을 누르세요. (독립 질의 방식으로 이전 질문이 섞이지 않습니다.)")
-
-    # 추천 질문 4개 버튼 (클릭 시 해당 주제 단독 질의)
-    for row_s in (0, 2):
-        qcols = st.columns(2)
-        for ci, idx_q in enumerate(range(row_s, row_s + 2)):
-            btn_lbl, full_q = AI_RECOMMENDED_QUESTIONS[idx_q]
-            with qcols[ci]:
-                st.button(
-                    btn_lbl,
-                    key=f"ai_rec_q_{idx_q}",
-                    on_click=_submit_rec_question,
-                    args=(full_q,),
-                    use_container_width=True,
-                )
-
-    # 여러 줄 입력창 (Enter 줄바꿈 지원) + 우측 하단 전송 버튼
-    st.text_area(
-        "자문 질문 입력 (Enter로 줄바꿈 가능)",
-        height=110,
-        placeholder="구체적인 상황이나 여러 조건을 줄바꿈하여 입력하신 뒤 아래 [자문 질문 전송] 버튼을 눌러주세요.",
-        key="ai_direct_q_box",
-    )
-    sb_sp, sb_btn = st.columns([0.68, 0.32])
-    with sb_btn:
-        st.button(
-            "📨 자문 질문 전송",
-            key="btn_send_ai_question",
-            type="primary",
-            on_click=_submit_direct_question,
-            use_container_width=True,
-        )
-
-    # 단일 활성 질문(Single-Turn) 1회 소비 및 API 호출
+    # 단일 활성 질문(Single-Turn) + 첨부파일 1회 소비 및 API 호출
     active_user_prompt = st.session_state.pop("ai_pending_prompt", None)
+    pending_atts = st.session_state.pop("ai_pending_attachments", [])
     if active_user_prompt:
-        with st.spinner("✦ 케어인사이트 AI 수석 컨설턴트가 질문 내용을 심층 분석 중입니다..."):
+        with st.spinner("✦ 케어인사이트 AI 수석 컨설턴트가 질문과 첨부자료를 심층 분석 중입니다..."):
             try:
-                ans_txt, used_model = _call_gemini_consult(active_user_prompt, c)
+                ans_txt, used_model = _call_gemini_consult(active_user_prompt, c, attachments=pending_atts)
+                att_meta = [
+                    {"name": a["name"], "ext": a.get("ext", ""), "thumb_b64": a.get("thumb_b64", "")}
+                    for a in pending_atts
+                ]
                 st.session_state["ai_chat_history"].append({
                     "q": active_user_prompt,
                     "a": ans_txt,
+                    "atts": att_meta,
                     "model": used_model,
                     "ts": datetime.now().strftime("%H:%M"),
                 })
-                st.session_state["active_qa_index"] = len(st.session_state["ai_chat_history"]) - 1
+                hist = st.session_state["ai_chat_history"]
+                act_idx = len(hist) - 1
+                st.session_state["active_qa_index"] = act_idx
+                active_qa = hist[act_idx]
                 st.session_state["ai_consult_show_a4"] = False
             except Exception as e:
                 st.error(f"AI 자문 응답을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요. ({e})")
 
-    hist = st.session_state.get("ai_chat_history") or []
-    if hist:
-        act_idx = st.session_state.get("active_qa_index")
-        if act_idx is None or act_idx < 0 or act_idx >= len(hist):
-            act_idx = len(hist) - 1
-            st.session_state["active_qa_index"] = act_idx
-        active_qa = hist[act_idx]
-
-        # [메인 답변 영역] 현재 활성화된 1건의 질문·상세 답변만 깔끔한 보고서 카드로 표시
+    # 상단 [이전 기록] 토글 시 접이식 서랍 표시
+    if st.session_state.get("ai_show_history_drawer", False):
         with st.container(border=True):
-            vh1, vh2 = st.columns([0.70, 0.30], vertical_alignment="center")
-            with vh1:
-                st.markdown(
-                    f"**Q. {active_qa['q']}**  \n"
-                    f"<span style='color:#94A3B8; font-size:11.8px;'>🕒 {active_qa.get('ts', '')} · 모델: {active_qa.get('model', 'gemini')} · 기록 #{act_idx + 1}/{len(hist)}</span>",
-                    unsafe_allow_html=True,
+            hc_l, hc_r = st.columns([0.74, 0.26], vertical_alignment="center")
+            with hc_l:
+                st.markdown(f"**🗂️ 이전 자문 기록 목록 (총 {len(hist)}건)** — 항목을 클릭하면 메인 캔버스로 불러옵니다.")
+            with hc_r:
+                if hist:
+                    st.button("🗑️ 기록 전체 삭제", key="btn_ai_consult_clear", on_click=_clear_all_ai_history, use_container_width=True)
+            if not hist:
+                st.caption("아직 저장된 자문 기록이 없습니다.")
+            else:
+                for orig_idx in range(len(hist) - 1, -1, -1):
+                    qa_item = hist[orig_idx]
+                    is_cur = (orig_idx == act_idx)
+                    raw_q = re.sub(r"\s+", " ", str(qa_item.get("q", "") or "")).strip()
+                    short_q = (raw_q[:46].rstrip() + "...") if len(raw_q) > 46 else raw_q
+                    att_tag = f" 📎{len(qa_item.get('atts') or [])}" if qa_item.get("atts") else ""
+                    lbl = f"{'✅ ' if is_cur else ''}[{qa_item.get('ts', '')}] {short_q}{att_tag}"
+                    st.button(
+                        lbl,
+                        key=f"ai_hist_item_{orig_idx}",
+                        type=("primary" if is_cur else "secondary"),
+                        on_click=_select_past_qa,
+                        args=(orig_idx,),
+                        use_container_width=True,
+                    )
+
+    # ==========================================================================
+    # [2단] 중앙 메인 대화 캔버스 (제미나이 스타일: 초기 환영+4칩 OR 단일 Q&A 말풍선)
+    # ==========================================================================
+    if active_qa is None:
+        st.markdown(
+            """
+            <div style="text-align:center; padding:22px 16px 14px 16px;">
+                <div style="font-size:21px; font-weight:800; background:linear-gradient(90deg,#6EE7B7,#93C5FD,#F5D08A); -webkit-background-clip:text; -webkit-text-fill-color:transparent; margin-bottom:6px;">
+                    ✦ 무엇을 도와드릴까요?
+                </div>
+                <div style="font-size:13.2px; color:#CBD5E1; line-height:1.55;">
+                    법령·회계·노무 질의나 공문·영수증·장부 사진을 첨부해 자문받으실 수 있습니다.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        for row_s in (0, 2):
+            qcols = st.columns(2)
+            for ci, idx_q in enumerate(range(row_s, row_s + 2)):
+                btn_lbl, full_q = AI_RECOMMENDED_QUESTIONS[idx_q]
+                with qcols[ci]:
+                    st.button(
+                        btn_lbl,
+                        key=f"ai_rec_q_{idx_q}",
+                        on_click=_submit_rec_question,
+                        args=(full_q,),
+                        use_container_width=True,
+                    )
+    else:
+        if st.session_state.get("ai_consult_show_a4", False):
+            components.html(_build_ai_consult_a4_html([active_qa], c), height=620, scrolling=True)
+
+        # (1) 사용자 질문 말풍선 (우측 정렬 + 첨부파일/이미지 썸네일 배지)
+        att_badges_html = ""
+        for am in (active_qa.get("atts") or []):
+            if am.get("thumb_b64"):
+                att_badges_html += (
+                    f"<span style='display:inline-flex; align-items:center; gap:5px; background:rgba(15,23,42,0.75); "
+                    f"border:1px solid rgba(148,163,184,0.35); border-radius:8px; padding:3px 7px; margin:4px 4px 0 0; font-size:11.5px; color:#E2E8F0;'>"
+                    f"<img src='{am['thumb_b64']}' style='width:24px; height:24px; object-fit:cover; border-radius:4px;'/>"
+                    f"{html.escape(am['name'])}</span>"
                 )
-            with vh2:
-                is_a4_open = bool(st.session_state.get("ai_consult_show_a4", False))
-                if st.button(
-                    "🖨️ A4 미리보기 닫기" if is_a4_open else "🖨️ 현재 자문 A4 인쇄",
-                    key="btn_ai_consult_a4",
-                    type=("primary" if is_a4_open else "secondary"),
-                    use_container_width=True,
-                ):
-                    st.session_state["ai_consult_show_a4"] = not is_a4_open
+            else:
+                att_badges_html += (
+                    f"<span style='display:inline-block; background:rgba(15,23,42,0.75); border:1px solid rgba(148,163,184,0.35); "
+                    f"border-radius:8px; padding:3px 8px; margin:4px 4px 0 0; font-size:11.5px; color:#A7F3D0;'>📄 {html.escape(am['name'])}</span>"
+                )
+        att_row = f"<div style='margin-top:6px;'>{att_badges_html}</div>" if att_badges_html else ""
+        q_escaped = html.escape(str(active_qa.get("q", ""))).replace("\n", "<br>")
+        st.markdown(
+            f"""
+            <div style="display:flex; justify-content:flex-end; margin:8px 0 12px 0;">
+                <div style="max-width:85%; background:linear-gradient(135deg,#0f3d3e 0%,#164e63 100%); border:1px solid rgba(52,211,153,0.45); border-radius:16px 16px 4px 16px; padding:11px 15px; color:#F8FAFC; font-size:13.5px; line-height:1.6; box-shadow:0 3px 10px rgba(2,6,23,0.28);">
+                    {q_escaped}
+                    {att_row}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-            if st.session_state.get("ai_consult_show_a4", False):
-                components.html(_build_ai_consult_a4_html([active_qa], c), height=640, scrolling=True)
-
-            st.markdown("---")
+        # (2) AI 상세 답변 (좌측 ✦ 아이콘 + 보고서형 마크다운 본문)
+        with st.container(border=True):
+            st.markdown(
+                f"""
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid rgba(148,163,184,0.2);">
+                    <span style="font-size:13.5px; font-weight:800; color:#6EE7B7;">✦ 케어인사이트 AI 수석 컨설턴트</span>
+                    <span style="font-size:11.5px; color:#94A3B8;">🕒 {html.escape(str(active_qa.get('ts', '')))} · {html.escape(str(active_qa.get('model', 'gemini')))}</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
             st.markdown(active_qa["a"])
             st.markdown(
                 f"<div style='margin-top:10px; padding-top:8px; border-top:1px dashed rgba(148,163,184,0.3); font-size:11.5px; color:#94A3B8;'>{AI_CONSULT_DISCLAIMER}</div>",
                 unsafe_allow_html=True,
             )
 
-        # [하단 접이식] 이전 자문 기록 목록 (좌측 정렬 리스트 + 기록 전체 삭제)
-        with st.expander(f"🗂️ 이전 자문 기록 목록 (총 {len(hist)}건)", expanded=False):
-            hc_l, hc_r = st.columns([0.72, 0.28], vertical_alignment="center")
-            with hc_l:
-                st.caption("과거 질문을 클릭하면 위 메인 보고서 영역에 해당 질문과 답변이 즉시 표시됩니다.")
-            with hc_r:
-                st.button(
-                    "🗑️ 기록 전체 삭제",
-                    key="btn_ai_consult_clear",
-                    on_click=_clear_all_ai_history,
-                    use_container_width=True,
-                )
-            for orig_idx in range(len(hist) - 1, -1, -1):
-                qa_item = hist[orig_idx]
-                is_cur = (orig_idx == act_idx)
-                raw_q = re.sub(r"\s+", " ", str(qa_item.get("q", "") or "")).strip()
-                short_q = (raw_q[:46].rstrip() + "...") if len(raw_q) > 46 else raw_q
-                lbl = f"{'✅ ' if is_cur else ''}[{qa_item.get('ts', '')}] {short_q}"
-                st.button(
-                    lbl,
-                    key=f"ai_hist_item_{orig_idx}",
-                    type=("primary" if is_cur else "secondary"),
-                    on_click=_select_past_qa,
-                    args=(orig_idx,),
-                    use_container_width=True,
-                )
+    # ==========================================================================
+    # [3단] 하단 플로팅 캡슐형 입력창 (제미나이 스타일: 파일 첨부 + 다중줄 text_area + 전송)
+    # ==========================================================================
+    st.markdown('<div class="gem-capsule-marker" style="margin-top:10px; display:none;"></div>', unsafe_allow_html=True)
+    with st.container(border=True):
+        up_files = st.file_uploader(
+            "📎 사진(PNG/JPG/WEBP) · 문서(PDF/엑셀/CSV/TXT) 첨부",
+            type=["png", "jpg", "jpeg", "webp", "pdf", "xlsx", "xls", "csv", "txt"],
+            accept_multiple_files=True,
+            key=uploader_key,
+            label_visibility="collapsed",
+        )
+        if up_files:
+            img_files = [f for f in up_files if str(f.name).lower().endswith((".png", ".jpg", ".jpeg", ".webp"))]
+            doc_files = [f for f in up_files if f not in img_files]
+            if img_files:
+                tcols = st.columns(min(len(img_files), 4))
+                for ti, imf in enumerate(img_files[:4]):
+                    with tcols[ti]:
+                        st.image(imf, width=96, caption=imf.name[:16])
+            if doc_files:
+                doc_badges = " &nbsp; ".join(f"📄 `{df.name}`" for df in doc_files[:4])
+                st.caption(f"첨부 문서: {doc_badges}")
+
+        st.text_area(
+            "자문 질문 입력",
+            height=96,
+            placeholder="여기에 자문 내용을 입력하세요 (Enter로 줄바꿈, 첨부파일과 함께 질문 가능)...",
+            key="ai_direct_q_box",
+            label_visibility="collapsed",
+        )
+        cap_l, cap_r = st.columns([0.70, 0.30], vertical_alignment="center")
+        with cap_l:
+            st.caption("📎 공문·영수증·근로계약서 사진·PDF·엑셀 첨부 가능 · Enter 줄바꿈")
+        with cap_r:
+            st.button(
+                "➤ 질문 전송",
+                key="btn_send_ai_question",
+                type="primary",
+                on_click=_submit_direct_question,
+                use_container_width=True,
+            )
 
 
 def render_accounting_law_tab(agency_info=None, ai_ctx=None):
