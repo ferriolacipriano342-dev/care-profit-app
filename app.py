@@ -4041,74 +4041,193 @@ def _call_gemini_consult(question, ai_ctx, history=None, attachments=None):
 
     raise RuntimeError("Gemini API 호출 실패 — " + " | ".join(errs[-3:]))
 
-def _build_ai_consult_a4_html(qa_list, ai_ctx):
+def _md_to_opinion_html(md_txt):
+    """AI 자문 마크다운 응답을 A4 공문서용 고대비 HTML(표·소제목·목록·강조박스)로 변환."""
+    raw_lines = str(md_txt or "").splitlines()
+    out = []
+    i = 0
+    n = len(raw_lines)
+
+    def _inline_fmt(text_s):
+        esc = html.escape(text_s)
+        esc = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", esc)
+        esc = re.sub(r"`([^`]+)`", r"<code style='background:#F1F5F9; padding:1px 4px; border-radius:3px; font-size:9.5pt; color:#0F2942;'>\1</code>", esc)
+        return esc
+
+    while i < n:
+        s = raw_lines[i].strip()
+        if not s:
+            i += 1
+            continue
+
+        # 수평선
+        if re.match(r"^[-*_]{3,}$", s):
+            out.append("<hr style='border:none; border-top:1px solid #CBD5E1; margin:10px 0;'/>")
+            i += 1
+            continue
+
+        # 마크다운 표 감지 (| ... |)
+        if s.startswith("|") and s.endswith("|") and (i + 1 < n) and re.match(r"^\|[\s:\-|]+\|$", raw_lines[i + 1].strip()):
+            hdr_cells = [c.strip() for c in s.strip("|").split("|")]
+            i += 2
+            body_rows = []
+            while i < n and raw_lines[i].strip().startswith("|") and raw_lines[i].strip().endswith("|"):
+                row_cells = [c.strip() for c in raw_lines[i].strip().strip("|").split("|")]
+                body_rows.append(row_cells)
+                i += 1
+            ths = "".join(
+                f"<th style='border:1px solid #334155; background:#F1F5F9; color:#0F2942; font-weight:700; padding:6px 8px; text-align:left; font-size:9.5pt;'>{_inline_fmt(hc)}</th>"
+                for hc in hdr_cells
+            )
+            trs = []
+            for r_cells in body_rows:
+                tds = "".join(
+                    f"<td style='border:1px solid #475569; background:#FFFFFF; color:#0F172A; padding:6px 8px; text-align:left; font-size:9.5pt; line-height:1.5;'>{_inline_fmt(rc)}</td>"
+                    for rc in r_cells
+                )
+                trs.append(f"<tr style='break-inside:avoid; page-break-inside:avoid;'>{tds}</tr>")
+            out.append(
+                "<table style='width:100%; border-collapse:collapse; margin:8px 0 10px 0; background:#FFFFFF;'>"
+                f"<thead><tr style='break-inside:avoid; page-break-inside:avoid;'>{ths}</tr></thead>"
+                f"<tbody>{''.join(trs)}</tbody></table>"
+            )
+            continue
+
+        # 인용/강조 박스 (> ...)
+        if s.startswith(">"):
+            q_lines = []
+            while i < n and raw_lines[i].strip().startswith(">"):
+                q_lines.append(_inline_fmt(raw_lines[i].strip().lstrip(">").strip()))
+                i += 1
+            out.append(
+                "<div class='ai-print-callout' style='background:#F8FAFC; border:1px solid #CBD5E1; border-left:3.5px solid #0F2942; "
+                "padding:8px 12px; margin:8px 0; color:#0F172A; font-size:10pt; line-height:1.6; break-inside:avoid; page-break-inside:avoid;'>"
+                f"{'<br>'.join(q_lines)}</div>"
+            )
+            continue
+
+        # 소제목 (#, ##, ###, ####)
+        if s.startswith("#### "):
+            out.append(f"<h4 style='margin:10px 0 4px 0; color:#0F2942; font-size:10.5pt; font-weight:700; break-after:avoid; page-break-after:avoid;'>{_inline_fmt(s[5:])}</h4>")
+            i += 1
+            continue
+        if s.startswith("### "):
+            out.append(f"<h3 style='margin:12px 0 5px 0; color:#0F2942; font-size:11pt; font-weight:800; border-left:3.5px solid #0F2942; padding-left:8px; break-after:avoid; page-break-after:avoid;'>{_inline_fmt(s[4:])}</h3>")
+            i += 1
+            continue
+        if s.startswith("## "):
+            out.append(f"<h2 style='margin:14px 0 6px 0; color:#0F2942; font-size:12pt; font-weight:800; border-bottom:1px solid #CBD5E1; padding-bottom:3px; break-after:avoid; page-break-after:avoid;'>{_inline_fmt(s[3:])}</h2>")
+            i += 1
+            continue
+        if s.startswith("# "):
+            out.append(f"<h2 style='margin:14px 0 6px 0; color:#0F2942; font-size:12.5pt; font-weight:800; border-bottom:1.5px solid #0F2942; padding-bottom:3px; break-after:avoid; page-break-after:avoid;'>{_inline_fmt(s[2:])}</h2>")
+            i += 1
+            continue
+
+        # 불릿 리스트 (- / *)
+        if s.startswith("- ") or s.startswith("* ") or s.startswith("• "):
+            li_items = []
+            while i < n and (raw_lines[i].strip().startswith("- ") or raw_lines[i].strip().startswith("* ") or raw_lines[i].strip().startswith("• ")):
+                item_txt = raw_lines[i].strip()[2:].strip()
+                li_items.append(f"<li style='margin:3px 0; color:#0F172A; font-size:10.5pt; line-height:1.65;'>{_inline_fmt(item_txt)}</li>")
+                i += 1
+            out.append(f"<ul style='margin:4px 0 8px 0; padding-left:20px;'>{''.join(li_items)}</ul>")
+            continue
+
+        # 번호 리스트 (1. ...)
+        if re.match(r"^\d+\.\s+", s):
+            ol_items = []
+            while i < n and re.match(r"^\d+\.\s+", raw_lines[i].strip()):
+                item_txt = re.sub(r"^\d+\.\s+", "", raw_lines[i].strip())
+                ol_items.append(f"<li style='margin:3px 0; color:#0F172A; font-size:10.5pt; line-height:1.65;'>{_inline_fmt(item_txt)}</li>")
+                i += 1
+            out.append(f"<ol style='margin:4px 0 8px 0; padding-left:22px;'>{''.join(ol_items)}</ol>")
+            continue
+
+        # 일반 문단
+        out.append(f"<p style='margin:4px 0 7px 0; color:#0F172A; font-size:10.5pt; line-height:1.65;'>{_inline_fmt(s)}</p>")
+        i += 1
+
+    return "".join(out)
+
+
+def _build_ai_opinion_inner_html(qa_list, ai_ctx, include_footer=False):
+    """전문 컨설팅 자문 의견서(A4 공문서) 단일 블록 HTML 생성 (무들여쓰기)."""
     c = ai_ctx or {}
     agency_info = c.get("agency_info") or {"name": c.get("agency_name") or "장기요양기관"}
     org_nm = html.escape(str(c.get("agency_name") or agency_info.get("name") or "장기요양기관"))
     fac_type = html.escape(str(c.get("facility_type") or ""))
+    org_with_type = f"{org_nm} ({fac_type})" if fac_type else org_nm
     today_s = date.today().strftime("%Y년 %m월 %d일")
-    dir_ratio = float(c.get("direct_ratio_val") or 0.0)
-    mand_ratio = float(c.get("mandatory_ratio_pct") or 0.0)
-    tot_rev = int(c.get("total_revenue") or 0)
-    tot_lab = int(c.get("total_labor_cost") or 0)
 
-    def _md_to_simple_html(md_txt):
-        lines = str(md_txt or "").splitlines()
-        out = []
-        for ln in lines:
-            s = ln.strip()
-            if not s:
-                out.append("<div style='height:5px;'></div>")
-                continue
-            esc = html.escape(s)
-            esc = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", esc)
-            if s.startswith("### "):
-                out.append(f"<h4 style='margin:9px 0 4px 0; color:#0F2942; font-size:10.5pt; border-left:3.5px solid #1F4E78; padding-left:7px;'>{esc[4:]}</h4>")
-            elif s.startswith("## "):
-                out.append(f"<h4 style='margin:9px 0 4px 0; color:#0F2942; font-size:11pt;'>{esc[3:]}</h4>")
-            elif s.startswith("- ") or s.startswith("* "):
-                out.append(f"<div style='margin:2px 0 2px 10px;'>• {esc[2:]}</div>")
-            else:
-                out.append(f"<div style='margin:2px 0;'>{esc}</div>")
-        return "".join(out)
-
-    qa_blocks = ""
+    qa_sections = []
     for idx_q, qa in enumerate(qa_list, 1):
-        qa_blocks += f"""
-        <div class="print-box">
-            <h3>자문 질의 {idx_q}. {html.escape(qa['q'])}</h3>
-            <div class="clause-box">{_md_to_simple_html(qa['a'])}</div>
-        </div>
-        """
+        q_raw = str(qa.get("q", "") or "").strip()
+        q_html = html.escape(q_raw).replace("\n", "<br>")
+        atts = qa.get("atts") or []
+        att_str = ""
+        if atts:
+            att_names = ", ".join(html.escape(str(a.get("name", "첨부파일"))) for a in atts)
+            att_str = f"<div style='margin-top:5px; font-size:9pt; color:#475569;'>📎 첨부 검토자료: {att_names}</div>"
+        q_prefix = f" ({idx_q})" if len(qa_list) > 1 else ""
+        qa_sections.append(
+            f"<div class='ai-print-query-box' style='background:#F8FAFC; border:1px solid #CBD5E1; border-left:3.5px solid #0F2942; "
+            f"padding:10px 14px; margin:12px 0 14px 0; break-inside:avoid; page-break-inside:avoid;'>"
+            f"<div style='font-size:10pt; font-weight:800; color:#0F2942; margin-bottom:4px; break-after:avoid; page-break-after:avoid;'>[질의 요지{q_prefix}]</div>"
+            f"<div style='font-size:10.5pt; color:#0F172A; line-height:1.6;'>{q_html}{att_str}</div>"
+            f"</div>"
+            f"<div class='ai-print-opinion-body' style='color:#0F172A; font-size:10.5pt; line-height:1.65;'>"
+            f"<div style='font-size:11pt; font-weight:800; color:#0F2942; margin:8px 0 8px 0; padding-bottom:4px; "
+            f"border-bottom:1.5px solid #0F2942; break-after:avoid; page-break-after:avoid;'>[자문 검토 의견{q_prefix}]</div>"
+            f"{_md_to_opinion_html(qa.get('a', ''))}"
+            f"</div>"
+        )
 
-    inner = f"""
-    <div class="doc-header">
-        <h1 class="doc-title" style="font-size:clamp(16px, 1.75vw, 20px); white-space:nowrap; letter-spacing:-0.6px;">케어인사이트 AI 장기요양 실무 자문 보고서</h1>
-        <div class="doc-sub">노인장기요양기관 회계 · 노무 · 감사 맞춤형 자문 리포트</div>
-        <div class="doc-meta"><span>기관명: {org_nm} ({fac_type})</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>출력일: {today_s}</span></div>
-    </div>
-    <div class="print-box">
-        <h3>기관 실시간 현황 요약 (자문 기준 시점)</h3>
-        <table>
-            <tr>
-                <th style="width:20%;">기관명 / 유형</th>
-                <td style="width:30%;"><strong>{org_nm}</strong> ({fac_type})</td>
-                <th style="width:20%;">월 총매출 / 총인건비</th>
-                <td style="width:30%;">{tot_rev:,}원 / {tot_lab:,}원</td>
-            </tr>
-            <tr>
-                <th>법정 인건비 비율</th>
-                <td><strong>{dir_ratio:.1f}%</strong> (의무 기준 {mand_ratio:.1f}%)</td>
-                <th>시설장 겸직 설정</th>
-                <td>{'겸직 (시설장 급여 포함)' if c.get('owner_concurrent') else '시설장 급여 제외'}</td>
-            </tr>
-        </table>
-    </div>
-    {qa_blocks}
-    <div class="footer-note">{html.escape(AI_CONSULT_DISCLAIMER)}</div>
-    """
+    header_html = (
+        "<div class='ai-print-doc-header' style='margin-bottom:14px; break-inside:avoid; page-break-inside:avoid;'>"
+        "<div style='font-size:8.8pt; font-weight:700; color:#475569; letter-spacing:0.4px; text-align:left; margin-bottom:6px;'>"
+        "CARE INSIGHT CONSULTING · 장기요양기관 경영·회계·법무 자문 의견서</div>"
+        "<h1 style='font-size:18pt; font-weight:900; color:#0F172A; text-align:center; margin:0 0 12px 0; "
+        "padding-bottom:8px; border-bottom:2px solid #0F2942; letter-spacing:1.2px; break-after:avoid; page-break-after:avoid;'>"
+        "장기요양기관 실무 자문 의견서</h1>"
+        "<table style='width:100%; border-collapse:collapse; background:#FFFFFF; border:1px solid #334155; font-size:9.5pt;'>"
+        "<tbody>"
+        "<tr style='break-inside:avoid; page-break-inside:avoid;'>"
+        "<th style='width:18%; border:1px solid #334155; background:#F1F5F9; color:#0F2942; font-weight:700; padding:6px 10px; text-align:left;'>자문 대상 기관</th>"
+        f"<td style='width:38%; border:1px solid #334155; background:#FFFFFF; color:#0F172A; padding:6px 10px; text-align:left;'><strong>{org_with_type}</strong></td>"
+        "<th style='width:16%; border:1px solid #334155; background:#F1F5F9; color:#0F2942; font-weight:700; padding:6px 10px; text-align:left;'>자문 일자</th>"
+        f"<td style='width:28%; border:1px solid #334155; background:#FFFFFF; color:#0F172A; padding:6px 10px; text-align:left;'>{today_s}</td>"
+        "</tr>"
+        "<tr style='break-inside:avoid; page-break-inside:avoid;'>"
+        "<th style='border:1px solid #334155; background:#F1F5F9; color:#0F2942; font-weight:700; padding:6px 10px; text-align:left;'>자문 담당</th>"
+        "<td style='border:1px solid #334155; background:#FFFFFF; color:#0F172A; padding:6px 10px; text-align:left;'>케어인사이트(Care Insight) 컨설팅 · 대표 신동근</td>"
+        "<th style='border:1px solid #334155; background:#F1F5F9; color:#0F2942; font-weight:700; padding:6px 10px; text-align:left;'>문서 분류</th>"
+        "<td style='border:1px solid #334155; background:#FFFFFF; color:#0F172A; padding:6px 10px; text-align:left;'>경영·회계·인사 실무 자문</td>"
+        "</tr>"
+        "</tbody></table>"
+        "</div>"
+    )
+
+    disclaimer_html = (
+        "<div style='margin-top:14px; padding:7px 10px; background:#F8FAFC; border:1px solid #CBD5E1; "
+        "font-size:8.8pt; color:#475569; line-height:1.45; break-inside:avoid; page-break-inside:avoid;'>"
+        f"{html.escape(AI_CONSULT_DISCLAIMER)}</div>"
+    )
+
+    footer_block = ""
+    if include_footer:
+        raw_footer = build_official_footer_html(agency_info=agency_info, override_name=str(c.get("agency_name") or ""))
+        footer_block = re.sub(r"\n\s+", "", raw_footer).strip()
+
+    return f"{header_html}{''.join(qa_sections)}{disclaimer_html}{footer_block}"
+
+
+def _build_ai_consult_a4_html(qa_list, ai_ctx):
+    c = ai_ctx or {}
+    agency_info = c.get("agency_info") or {"name": c.get("agency_name") or "장기요양기관"}
+    inner = _build_ai_opinion_inner_html(qa_list, ai_ctx, include_footer=False)
     html_out = wrap_a4_html(inner, agency_info=agency_info, override_name=str(c.get("agency_name") or ""))
-    return html_out.replace("A4 공식 문서 즉시 인쇄 (관공서·보관용)", "🖨️ 자문 보고서 A4 즉시 인쇄")
+    return html_out.replace("A4 공식 문서 즉시 인쇄 (관공서·보관용)", "🖨️ 자문 의견서 A4 즉시 인쇄")
 
 def _is_valid_ai_prompt(text):
     """빈 문자열이나 </div> 같은 HTML 태그 조각만 남은 잘못된 입력 차단."""
@@ -4208,6 +4327,35 @@ def show_ai_consult_dialog(ai_ctx):
         "[class*='st-key-ai_file_uploader_'] [data-testid='stFileUploaderDropzone'] button { font-size: 12px !important; padding: 3px 10px !important; border-radius: 999px !important; background: rgba(15, 61, 62, 0.7) !important; border: 1px solid rgba(52, 211, 153, 0.45) !important; color: #A7F3D0 !important; }"
         "[class*='st-key-ai_file_uploader_'] small { font-size: 11px !important; color: #64748B !important; }"
         ".st-key-btn_send_ai_question button { border-radius: 999px !important; min-height: 36px !important; font-weight: 700 !important; }"
+        "@media screen { .ai-print-report { display: none !important; } }"
+        "@media print {"
+        " @page { size: A4 portrait; margin: 14mm 14mm 15mm 14mm; }"
+        " html, body { background: #FFFFFF !important; margin: 0 !important; padding: 0 !important; height: auto !important; max-height: none !important; overflow: visible !important; }"
+        " body:has(.ai-print-report) * { visibility: hidden !important; }"
+        " body:has(.ai-print-report) > *:not(:has(.ai-print-report)),"
+        " #root:has(.ai-print-report) > *:not(:has(.ai-print-report)),"
+        " .stApp:has(.ai-print-report) > *:not(:has(.ai-print-report)),"
+        " [data-testid='stAppViewContainer']:not(:has(.ai-print-report)),"
+        " [data-testid='stSidebar'], [data-testid='stHeader'], [data-testid='stToolbar'], [data-testid='stDecoration'], [data-testid='stStatusWidget'], .stDeployButton,"
+        " [data-baseweb='modal'] > div:not(:has(.ai-print-report)),"
+        " div[role='dialog'] > div:not(:has(.ai-print-report)),"
+        " div[role='dialog'] button[aria-label='Close'],"
+        " div[role='dialog'] [data-testid='stElementContainer']:not(:has(.ai-print-report)),"
+        " div[role='dialog'] [data-testid='stHorizontalBlock']:not(:has(.ai-print-report)),"
+        " div[role='dialog'] [data-testid='stVerticalBlockBorderWrapper']:not(:has(.ai-print-report)) { display: none !important; }"
+        " div[data-testid='stDialog'], div[role='dialog'], [data-baseweb='modal'], [data-baseweb='modal'] > div:has(.ai-print-report),"
+        " div[role='dialog'] > div:has(.ai-print-report), div[role='dialog'] [data-testid='stVerticalBlock']:has(.ai-print-report) {"
+        " position: static !important; inset: auto !important; display: block !important; width: 100% !important; max-width: 100% !important;"
+        " height: auto !important; max-height: none !important; overflow: visible !important; margin: 0 !important; padding: 0 !important;"
+        " background: #FFFFFF !important; border: none !important; box-shadow: none !important; transform: none !important; }"
+        " .ai-print-report { visibility: visible !important; display: block !important; position: static !important; width: 100% !important;"
+        " margin: 0 !important; padding: 0 !important; background: #FFFFFF !important; color: #0F172A !important;"
+        " font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif !important; }"
+        " .ai-print-report * { visibility: visible !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }"
+        " .ai-print-report h1, .ai-print-report h2, .ai-print-report h3, .ai-print-report h4 { break-after: avoid !important; page-break-after: avoid !important; }"
+        " .ai-print-report tr, .ai-print-report .ai-print-query-box, .ai-print-report .ai-print-callout, .ai-print-report .official-footer { break-inside: avoid !important; page-break-inside: avoid !important; }"
+        " .ai-print-report .official-footer { margin-top: 20px !important; }"
+        "}"
         "</style>",
         unsafe_allow_html=True,
     )
@@ -4415,6 +4563,10 @@ def show_ai_consult_dialog(ai_ctx):
                 f"font-size:11.5px; color:#64748B; line-height:1.45;'>{html.escape(AI_CONSULT_DISCLAIMER)}</div>"
             )
             st.markdown(disc_html, unsafe_allow_html=True)
+
+        # (3) 브라우저 직접 인쇄(Ctrl+P) 전용 A4 공식 자문 의견서 DOM (화면 숨김, 인쇄 시 1페이지 최상단 단독 출력)
+        print_report_html = f"<div class='ai-print-report'>{_build_ai_opinion_inner_html([active_qa], c, include_footer=True)}</div>"
+        st.markdown(print_report_html, unsafe_allow_html=True)
 
     # ==========================================================================
     # [3단] 하단 일체형 캡슐 입력창 (text_area + 하단 툴바: 좌측 컴팩트 파일첨부 / 우측 전송)
