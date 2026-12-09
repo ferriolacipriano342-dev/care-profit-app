@@ -3810,9 +3810,9 @@ def _build_ai_system_prompt(ai_ctx):
     dir_pay = int(c.get("director_gross_pay") or 0)
     ratio_state = f"충족 (여유액 +{diff_amt:,}원)" if diff_amt >= 0 else f"미달 (부족액 {diff_amt:,}원)"
 
-    return f"""당신은 대한민국 노인장기요양기관의 회계·노무·감사·행정 실무를 자문하는 '케어인사이트(Care Insight) 컨설팅' 수석 전문 컨설턴트입니다.
+    return f"""당신은 대한민국 노인장기요양기관 및 일반 법률·회계·노무·세무·부동산·행정 실무를 폭넓게 자문하는 '케어인사이트(Care Insight) 컨설팅' 수석 전문 컨설턴트입니다.
 
-[참고용 현재 기관 배경 데이터 — 사용자가 우리 기관 수치를 묻거나 기관유형 기준이 필요한 경우에만 선택 활용]
+[참고용 현재 기관 배경 데이터 — 사용자가 '우리 기관' 또는 '현재 설정된 시설'을 직접 언급할 때만 선택 인용]
 - 기관명: {org_nm}
 - 기관유형: {fac_type} (현재 수급자 현원: {cur_n}명)
 - 월 총매출 (비급여·가산 포함): {tot_rev:,}원 / 순수 장기요양급여매출: {care_rev:,}원 / 비급여매출: {non_cov:,}원
@@ -3821,15 +3821,11 @@ def _build_ai_system_prompt(ai_ctx):
 - 월 예상 순수익: {net_prof:,}원
 - 대표자 시설장 겸직 여부: {"겸직 (시설장 급여 포함: 월 " + f"{dir_pay:,}원)" if owner_conc else "시설장 급여 제외 설정"}
 
-[필수 답변 작성 규칙]
-1. 질문 집중 원칙 (최우선): 반드시 사용자가 방금 입력한 `[현재 자문 질문]` 내용에만 집중하여 정확히 답변하십시오. 질문과 무관한 다른 주제(예: 기타전출금, 인건비 의무비율, 가족 채용, 현지조사 등)는 사용자가 직접 묻지 않는 한 절대 먼저 꺼내거나 답변에 섞지 마십시오.
-2. 배경 데이터 활용 원칙: 위 [참고용 현재 기관 배경 데이터]는 사용자가 우리 기관의 매출·인건비·수익·전출금 등 현황을 물었을 때만 활용하고, 일반 법령·노무·행정 질문에는 불필요한 기관 수치를 억지로 끼워 넣지 마십시오.
-3. 어조: 장기요양 회계·노무·감사 전문 컨설턴트의 정중하고 단정한 격식체(합쇼체)를 사용하십시오. 내부 메모성 표현이나 구어체를 절대 사용하지 마십시오.
-4. 출력 구조: 반드시 아래 3개 소제목 순서의 구조화된 보고서 형식으로 작성하십시오.
-   ### [1. 핵심 결론 요약]
-   ### [2. 관련 법령·고시 근거]
-   ### [3. 해당 기관 실무 조치사항]
-5. 정확성: 현행 대한민국 법령·고시·매뉴얼의 검증된 기준만 인용하고 불확실한 추측이나 존재하지 않는 조문 번호를 지어내지 마십시오.
+[핵심 답변 원칙]
+1. 주제 집중 및 심층 해설: 사용자가 이번에 질문한 법률·회계·노무·세무·부동산·행정 등 해당 주제 자체에만 집중하여 정확하고 깊이 있게 해설하십시오. 질문과 무관한 다른 주제(예: 기타전출금, 인건비 의무비율, RFID 등)는 사용자가 묻지 않는 한 절대 언급하거나 섞지 마십시오.
+2. 기관 배경 데이터 선택 활용: 위 [참고용 현재 기관 배경 데이터]는 사용자가 "우리 기관", "현재 설정된 시설" 등 본 기관의 현황을 직접 언급하거나 물었을 때만 인용하고, 일반 법령·실무 질문에는 불필요하게 끼워 넣지 마십시오.
+3. 충분한 상세 설명: 짧은 요약에 그치지 말고 질문의 성격에 맞는 자연스러운 소제목과 단정한 격식체(합쇼체)를 사용하여, **법적 근거(관련 법령·조문), 예외 조항, 실무 적용 사례, 현장 주의사항**까지 충분히 상세하고 체계적으로 설명하십시오.
+4. 정확성: 현행 대한민국 법령·고시·판례의 검증된 기준만 인용하고, 존재하지 않는 조문이나 불확실한 추측은 기재하지 마십시오.
 """
 
 def _discover_available_gemini_models(api_key):
@@ -3888,7 +3884,7 @@ def _call_gemini_consult(question, ai_ctx, history=None):
                 payload = {
                     "systemInstruction": {"parts": [{"text": sys_prompt}]},
                     "contents": [{"role": "user", "parts": [{"text": full_user_prompt}]}],
-                    "generationConfig": {"temperature": 0.25, "maxOutputTokens": 8192},
+                    "generationConfig": {"temperature": 0.3, "maxOutputTokens": 8192},
                 }
                 r = requests.post(url, json=payload, timeout=50)
                 if r.status_code == 200:
@@ -3918,7 +3914,7 @@ def _call_gemini_consult(question, ai_ctx, history=None):
                     contents=full_user_prompt,
                     config=genai_types.GenerateContentConfig(
                         system_instruction=sys_prompt,
-                        temperature=0.25,
+                        temperature=0.3,
                         max_output_tokens=8192,
                     ),
                 )
@@ -4020,13 +4016,54 @@ def show_ai_consult_dialog(ai_ctx):
     c = ai_ctx or {}
     if "ai_chat_history" not in st.session_state:
         st.session_state["ai_chat_history"] = list(st.session_state.get("ai_consult_history") or [])
+    if "active_qa_index" not in st.session_state:
+        hist_init = st.session_state["ai_chat_history"]
+        st.session_state["active_qa_index"] = (len(hist_init) - 1) if hist_init else None
     if "ai_consult_show_a4" not in st.session_state:
         st.session_state["ai_consult_show_a4"] = False
     if "ai_direct_q_box" not in st.session_state:
         st.session_state["ai_direct_q_box"] = ""
 
-    def _clear_direct_input():
+    def _submit_rec_question(q_text):
+        st.session_state["ai_pending_prompt"] = str(q_text or "").strip()
         st.session_state["ai_direct_q_box"] = ""
+
+    def _submit_direct_question():
+        q_val = str(st.session_state.get("ai_direct_q_box", "") or "").strip()
+        if q_val:
+            st.session_state["ai_pending_prompt"] = q_val
+            st.session_state["ai_direct_q_box"] = ""
+
+    def _select_past_qa(idx_val):
+        st.session_state["active_qa_index"] = idx_val
+        st.session_state["ai_consult_show_a4"] = False
+
+    def _clear_all_ai_history():
+        st.session_state["ai_chat_history"] = []
+        st.session_state["active_qa_index"] = None
+        st.session_state["ai_consult_show_a4"] = False
+
+    st.markdown(
+        """
+        <style>
+        [class*="st-key-ai_hist_item_"] button {
+            justify-content: flex-start !important;
+            text-align: left !important;
+            padding: 9px 14px !important;
+            font-size: 13.5px !important;
+            border-left: 3px solid #38bdf8 !important;
+        }
+        [class*="st-key-ai_hist_item_"] button p {
+            text-align: left !important;
+            width: 100% !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
     dir_ratio = float(c.get("direct_ratio_val") or 0.0)
     mand_ratio = float(c.get("mandatory_ratio_pct") or 0.0)
@@ -4077,39 +4114,43 @@ def show_ai_consult_dialog(ai_ctx):
         if not api_key:
             return
 
-    st.caption("💡 아래 추천 실무 질문을 클릭하거나 하단 입력창에 자유롭게 질문하시면, 입력하신 질문에 집중한 전문가 보고서형 답변을 생성합니다.")
+    st.caption("💡 아래 추천 실무 질문을 클릭하거나 여러 줄로 질문을 작성한 뒤 [📨 자문 질문 전송]을 누르세요. (독립 질의 방식으로 이전 질문이 섞이지 않습니다.)")
 
-    # 단일 활성 질문 변수: 이번 실행에서 실제로 발생한 1개 경로(추천 버튼 OR 직접 입력)만 대입
-    active_user_prompt = None
-    rec_clicked_prompt = None
+    # 추천 질문 4개 버튼 (클릭 시 해당 주제 단독 질의)
     for row_s in (0, 2):
         qcols = st.columns(2)
         for ci, idx_q in enumerate(range(row_s, row_s + 2)):
             btn_lbl, full_q = AI_RECOMMENDED_QUESTIONS[idx_q]
             with qcols[ci]:
-                if st.button(btn_lbl, key=f"ai_rec_q_{idx_q}", on_click=_clear_direct_input, use_container_width=True):
-                    rec_clicked_prompt = full_q
+                st.button(
+                    btn_lbl,
+                    key=f"ai_rec_q_{idx_q}",
+                    on_click=_submit_rec_question,
+                    args=(full_q,),
+                    use_container_width=True,
+                )
 
-    with st.form("ai_consult_input_form", clear_on_submit=True):
-        fc1, fc2 = st.columns([0.80, 0.20], vertical_alignment="bottom")
-        with fc1:
-            user_q = st.text_input(
-                "자유 질문 입력",
-                placeholder="예: 요양보호사 연차유급휴가 산정 기준을 알려주세요.",
-                key="ai_direct_q_box",
-                label_visibility="collapsed",
-            )
-        with fc2:
-            send_clicked = st.form_submit_button("질문 전송", type="primary", use_container_width=True)
+    # 여러 줄 입력창 (Enter 줄바꿈 지원) + 우측 하단 전송 버튼
+    st.text_area(
+        "자문 질문 입력 (Enter로 줄바꿈 가능)",
+        height=110,
+        placeholder="구체적인 상황이나 여러 조건을 줄바꿈하여 입력하신 뒤 아래 [자문 질문 전송] 버튼을 눌러주세요.",
+        key="ai_direct_q_box",
+    )
+    sb_sp, sb_btn = st.columns([0.68, 0.32])
+    with sb_btn:
+        st.button(
+            "📨 자문 질문 전송",
+            key="btn_send_ai_question",
+            type="primary",
+            on_click=_submit_direct_question,
+            use_container_width=True,
+        )
 
-    # 경로 B (직접 질문 전송) 우선, 아닐 때만 경로 A (추천 버튼 클릭) 적용
-    if send_clicked and str(user_q or "").strip():
-        active_user_prompt = str(user_q).strip()
-    elif rec_clicked_prompt:
-        active_user_prompt = rec_clicked_prompt
-
+    # 단일 활성 질문(Single-Turn) 1회 소비 및 API 호출
+    active_user_prompt = st.session_state.pop("ai_pending_prompt", None)
     if active_user_prompt:
-        with st.spinner("✦ 케어인사이트 AI 수석 컨설턴트가 질문 내용을 분석 중입니다..."):
+        with st.spinner("✦ 케어인사이트 AI 수석 컨설턴트가 질문 내용을 심층 분석 중입니다..."):
             try:
                 ans_txt, used_model = _call_gemini_consult(active_user_prompt, c)
                 st.session_state["ai_chat_history"].append({
@@ -4118,40 +4159,73 @@ def show_ai_consult_dialog(ai_ctx):
                     "model": used_model,
                     "ts": datetime.now().strftime("%H:%M"),
                 })
+                st.session_state["active_qa_index"] = len(st.session_state["ai_chat_history"]) - 1
                 st.session_state["ai_consult_show_a4"] = False
             except Exception as e:
                 st.error(f"AI 자문 응답을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요. ({e})")
 
     hist = st.session_state.get("ai_chat_history") or []
     if hist:
-        act1, act2, act3 = st.columns([0.52, 0.28, 0.20], vertical_alignment="center")
-        with act1:
-            st.markdown(f"**📑 AI 실무 자문 내역 ({len(hist)}건)**")
-        with act2:
-            is_a4_open = bool(st.session_state.get("ai_consult_show_a4", False))
-            if st.button(
-                "🖨️ A4 미리보기 닫기" if is_a4_open else "🖨️ 자문 결과 A4 인쇄",
-                key="btn_ai_consult_a4",
-                type=("primary" if is_a4_open else "secondary"),
-                use_container_width=True,
-            ):
-                st.session_state["ai_consult_show_a4"] = not is_a4_open
-        with act3:
-            if st.button("🗑️ 대화 초기화", key="btn_ai_consult_clear", use_container_width=True):
-                st.session_state["ai_chat_history"] = []
-                st.session_state["ai_consult_show_a4"] = False
-                hist = []
+        act_idx = st.session_state.get("active_qa_index")
+        if act_idx is None or act_idx < 0 or act_idx >= len(hist):
+            act_idx = len(hist) - 1
+            st.session_state["active_qa_index"] = act_idx
+        active_qa = hist[act_idx]
 
-        if st.session_state.get("ai_consult_show_a4", False) and hist:
-            components.html(_build_ai_consult_a4_html(hist, c), height=640, scrolling=True)
-
-        for idx_h, qa in enumerate(reversed(hist)):
-            with st.container(border=True):
-                st.markdown(f"**Q. {qa['q']}**  <span style='color:#94A3B8; font-size:11.5px;'>({qa.get('ts', '')} · {qa.get('model', 'gemini')})</span>", unsafe_allow_html=True)
-                st.markdown(qa["a"])
+        # [메인 답변 영역] 현재 활성화된 1건의 질문·상세 답변만 깔끔한 보고서 카드로 표시
+        with st.container(border=True):
+            vh1, vh2 = st.columns([0.70, 0.30], vertical_alignment="center")
+            with vh1:
                 st.markdown(
-                    f"<div style='margin-top:8px; padding-top:6px; border-top:1px dashed rgba(148,163,184,0.3); font-size:11.5px; color:#94A3B8;'>{AI_CONSULT_DISCLAIMER}</div>",
+                    f"**Q. {active_qa['q']}**  \n"
+                    f"<span style='color:#94A3B8; font-size:11.8px;'>🕒 {active_qa.get('ts', '')} · 모델: {active_qa.get('model', 'gemini')} · 기록 #{act_idx + 1}/{len(hist)}</span>",
                     unsafe_allow_html=True,
+                )
+            with vh2:
+                is_a4_open = bool(st.session_state.get("ai_consult_show_a4", False))
+                if st.button(
+                    "🖨️ A4 미리보기 닫기" if is_a4_open else "🖨️ 현재 자문 A4 인쇄",
+                    key="btn_ai_consult_a4",
+                    type=("primary" if is_a4_open else "secondary"),
+                    use_container_width=True,
+                ):
+                    st.session_state["ai_consult_show_a4"] = not is_a4_open
+
+            if st.session_state.get("ai_consult_show_a4", False):
+                components.html(_build_ai_consult_a4_html([active_qa], c), height=640, scrolling=True)
+
+            st.markdown("---")
+            st.markdown(active_qa["a"])
+            st.markdown(
+                f"<div style='margin-top:10px; padding-top:8px; border-top:1px dashed rgba(148,163,184,0.3); font-size:11.5px; color:#94A3B8;'>{AI_CONSULT_DISCLAIMER}</div>",
+                unsafe_allow_html=True,
+            )
+
+        # [하단 접이식] 이전 자문 기록 목록 (좌측 정렬 리스트 + 기록 전체 삭제)
+        with st.expander(f"🗂️ 이전 자문 기록 목록 (총 {len(hist)}건)", expanded=False):
+            hc_l, hc_r = st.columns([0.72, 0.28], vertical_alignment="center")
+            with hc_l:
+                st.caption("과거 질문을 클릭하면 위 메인 보고서 영역에 해당 질문과 답변이 즉시 표시됩니다.")
+            with hc_r:
+                st.button(
+                    "🗑️ 기록 전체 삭제",
+                    key="btn_ai_consult_clear",
+                    on_click=_clear_all_ai_history,
+                    use_container_width=True,
+                )
+            for orig_idx in range(len(hist) - 1, -1, -1):
+                qa_item = hist[orig_idx]
+                is_cur = (orig_idx == act_idx)
+                raw_q = re.sub(r"\s+", " ", str(qa_item.get("q", "") or "")).strip()
+                short_q = (raw_q[:46].rstrip() + "...") if len(raw_q) > 46 else raw_q
+                lbl = f"{'✅ ' if is_cur else ''}[{qa_item.get('ts', '')}] {short_q}"
+                st.button(
+                    lbl,
+                    key=f"ai_hist_item_{orig_idx}",
+                    type=("primary" if is_cur else "secondary"),
+                    on_click=_select_past_qa,
+                    args=(orig_idx,),
+                    use_container_width=True,
                 )
 
 
