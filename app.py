@@ -938,7 +938,8 @@ def generate_next_id(df, id_col, prefix):
 DEFAULT_SALARIES = {
     "시설장": 3800000, "사무국장": 3000000, "사회복지사": 2800000,
     "간호(조무)사": 2800000, "간호/물리치료사": 2800000, "물리치료사": 2900000,
-    "요양보호사": 2550000, "영양사": 2800000, "조리원": 2400000, "기타 실무 인력": 2550000,
+    "요양보호사": 2550000, "영양사": 2800000, "조리원": 2400000,
+    "촉탁의사": 1000000, "기타 실무 인력": 2550000,
 }
 
 FACILITY_DIRECTOR_SALARIES = {
@@ -957,22 +958,24 @@ CLOSING_COLUMNS = [
 
 def get_sample_data():
     df_fees = pd.DataFrame([
-        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "1등급", "service_unit": "1일", "unit_fee": 83460, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "2등급", "service_unit": "1일", "unit_fee": 77420, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "3등급", "service_unit": "1일", "unit_fee": 73120, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "4등급", "service_unit": "1일", "unit_fee": 73120, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "5등급", "service_unit": "1일", "unit_fee": 73120, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "요양원", "grade": "1등급", "service_unit": "1일", "unit_fee": 93070, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "요양원", "grade": "2등급", "service_unit": "1일", "unit_fee": 86340, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "요양원", "grade": "3등급", "service_unit": "1일", "unit_fee": 81540, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "요양원", "grade": "4등급", "service_unit": "1일", "unit_fee": 81540, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "요양원", "grade": "5등급", "service_unit": "1일", "unit_fee": 81540, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "주간보호", "grade": "1등급", "service_unit": "8~10시간", "unit_fee": 68000, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
-        {"year": 2026, "facility_type": "주간보호", "grade": "2등급", "service_unit": "8~10시간", "unit_fee": 63000, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
-        {"year": 2026, "facility_type": "주간보호", "grade": "3등급", "service_unit": "8~10시간", "unit_fee": 58000, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
-        {"year": 2026, "facility_type": "주간보호", "grade": "4등급", "service_unit": "8~10시간", "unit_fee": 55000, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
-        {"year": 2026, "facility_type": "주간보호", "grade": "5등급", "service_unit": "8~10시간", "unit_fee": 52000, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
-        {"year": 2026, "facility_type": "주간보호", "grade": "인지지원등급", "service_unit": "8~10시간", "unit_fee": 52000, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "1등급", "service_unit": "1일", "unit_fee": 83460, "nhis_rate": 0.80, "meal_fee": 11000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "2등급", "service_unit": "1일", "unit_fee": 77420, "nhis_rate": 0.80, "meal_fee": 11000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "3등급", "service_unit": "1일", "unit_fee": 73120, "nhis_rate": 0.80, "meal_fee": 11000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "4등급", "service_unit": "1일", "unit_fee": 73120, "nhis_rate": 0.80, "meal_fee": 11000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "5등급", "service_unit": "1일", "unit_fee": 73120, "nhis_rate": 0.80, "meal_fee": 11000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "인지지원등급", "service_unit": "1일", "unit_fee": 73120, "nhis_rate": 0.80, "meal_fee": 11000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "1등급", "service_unit": "1일", "unit_fee": 93070, "nhis_rate": 0.80, "meal_fee": 11000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "2등급", "service_unit": "1일", "unit_fee": 86340, "nhis_rate": 0.80, "meal_fee": 11000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "3등급", "service_unit": "1일", "unit_fee": 81540, "nhis_rate": 0.80, "meal_fee": 11000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "4등급", "service_unit": "1일", "unit_fee": 81540, "nhis_rate": 0.80, "meal_fee": 11000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "5등급", "service_unit": "1일", "unit_fee": 81540, "nhis_rate": 0.80, "meal_fee": 11000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "인지지원등급", "service_unit": "1일", "unit_fee": 81540, "nhis_rate": 0.80, "meal_fee": 11000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "주간보호", "grade": "1등급", "service_unit": "8~10시간", "unit_fee": 65010, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
+        {"year": 2026, "facility_type": "주간보호", "grade": "2등급", "service_unit": "8~10시간", "unit_fee": 60210, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
+        {"year": 2026, "facility_type": "주간보호", "grade": "3등급", "service_unit": "8~10시간", "unit_fee": 55580, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
+        {"year": 2026, "facility_type": "주간보호", "grade": "4등급", "service_unit": "8~10시간", "unit_fee": 53930, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
+        {"year": 2026, "facility_type": "주간보호", "grade": "5등급", "service_unit": "8~10시간", "unit_fee": 52260, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
+        {"year": 2026, "facility_type": "주간보호", "grade": "인지지원등급", "service_unit": "8~10시간", "unit_fee": 52260, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
         {"year": 2026, "facility_type": "방문요양", "grade": "1등급", "service_unit": "180분", "unit_fee": 64000, "nhis_rate": 0.85, "meal_fee": 0, "snack_fee": 0},
         {"year": 2026, "facility_type": "방문요양", "grade": "2등급", "service_unit": "180분", "unit_fee": 64000, "nhis_rate": 0.85, "meal_fee": 0, "snack_fee": 0},
         {"year": 2026, "facility_type": "방문요양", "grade": "3등급", "service_unit": "180분", "unit_fee": 64000, "nhis_rate": 0.85, "meal_fee": 0, "snack_fee": 0},
@@ -1554,6 +1557,7 @@ def calc_legal_staff(facility_type, n):
         staff["시설장"] = 1
         staff["간호/물리치료사"] = 1
         staff["요양보호사"] = max(1, int(round_half_up(n / 3))) if n > 0 else 0
+        staff["촉탁의사"] = 0
     elif facility_type == "요양원":
         staff["시설장"] = 1
         staff["사무국장"] = 1 if n >= 50 else 0
@@ -1563,6 +1567,7 @@ def calc_legal_staff(facility_type, n):
         staff["요양보호사"] = int(round_half_up(n / 2.1)) if n > 0 else 0
         staff["영양사"] = 1 if n >= 50 else 0
         staff["조리원"] = max(1, math.ceil(n / 30)) if n > 0 else 0
+        staff["촉탁의사"] = 1 if n >= 10 else 0
     elif facility_type == "주간보호":
         staff["시설장"] = 1
         staff["사회복지사"] = 1 if n >= 10 else 0
@@ -1576,27 +1581,27 @@ def calc_legal_staff(facility_type, n):
 
 DIRECT_SERVICE_ROLES = {
     "사회복지사", "간호사", "간호조무사", "간호(조무)사",
-    "간호/물리치료사", "물리치료사", "요양보호사", "영양사", "조리원",
+    "간호/물리치료사", "물리치료사", "요양보호사",
 }
 
 FACILITY_DEFAULT_GRADES = {
-    "노인요양공동생활가정": {"1등급": 0, "2등급": 2, "3등급": 3, "4등급": 3, "5등급": 1},
-    "요양원": {"1등급": 2, "2등급": 4, "3등급": 9, "4등급": 9, "5등급": 3},
+    "노인요양공동생활가정": {"1등급": 0, "2등급": 2, "3등급": 3, "4등급": 2, "5등급": 1, "인지지원등급": 0},
+    "요양원": {"1등급": 2, "2등급": 4, "3등급": 9, "4등급": 8, "5등급": 3, "인지지원등급": 1},
     "주간보호": {"1등급": 1, "2등급": 3, "3등급": 6, "4등급": 8, "5등급": 5, "인지지원등급": 2},
     "방문요양": {"1등급": 1, "2등급": 2, "3등급": 6, "4등급": 8, "5등급": 4, "인지지원등급": 1},
 }
 
 FACILITY_FULL_GRADES = {
-    "노인요양공동생활가정": {"1등급": 0, "2등급": 2, "3등급": 3, "4등급": 3, "5등급": 1},
-    "요양원": {"1등급": 2, "2등급": 5, "3등급": 10, "4등급": 9, "5등급": 3},
+    "노인요양공동생활가정": {"1등급": 0, "2등급": 2, "3등급": 3, "4등급": 3, "5등급": 1, "인지지원등급": 0},
+    "요양원": {"1등급": 2, "2등급": 5, "3등급": 10, "4등급": 8, "5등급": 3, "인지지원등급": 1},
     "주간보호": {"1등급": 1, "2등급": 3, "3등급": 7, "4등급": 9, "5등급": 5, "인지지원등급": 2},
     "방문요양": {"1등급": 1, "2등급": 3, "3등급": 6, "4등급": 8, "5등급": 5, "인지지원등급": 1},
 }
 
 FACILITY_DEFAULT_UNIT_FEES = {
-    "노인요양공동생활가정": {"1등급": 83460, "2등급": 77420, "3등급": 73120, "4등급": 73120, "5등급": 73120},
-    "요양원": {"1등급": 93070, "2등급": 86340, "3등급": 81540, "4등급": 81540, "5등급": 81540},
-    "주간보호": {"1등급": 68000, "2등급": 63000, "3등급": 58000, "4등급": 55000, "5등급": 52000, "인지지원등급": 52000},
+    "노인요양공동생활가정": {"1등급": 83460, "2등급": 77420, "3등급": 73120, "4등급": 73120, "5등급": 73120, "인지지원등급": 73120},
+    "요양원": {"1등급": 93070, "2등급": 86340, "3등급": 81540, "4등급": 81540, "5등급": 81540, "인지지원등급": 81540},
+    "주간보호": {"1등급": 65010, "2등급": 60210, "3등급": 55580, "4등급": 53930, "5등급": 52260, "인지지원등급": 52260},
 }
 
 def calc_facility_grade_simulation(facility_type, grade_counts, avg_days, fac_fees):
@@ -2534,7 +2539,8 @@ def _build_consult_memo_html(
     fixed_rent, fixed_util, total_var_cost, actual_staff, salaries, rates,
     total_labor_cost, labor_ratio, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
     net_profit, owner_concurrent, director_gross_pay, custom_memo="", accent="#1F4E78",
-    avg_days=30, facility_grade_summary=None, home_grade_summary=None
+    avg_days=30, facility_grade_summary=None, home_grade_summary=None,
+    doctor_contract_cost=0, fixed_safety_cost=0, variable_caregiver_cost=0
 ):
     """사이드바 수급자 등급·수가·비급여·비용·급여 단가 및 법정 인건비 산출근거·수식을 실시간 대입한 4단 구조화 상담 메모 HTML 생성."""
     ins_rate = float((rates or {}).get("employer_ins_rate", 0.105))
@@ -2546,9 +2552,24 @@ def _build_consult_memo_html(
     sal_map = salaries or DEFAULT_SALARIES
     var_per_n = int(round(total_var_cost / current_n)) if current_n > 0 else 0
     non_cov_per_n = int(round(non_covered_revenue / current_n)) if current_n > 0 else 0
-    total_fixed = int(fixed_rent) + int(fixed_util)
+    doc_safety_total = int(doctor_contract_cost or 0) + int(fixed_safety_cost or 0)
+    total_fixed = int(fixed_rent) + int(fixed_util) + doc_safety_total
     profit_rate = (net_profit / total_revenue * 100.0) if total_revenue > 0 else 0.0
     owner_total = (int(net_profit) + int(director_gross_pay)) if owner_concurrent else int(net_profit)
+
+    # 손익분기(BEP) 수급자 수 및 정원 대비 가동률 산출
+    _rev_p = (total_revenue / current_n) if current_n > 0 else 0.0
+    _var_tot_bep = int(total_var_cost) + int(variable_caregiver_cost or 0)
+    _var_p = (_var_tot_bep / current_n) if current_n > 0 else 0.0
+    _fix_tot_bep = max(0, int(total_labor_cost) + total_fixed - int(variable_caregiver_cost or 0))
+    _cm = _rev_p - _var_p
+    _cap_ref = 9 if facility_type == "노인요양공동생활가정" else (29 if (facility_type == "요양원" and int(current_n) <= 29) else max(int(current_n), 30))
+    if _cm > 0:
+        _bep_exact = _fix_tot_bep / _cm
+        _bep_occ = (_bep_exact / _cap_ref * 100.0) if _cap_ref > 0 else 0.0
+        bep_summary_txt = f"<strong>{_bep_exact:.1f}명</strong> (기준 정원 {_cap_ref}인 대비 가동률 <strong>{_bep_occ:.1f}%</strong>)"
+    else:
+        bep_summary_txt = "산출 불가 (공헌이익 ≤ 0)"
 
     # ①-1 등급별 급여매출 세부 산출 내역 (1명 이상 등급만 자동 나열)
     grade_detail_lines = []
@@ -2627,11 +2648,19 @@ def _build_consult_memo_html(
     cg_base = int(sal_map.get("요양보호사", DEFAULT_SALARIES["요양보호사"]))
     cg_total = int(round(cg_cnt * cg_base * burden_mult))
 
+    doc_cnt = float(staff_map.get("촉탁의사", 0) or 0)
+    doc_fee = int(sal_map.get("촉탁의사", DEFAULT_SALARIES.get("촉탁의사", 1000000)))
+    doc_line_html = (
+        f"<div class='cm-sub'>· 촉탁의사(계약의사): {doc_fee:,}원 × {_fmt_cnt(doc_cnt)}명 = <strong>{int(round(doc_cnt * doc_fee)):,}원</strong> "
+        "<span style='color:#64748B;'>(4대보험·퇴직금 1.1883 미적용 · 고시 제11조의2 의무비율 분자 제외 · 법정점검비 항목에 별도 계상)</span></div>"
+        if doc_cnt > 0 else ""
+    )
+
     extra_role_parts = []
     for r_nm in ("사무국장", "영양사", "조리원", "기타 실무 인력"):
         rc = float(staff_map.get(r_nm, 0) or 0)
         if rc > 0:
-            rb = int(sal_map.get(r_nm, DEFAULT_SALARIES.get(r_nm, 2300000)))
+            rb = int(sal_map.get(r_nm, DEFAULT_SALARIES.get(r_nm, 2400000)))
             rt = int(round(rc * rb * burden_mult))
             extra_role_parts.append(f"{r_nm} {rb:,}원×{_fmt_cnt(rc)}명×{burden_mult:.4f}={rt:,}원")
     extra_role_li = (
@@ -2651,35 +2680,34 @@ def _build_consult_memo_html(
     if facility_type == "노인요양공동생활가정" or (facility_type == "요양원" and int(current_n) <= 9):
         opinion_txt = (
             f"현재 {int(current_n)}인 규모 공동생활가정은 소규모 가족형 운영 구조상 정원(9명) 대비 1~2명 공실 발생 시 "
-            "고정비 부담이 급격히 커지므로 상시 만실 유지가 핵심입니다. "
-            f"직접인건비 비율 <strong>{direct_ratio:.1f}%</strong>(의무기준 64.9%)를 유지하면서, 대표자 시설장 급여는 보수일람표에 정식 등재하고 "
-            "기관 순수익은 지자체 승인 및 운영위원회 보고를 거친 '기타전출금'으로만 적법하게 인출하시기 바랍니다."
+            "고정비 부담이 급격히 커지므로 상시 만실 유지와 손익분기 재원 관리가 핵심입니다. "
+            f"직접인건비 비율 <strong>{direct_ratio:.1f}%</strong>(의무기준 64.9%)를 분기별 정산으로 관리하고, "
+            "3~5등급·인지지원등급 입소 시 등급판정위원회 시설급여 인정 사유서를 반드시 구비하며, 기관 순수익은 지자체 승인 및 운영위원회 보고를 거친 '기타전출금'으로만 적법 인출하시기 바랍니다."
         )
     elif facility_type == "요양원" and int(current_n) >= 30:
         opinion_txt = (
-            f"현재 {int(current_n)}인(30인 이상) 규모는 사무국장(1명) 및 물리(작업)치료사(1명) 법정 의무배치가 추가되며, "
+            f"현재 {int(current_n)}인(30인 이상) 규모는 사무국장(1명)·물리(작업)치료사(1명)·촉탁의사(1명) 법정 의무배치가 적용되며, "
             f"요양보호사 법정 배치기준(2.1:1)에 따라 <strong>{_fmt_cnt(cg_cnt)}명</strong> 배치가 필수입니다. "
-            "고정 인건비 규모가 큰 만큼 정원 가동률 95% 이상 유지, 직종별 추가배치 가산점수 상한 활용, 그리고 "
-            "연간 누적 직접인건비 의무비율(62.6% 이상) 분기별 정산 관리가 수익성과 행정처분 예방의 핵심입니다."
+            "3~5등급·인지지원등급 입소 시 등급판정위원회 시설급여 인정 사유서 구비가 필수이며, 가동률 변동에 따른 손익분기 재원 관리, "
+            "직종별 추가배치 가산점수 상한 활용, 그리고 연간 누적 직접인건비 의무비율(62.6% 이상) 분기별 정산 관리를 권고합니다."
         )
     elif facility_type == "요양원":
         opinion_txt = (
-            f"현재 {int(current_n)}인(정원 29인 이하) 노인요양시설은 법정 최소 인력(요양보호사 {_fmt_cnt(cg_cnt)}명, "
-            "사회복지사·간호(조무)사 각 1명, 조리원 1명) 체제로 고정비 효율이 가장 우수한 구간입니다. "
-            f"입·퇴소 공백(가동률 약 93%)과 2026년 현장 급여 시세를 반영한 실질 세전 순수익은 <strong>{int(net_profit):,}원</strong>"
-            f"(수익률 {profit_rate:.1f}%)이며, 요양보호사 또는 간호인력 1~2명 추가배치 가산을 결합하면 "
-            "인건비 보전과 공단 평가 대비 효과를 동시에 극대화할 수 있습니다."
+            f"현재 {int(current_n)}인(정원 29인 이하) 노인요양시설은 법정 최소 인력(요양보호사·사회복지사·간호(조무)사·조리원·촉탁의사) 체제에 "
+            "연차·교대 여유 인력과 배상보험·소방점검비를 반영한 보수적 기준입니다. "
+            f"실질 세전 순수익은 <strong>{int(net_profit):,}원</strong>(수익률 {profit_rate:.1f}%), 손익분기 재원은 {bep_summary_txt}이며, "
+            "3~5등급·인지지원등급 입소 시 등급판정위원회 시설급여 인정 사유서 구비와 가동률 변동 대비 및 연간 누적 직접인건비 의무비율(62.6%) 분기별 정산을 권고합니다."
         )
     else:
         if is_met:
             opinion_txt = (
                 f"현재 설정 단가 및 인력 기준 적용 시 법정 인건비 의무비율 <strong>충족({direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}%)</strong> 상태이며, "
-                "매월 퇴직적립금 전용계좌 실제 불입 및 희망이음(W4C) 현금출납부 정산 일치를 조건으로 운영·인수 타당성이 양호함."
+                "가동률 변동에 따른 손익분기 재원 관리 및 연간 누적 직접인건비 의무비율 분기별 정산 관리를 권고합니다."
             )
         else:
             opinion_txt = (
                 f"현재 설정 기준 적용 시 법정 인건비 의무비율 <strong>미달(월 {abs(diff_amt):,}원 부족)</strong> 상태이므로, "
-                "요양보호사 등 직접인력 처우개선비·상여금·퇴직적립금 보완 편성과 희망이음(W4C) 월별 정산 일치를 전제로 운영·인수 계획을 확정해야 함."
+                "요양보호사 등 직접인력 처우개선비·상여금·퇴직적립금 보완 편성과 연간 누적 직접인건비 의무비율 분기별 정산 관리를 권고합니다."
             )
 
     pen_part = f" - 인력 미달 감산액 {int(penalty_amount):,}원" if int(penalty_amount or 0) > 0 else ""
@@ -2709,19 +2737,20 @@ def _build_consult_memo_html(
         f"{non_cov_detail_html}"
         "<div class='cm-item'>3) <strong>월 총매출 및 고정비·변동비 합계</strong></div>"
         f"<div class='cm-sub'>· <strong>월 총매출</strong> = 장기요양 급여매출 {int(total_care_revenue):,}원 + 비급여 매출 {int(non_covered_revenue):,}원 + 추가배치 가산금 {int(bonus_revenue):,}원{pen_part} = <strong>{int(total_revenue):,}원</strong></div>"
-        f"<div class='cm-sub'>· <strong>월 고정비</strong> = 임대료·대출이자 {int(fixed_rent):,}원 + 공과금·차량·기타고정비 {int(fixed_util):,}원 = <strong>{total_fixed:,}원</strong> &nbsp;|&nbsp; <strong>월 변동비</strong> = {var_per_n:,}원 × {int(current_n)}명 = <strong>{int(total_var_cost):,}원</strong></div>"
+        f"<div class='cm-sub'>· <strong>월 고정비</strong> = 임대료 {int(fixed_rent):,}원 + 공과금·세탁·차량 {int(fixed_util):,}원 + 촉탁의·배상보험·법정점검비 {doc_safety_total:,}원 = <strong>{total_fixed:,}원</strong> &nbsp;|&nbsp; <strong>월 변동비</strong> = {var_per_n:,}원 × {int(current_n)}명 = <strong>{int(total_var_cost):,}원</strong></div>"
         f"<div class='cm-sec-title'>② 직종별 인건비 및 법정부담금({burden_pct:.2f}%) 산출 수식</div>"
-        f"<div class='cm-item'>• 적용 산식: <code>직종별 월 기본급 × 인원 × {burden_mult:.4f}</code> <span style='color:#475569;'>(4대보험 기관부담금 + 퇴직적립금 {burden_pct:.2f}% 자동 가산)</span></div>"
+        f"<div class='cm-item'>• 적용 산식: <code>직종별 월 기본급 × 인원 × {burden_mult:.4f}</code> <span style='color:#475569;'>(4대보험 기관부담금 + 퇴직적립금 {burden_pct:.2f}% 자동 가산 · 촉탁의사 제외)</span></div>"
         f"<div class='cm-sub'>· 시설장: {dir_base:,}원 × {_fmt_cnt(dir_cnt)}명 × {burden_mult:.4f} = <strong>{dir_total:,}원</strong> <span style='color:#64748B;'>(고시 제11조의2 법정 인건비 의무비율 산정 시 제외)</span></div>"
         f"<div class='cm-sub'>· 사회복지사: {sw_base:,}원 × {_fmt_cnt(sw_cnt)}명 × {burden_mult:.4f} = <strong>{sw_total:,}원</strong> &nbsp;|&nbsp; 간호(조무)·물리치료사: {nurse_base:,}원 × {_fmt_cnt(nurse_cnt)}명 × {burden_mult:.4f} = <strong>{nurse_total:,}원</strong></div>"
         f"<div class='cm-sub'>· 요양보호사: {cg_base:,}원 × {_fmt_cnt(cg_cnt)}명 × {burden_mult:.4f} = <strong>{cg_total:,}원</strong>{(' (방문요양 시급제 포함 전체 인건비 반영)' if facility_type == '방문요양' else '')}</div>"
         f"{extra_role_li}"
-        f"<div class='cm-item'>• 기관 전체 총인건비: <strong>{int(total_labor_cost):,}원</strong> <span style='color:#475569;'>(월 총매출 대비 {labor_ratio:.1f}%)</span></div>"
-        "<div class='cm-sec-title'>③ 법정 직접인건비 의무비율 판정 수식 (보건복지부 고시 제11조의2)</div>"
-        "<div class='cm-item'>• 산출 공식: <code>직접인건비 인정액(시설장 제외 장기요양요원 합계) ÷ 장기요양 급여매출(비급여 제외) × 100</code></div>"
+        f"{doc_line_html}"
+        f"<div class='cm-item'>• 기관 전체 종사자 인건비: <strong>{int(total_labor_cost):,}원</strong> <span style='color:#475569;'>(월 총매출 대비 {labor_ratio:.1f}%)</span></div>"
+        "<div class='cm-sec-title'>③ 법정 직접인건비 의무비율 판정 수식 (보건복지부 고시 제11조의2 · 4개 직종 한정)</div>"
+        "<div class='cm-item'>• 산출 공식: <code>직접인건비 인정액(사회복지사·간호(조무)사·물리치료사·요양보호사 합계) ÷ 장기요양 급여매출(비급여 제외) × 100</code></div>"
         f"<div class='cm-item'>• 적용 계산: <strong>{int(direct_labor_cost):,}원 ÷ {int(total_care_revenue):,}원 × 100 = {direct_ratio:.1f}%</strong> (법정 의무기준 {mandatory_ratio_pct:.1f}% 대비 {judge_html})</div>"
-        "<div class='cm-sec-title'>④ 대표자 월 총수령액 및 종합 검토 의견</div>"
-        f"<div class='cm-item'>• <strong>대표자 월 총수령액</strong> = 기관 예상 순수익 {int(net_profit):,}원 + {owner_sal_part} = <strong>{owner_total:,}원</strong> (수익률 {profit_rate:.1f}%)</div>"
+        "<div class='cm-sec-title'>④ 손익분기(BEP) 가동률 · 대표자 월 총수령액 및 종합 검토 의견</div>"
+        f"<div class='cm-item'>• <strong>손익분기(BEP) 재원</strong>: {bep_summary_txt} &nbsp;|&nbsp; <strong>대표자 월 총수령액</strong> = 순수익 {int(net_profit):,}원 + {owner_sal_part} = <strong>{owner_total:,}원</strong> (수익률 {profit_rate:.1f}%)</div>"
         f"<div class='cm-item'>• <strong>검토 소견</strong>: {opinion_txt}</div>"
         f"{custom_block}"
         "</div>"
@@ -2733,7 +2762,7 @@ def render_a4_report(
     total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
     total_labor_cost, fixed_rent, fixed_util, total_var_cost, total_expense, net_profit, labor_ratio, bw_mode=False,
     home_grade_summary=None, facility_grade_summary=None, owner_concurrent=False, director_gross_pay=0, direct_ratio=0.0, mandatory_ratio_pct=60.0, agency_info=None,
-    direct_labor_cost=0, custom_memo=""
+    direct_labor_cost=0, custom_memo="", doctor_contract_cost=0, fixed_safety_cost=0, variable_caregiver_cost=0
 ):
     today_str = date.today().strftime("%Y년 %m월 %d일")
     accent = "#222222" if bw_mode else "#1F4E78"
@@ -2742,13 +2771,28 @@ def render_a4_report(
     profit_rate = (net_profit / total_revenue * 100) if total_revenue > 0 else 0
     ins_rate = float(rates.get("employer_ins_rate", 0.105))
     sev_rate = float(rates.get("severance_rate", 0.0833))
+    doc_safety_cost = int(doctor_contract_cost or 0) + int(fixed_safety_cost or 0)
+
+    # 손익분기(BEP) 재원 및 가동률
+    _rev_p = (total_revenue / current_n) if current_n > 0 else 0.0
+    _var_tot_bep = int(total_var_cost) + int(variable_caregiver_cost or 0)
+    _var_p = (_var_tot_bep / current_n) if current_n > 0 else 0.0
+    _fix_tot_bep = max(0, int(total_expense) - _var_tot_bep)
+    _cm = _rev_p - _var_p
+    _cap_ref = 9 if facility_type == "노인요양공동생활가정" else (29 if (facility_type == "요양원" and int(current_n) <= 29) else max(int(current_n), 30))
+    bep_disp_txt = f"{(_fix_tot_bep / _cm):.1f}명 (가동률 {((_fix_tot_bep / _cm) / _cap_ref * 100.0):.1f}%)" if _cm > 0 else "산출 불가"
 
     staff_rows = ""
     for role, req_cnt in legal_staff.items():
         act_cnt = actual_staff.get(role, 0)
-        status_txt = f"결원 (-{round(req_cnt - act_cnt, 2)})" if act_cnt < req_cnt else (f"추가 (+{round(act_cnt - req_cnt, 2)})" if act_cnt > req_cnt else "적정")
-        role_total = int(act_cnt * salaries.get(role, 2500000) * (1 + ins_rate + sev_rate))
-        staff_rows += f"<tr><td>{role}</td><td class='num'>{req_cnt}명</td><td class='num'>{act_cnt}명</td><td class='center'>{status_txt}</td><td class='num'>{role_total:,}원</td></tr>"
+        if role == "촉탁의사":
+            status_txt = "계약의사 (4대보험 미적용)" if act_cnt > 0 else "미배치"
+            role_total = int(round(act_cnt * salaries.get(role, 1000000)))
+            staff_rows += f"<tr><td>{role} <span style='font-size:10px; color:#64748B;'>(계약)</span></td><td class='num'>{req_cnt}명</td><td class='num'>{act_cnt:g}명</td><td class='center'>{status_txt}</td><td class='num'>{role_total:,}원*</td></tr>"
+        else:
+            status_txt = f"결원 (-{round(req_cnt - act_cnt, 1):g})" if act_cnt < req_cnt else (f"추가 (+{round(act_cnt - req_cnt, 1):g})" if act_cnt > req_cnt else "적정")
+            role_total = 0 if (role == "시설장" and not owner_concurrent) else int(round(act_cnt * salaries.get(role, 2550000) * (1 + ins_rate + sev_rate)))
+            staff_rows += f"<tr><td>{role}</td><td class='num'>{req_cnt}명</td><td class='num'>{act_cnt:g}명</td><td class='center'>{status_txt}</td><td class='num'>{role_total:,}원</td></tr>"
     if facility_type == "방문요양":
         hourly_cost = int(total_care_revenue * float(rates.get("hourly_caregiver_ratio", 0.75)))
         staff_rows += f"<tr><td>요양보호사 (시급제)</td><td class='num'>수급자 비례</td><td class='num'>매칭 운영</td><td class='center'>적정</td><td class='num'>{hourly_cost:,}원</td></tr>"
@@ -2907,8 +2951,8 @@ def render_a4_report(
             <div class="report-page-1">
                 <div class="doc-header"><h1 class="doc-title">{facility_name} 월간 수지분석 리포트</h1><div class="doc-meta"><span>적용기준: 2026년 장기요양급여 고시</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>작성일: {today_str}</span></div></div>
                 <h3>1. 기관 개요 및 운영 기준</h3>
-                <table><tr><th style="width:20%;">기관 유형</th><td class="center" style="width:30%;">{facility_type}</td><th style="width:20%;">기준 수급자(현원)</th><td class="center" style="width:30%;"><strong>{current_n}명</strong></td></tr>
-                <tr><th>월 평균 이용일수</th><td class="center">{avg_days}일</td><th>인건비 비중</th><td class="center"><strong>{labor_ratio:.1f}%</strong> (총매출 대비)</td></tr></table>
+                <table><tr><th style="width:20%;">기관 유형</th><td class="center" style="width:30%;">{facility_type}</td><th style="width:20%;">기준 수급자(현원)</th><td class="center" style="width:30%;"><strong>{current_n}명</strong> (월 평균 {avg_days}일)</td></tr>
+                <tr><th>손익분기점 (BEP)</th><td class="center"><strong>{bep_disp_txt}</strong></td><th>인건비 비중</th><td class="center"><strong>{labor_ratio:.1f}%</strong> (직접인건비 {direct_ratio:.1f}%)</td></tr></table>
                 {grade_section_html}
                 <h3>{sec_staff_no}. 종사자 배치 및 인건비 산출표</h3>
                 <table><thead><tr><th>직종</th><th>법정 최소</th><th>실제 배치</th><th>충족 여부</th><th>월 예상 인건비</th></tr></thead>
@@ -2920,10 +2964,11 @@ def render_a4_report(
                     <tr><td>인력 추가배치 가산금</td><td class="num">+{bonus_revenue:,}</td><td class="num">{(bonus_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
                     <tr><td>인력 미달 감산액</td><td class="num">-{penalty_amount:,}</td><td class="num">-{(penalty_amount/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
                     <tr class="total-row"><td colspan="2" class="center">월 총매출 합계 (A)</td><td class="num">{total_revenue:,}</td><td class="num">100.0%</td></tr>
-                    <tr><td rowspan="4" class="center"><strong>지출</strong></td><td>종사자 총 인건비</td><td class="num">{total_labor_cost:,}</td><td class="num">{(total_labor_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td rowspan="5" class="center"><strong>지출</strong></td><td>종사자 총 인건비 (4대보험·퇴직금 포함)</td><td class="num">{total_labor_cost:,}</td><td class="num">{(total_labor_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
                     <tr><td>임대료 및 금융비용</td><td class="num">{fixed_rent:,}</td><td class="num">{(fixed_rent/total_expense*100) if total_expense else 0:.1f}%</td></tr>
-                    <tr><td>공과금·차량·기타 고정비</td><td class="num">{fixed_util:,}</td><td class="num">{(fixed_util/total_expense*100) if total_expense else 0:.1f}%</td></tr>
-                    <tr><td>변동운영비 (식자재 등)</td><td class="num">{total_var_cost:,}</td><td class="num">{(total_var_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td>공과금·세탁외주·차량 유지비</td><td class="num">{fixed_util:,}</td><td class="num">{(fixed_util/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td>촉탁의사·배상보험·법정점검비</td><td class="num">{doc_safety_cost:,}</td><td class="num">{(doc_safety_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td>변동운영비 (식자재·기저귀·소모품)</td><td class="num">{total_var_cost:,}</td><td class="num">{(total_var_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
                     <tr class="total-row"><td colspan="2" class="center">월 총지출 합계 (B)</td><td class="num">{total_expense:,}</td><td class="num">100.0%</td></tr>
                 </tbody></table>
                 <div class="profit-box"><div class="profit-label">월 예상 순수익 (A - B)</div><div class="profit-val">{net_profit:,}원 <span style="font-size:13px;">(수익률 {profit_rate:.1f}%)</span></div></div>
@@ -2941,7 +2986,8 @@ def render_a4_report(
                         fixed_rent, fixed_util, total_var_cost, actual_staff, salaries, rates,
                         total_labor_cost, labor_ratio, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
                         net_profit, owner_concurrent, director_gross_pay, custom_memo=custom_memo, accent=accent,
-                        avg_days=avg_days, facility_grade_summary=facility_grade_summary, home_grade_summary=home_grade_summary
+                        avg_days=avg_days, facility_grade_summary=facility_grade_summary, home_grade_summary=home_grade_summary,
+                        doctor_contract_cost=doctor_contract_cost, fixed_safety_cost=fixed_safety_cost, variable_caregiver_cost=variable_caregiver_cost
                     )}
                     <div class="footer-note">※ 본 리포트는 입력된 수급자 현원 및 2026년 기준정보를 바탕으로 산출된 결과입니다.</div>
                 </div>
@@ -6448,17 +6494,26 @@ def render_feasibility_proposal_a4(
     total_var_cost, total_expense, net_profit, labor_ratio, bonus_info,
     owner_concurrent, director_gross_pay, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
     variable_caregiver_cost=0, agency_info=None, actual_staff=None, salaries=None, rates=None, custom_memo="",
-    facility_grade_summary=None, home_grade_summary=None
+    facility_grade_summary=None, home_grade_summary=None, doctor_contract_cost=0, fixed_safety_cost=0
 ):
     today_str = date.today().strftime("%Y년 %m월 %d일")
+    doc_safety_cost = int(doctor_contract_cost or 0) + int(fixed_safety_cost or 0)
     rev_per_n = (total_revenue / current_n) if current_n > 0 else 0.0
     var_total_for_bep = total_var_cost + variable_caregiver_cost
     var_per_n = (var_total_for_bep / current_n) if current_n > 0 else 0.0
     fixed_total_for_bep = max(0, total_expense - var_total_for_bep)
     contrib_margin = rev_per_n - var_per_n
-    bep_n = math.ceil(fixed_total_for_bep / contrib_margin) if contrib_margin > 0 else None
-    bep_txt = f"{bep_n}명" if bep_n is not None else "산출 불가 (공헌이익 ≤ 0)"
-    margin_txt = f"{current_n - bep_n:+d}명 ({'흑자 구간' if current_n >= bep_n else '적자 구간'})" if bep_n is not None else "-"
+    cap_ref = 9 if facility_type == "노인요양공동생활가정" else (29 if (facility_type == "요양원" and int(current_n) <= 29) else max(int(current_n), 30))
+    if contrib_margin > 0:
+        bep_exact = fixed_total_for_bep / contrib_margin
+        bep_occ_pct = (bep_exact / cap_ref * 100.0) if cap_ref > 0 else 0.0
+        bep_n = math.ceil(bep_exact)
+        bep_txt = f"{bep_exact:.1f}명 ({bep_occ_pct:.1f}%)"
+        margin_txt = f"{current_n - bep_exact:+.1f}명 ({'흑자 구간' if current_n >= bep_exact else '적자 구간'})"
+    else:
+        bep_n = None
+        bep_txt = "산출 불가"
+        margin_txt = "-"
     profit_rate = (net_profit / total_revenue * 100.0) if total_revenue > 0 else 0.0
     owner_total = (net_profit + director_gross_pay) if owner_concurrent else net_profit
     required_labor_amt = int(round_half_up(total_care_revenue * (mandatory_ratio_pct / 100.0)))
@@ -6473,7 +6528,8 @@ def render_feasibility_proposal_a4(
         fixed_rent, fixed_util, total_var_cost, actual_staff, salaries, rates,
         total_labor_cost, labor_ratio, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
         net_profit, owner_concurrent, director_gross_pay, custom_memo=custom_memo, accent="#1F4E78",
-        avg_days=avg_days, facility_grade_summary=facility_grade_summary, home_grade_summary=home_grade_summary
+        avg_days=avg_days, facility_grade_summary=facility_grade_summary, home_grade_summary=home_grade_summary,
+        doctor_contract_cost=doctor_contract_cost, fixed_safety_cost=fixed_safety_cost, variable_caregiver_cost=variable_caregiver_cost
     )
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5.0, user-scalable=yes"><style>{A4_BASE_CSS}
         @page {{ size: A4 portrait; margin: 10mm 12mm; }}
@@ -6584,9 +6640,10 @@ def render_feasibility_proposal_a4(
                     <tr><td>비급여 매출</td><td class="num">{non_covered_revenue:,}</td><td class="num">{(non_covered_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
                     <tr><td>인력 추가배치 가산금</td><td class="num">+{bonus_revenue:,}</td><td class="num">{(bonus_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
                     <tr class="total-row"><td colspan="2" class="center">월 총매출 (A)</td><td class="num">{total_revenue:,}</td><td class="num">100.0%</td></tr>
-                    <tr><td rowspan="3" class="center"><strong>지출</strong></td><td>종사자 총 인건비</td><td class="num">{total_labor_cost:,}</td><td class="num">{(total_labor_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
-                    <tr><td>임대료·금융·공과금 등 고정비</td><td class="num">{fixed_rent + fixed_util:,}</td><td class="num">{((fixed_rent + fixed_util)/total_expense*100) if total_expense else 0:.1f}%</td></tr>
-                    <tr><td>변동운영비 (식자재·소모품 등)</td><td class="num">{total_var_cost:,}</td><td class="num">{(total_var_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td rowspan="4" class="center"><strong>지출</strong></td><td>종사자 총 인건비 (4대보험·퇴직금 포함)</td><td class="num">{total_labor_cost:,}</td><td class="num">{(total_labor_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td>임대료·금융·공과금·세탁·차량 고정비</td><td class="num">{fixed_rent + fixed_util:,}</td><td class="num">{((fixed_rent + fixed_util)/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td>촉탁의사·배상보험·법정점검비</td><td class="num">{doc_safety_cost:,}</td><td class="num">{(doc_safety_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td>변동운영비 (식자재·기저귀·소모품)</td><td class="num">{total_var_cost:,}</td><td class="num">{(total_var_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
                     <tr class="total-row"><td colspan="2" class="center">월 총지출 (B)</td><td class="num">{total_expense:,}</td><td class="num">100.0%</td></tr>
                     <tr class="total-row"><td colspan="2" class="center">월 예상 순수익 (A - B)</td><td class="num" style="color:{'#0B6E4F' if net_profit>=0 else '#C0392B'};">{net_profit:,}</td><td class="num">수익률 {profit_rate:.1f}%</td></tr>
                 </tbody>
@@ -8108,6 +8165,8 @@ facility_grade_sim = None
 direct_labor_cost = 0
 director_gross_pay = 0
 variable_caregiver_cost = 0
+doctor_contract_cost = 0
+fixed_safety_cost = 0
 
 if app_mode == "실제 운영 모드 (구글 시트)":
     res = calc_operating_mode(facility_type, df_fees, rates, df_clients, df_staff, df_costs)
@@ -8122,10 +8181,10 @@ if app_mode == "실제 운영 모드 (구글 시트)":
         st.info("실제 운영 모드에서는 구글 시트에 등록된 수급자·종사자·고정비 데이터를 기준으로 손익이 계산됩니다.")
 else:
     sim_defaults = {
-        "노인요양공동생활가정": {"min": 1, "max": 9, "n": 9, "days": 30, "rent": 2000000, "util": 1000000, "var": 220000},
-        "요양원": {"min": 5, "max": 100, "n": 27, "days": 30, "rent": 6500000, "util": 3200000, "var": 250000},
-        "주간보호": {"min": 5, "max": 60, "n": 25, "days": 22, "rent": 5000000, "util": 2500000, "var": 120000},
-        "방문요양": {"min": 5, "max": 100, "n": 22, "days": 22, "rent": 1000000, "util": 500000, "var": 20000},
+        "노인요양공동생활가정": {"min": 1, "max": 9, "n": 8, "days": 30, "rent": 2000000, "util": 1200000, "safety": 250000, "var": 260000},
+        "요양원": {"min": 5, "max": 100, "n": 27, "days": 30, "rent": 6500000, "util": 3800000, "safety": 700000, "var": 280000},
+        "주간보호": {"min": 5, "max": 60, "n": 25, "days": 22, "rent": 5000000, "util": 2500000, "safety": 400000, "var": 130000},
+        "방문요양": {"min": 5, "max": 100, "n": 22, "days": 22, "rent": 1000000, "util": 500000, "safety": 150000, "var": 20000},
     }
     dcfg = sim_defaults[facility_type]
     default_grades = FACILITY_DEFAULT_GRADES[facility_type]
@@ -8158,36 +8217,17 @@ else:
         st.session_state[_k] = True
 
     # ==========================================================================
-    # [버튼 3] 👥 수급자 등급별 인원 설정 (총 O명)
+    # [버튼 3] 👥 수급자 등급별 인원 설정 (총 O명 · 인지지원등급 포함)
     # ==========================================================================
     with st.sidebar.expander(
         f"👥 수급자 등급인원 (총 {total_beneficiaries}명)",
         expanded=bool(st.session_state.get(_keep_grade_open_key, False)),
     ):
-        grade_counts = {}
-        for gi in range(0, len(grade_keys), 2):
-            gcols = st.columns(2, gap="small")
-            for gj, gname in enumerate(grade_keys[gi:gi + 2]):
-                with gcols[gj]:
-                    short_lbl = "인지지원" if gname == "인지지원등급" else gname
-                    grade_counts[gname] = st.number_input(
-                        short_lbl, min_value=0, max_value=max_per_grade,
-                        step=1,
-                        key=f"sim_grade_{facility_type}_{gname}",
-                        on_change=_mark_grade_exp_open,
-                    )
-        current_n = sum(grade_counts.values())
-        st.markdown(f'<div class="sidebar-amt">총 수급자 수 (현원): {current_n}명</div>', unsafe_allow_html=True)
         _cur_occ_mode = st.session_state.get(_occ_mode_key, "93%")
-        st.caption(
-            "📌 [가동률 기준: 정원 대비 100% 만실 기준 적용]"
-            if _cur_occ_mode == "100%" else
-            "📌 [가동률 기준: 정원 대비 약 93% 현실 가동 반영]"
-        )
         _oc1, _oc2 = st.columns(2, gap="small")
         with _oc1:
             if st.button(
-                "현실 가동(93%)",
+                "🛡️ 보수적 현실 (~93%)",
                 key=f"btn_occ_93_{facility_type}",
                 type=("primary" if _cur_occ_mode != "100%" else "secondary"),
                 use_container_width=True,
@@ -8196,13 +8236,32 @@ else:
                 st.rerun()
         with _oc2:
             if st.button(
-                "만실(100%)",
+                "📈 정원 만실 (100%)",
                 key=f"btn_occ_100_{facility_type}",
                 type=("primary" if _cur_occ_mode == "100%" else "secondary"),
                 use_container_width=True,
             ):
                 st.session_state["_pending_grade_preset"] = (facility_type, "100%")
                 st.rerun()
+        grade_counts = {}
+        for gi in range(0, len(grade_keys), 2):
+            gcols = st.columns(2, gap="small")
+            for gj, gname in enumerate(grade_keys[gi:gi + 2]):
+                with gcols[gj]:
+                    short_lbl = "인지지원등급" if gname == "인지지원등급" else gname
+                    grade_counts[gname] = st.number_input(
+                        short_lbl, min_value=0, max_value=max_per_grade,
+                        step=1,
+                        key=f"sim_grade_{facility_type}_{gname}",
+                        on_change=_mark_grade_exp_open,
+                    )
+        current_n = sum(grade_counts.values())
+        st.markdown(f'<div class="sidebar-amt">총 수급자 수 (현원): {current_n}명</div>', unsafe_allow_html=True)
+        st.caption(
+            "📌 [가동률 기준: 정원 대비 100% 만실 기준 적용]"
+            if _cur_occ_mode == "100%" else
+            "📌 [가동률 기준: 보수적 현실 가동(약 89~93%) 반영]"
+        )
         if facility_type == "노인요양공동생활가정" and current_n > 9:
             st.warning("⚠️ 공동생활가정은 정원 9인 이하 시설입니다.")
 
@@ -8222,8 +8281,10 @@ else:
             st.markdown(f'<div class="sidebar-amt">{_vmin}분 고시 수가: {_vfee:,} 원 / 회</div>', unsafe_allow_html=True)
         fixed_rent = st.number_input("임대료 / 대출이자 (원)", min_value=0, value=dcfg["rent"], step=500000, key=f"sim_rent_{facility_type}")
         st.markdown(f'<div class="sidebar-amt">{fixed_rent:,} 원</div>', unsafe_allow_html=True)
-        fixed_util = st.number_input("공과금 / 차량 / 기타고정비 (원)", min_value=0, value=dcfg["util"], step=100000, key=f"sim_util_{facility_type}")
+        fixed_util = st.number_input("공과금 / 세탁외주 / 차량 (원)", min_value=0, value=dcfg["util"], step=100000, key=f"sim_util_{facility_type}")
         st.markdown(f'<div class="sidebar-amt">{fixed_util:,} 원</div>', unsafe_allow_html=True)
+        fixed_safety_cost = st.number_input("배상책임보험 · 소방안전점검비 (원)", min_value=0, value=dcfg["safety"], step=50000, key=f"sim_safety_{facility_type}")
+        st.markdown(f'<div class="sidebar-amt">{fixed_safety_cost:,} 원</div>', unsafe_allow_html=True)
         var_cost_per_n = st.number_input("수급자 1인당 변동비 (원)", min_value=0, value=dcfg["var"], step=10000, key=f"sim_var_{facility_type}")
         st.markdown(f'<div class="sidebar-amt">{var_cost_per_n:,} 원</div>', unsafe_allow_html=True)
         if facility_type == "방문요양":
@@ -8254,6 +8315,8 @@ else:
         st.markdown(f'<div class="sidebar-amt">{sal_cg:,} 원</div>', unsafe_allow_html=True)
         sal_cook = st.number_input("조리원 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["조리원"], step=50000, key="sal_cook")
         st.markdown(f'<div class="sidebar-amt">{sal_cook:,} 원</div>', unsafe_allow_html=True)
+        sal_doctor = st.number_input("촉탁의사 월 계약보수 (원 · 4대보험 미적용)", min_value=0, value=DEFAULT_SALARIES["촉탁의사"], step=100000, key="sal_doctor")
+        st.markdown(f'<div class="sidebar-amt">{sal_doctor:,} 원</div>', unsafe_allow_html=True)
         active_salaries["시설장"] = sal_director
         active_salaries["사무국장"] = DEFAULT_SALARIES["사무국장"]
         active_salaries["사회복지사"] = sal_sw
@@ -8262,6 +8325,7 @@ else:
         active_salaries["물리치료사"] = sal_pt
         active_salaries["요양보호사"] = sal_cg
         active_salaries["조리원"] = sal_cook
+        active_salaries["촉탁의사"] = sal_doctor
 
     total_var_cost = current_n * var_cost_per_n
     if facility_type == "방문요양":
@@ -8372,29 +8436,48 @@ with tab1:
                 if idx % 4 == 0:
                     cols = st.columns(4)
                 with cols[idx % 4]:
-                    act_cnt = st.number_input(f"{role}\n(법정 {req_cnt}명)", 0, 50, req_cnt, key=f"sim_{facility_type}_{role}")
+                    if role == "조리원" and facility_type == "요양원":
+                        _def_cook = 1.5 if req_cnt == 1 else float(req_cnt)
+                        act_cnt = st.number_input(
+                            f"{role}\n(법정 {req_cnt}명 · 교대 1.5 권장)",
+                            min_value=0.0, max_value=20.0, value=_def_cook, step=0.5, format="%.1f",
+                            key=f"sim_{facility_type}_{role}",
+                        )
+                    elif role == "요양보호사" and facility_type == "요양원":
+                        _def_cg = max(15, req_cnt + 1) if current_n >= 25 else (req_cnt + 1 if req_cnt > 0 else 0)
+                        act_cnt = st.number_input(
+                            f"{role}\n(법정 {req_cnt}명 · 여유 +1 권장)",
+                            0, 50, _def_cg, key=f"sim_{facility_type}_{role}",
+                        )
+                    else:
+                        act_cnt = st.number_input(f"{role}\n(법정 {req_cnt}명)", 0, 50, req_cnt, key=f"sim_{facility_type}_{role}")
                     actual_staff[role] = act_cnt
                     if act_cnt < req_cnt:
-                        st.markdown(f'<div class="staff-status status-short">결원 {req_cnt - act_cnt}명</div>', unsafe_allow_html=True)
+                        st.markdown(f'<div class="staff-status status-short">결원 {round(req_cnt - act_cnt, 1):g}명</div>', unsafe_allow_html=True)
                     elif act_cnt > req_cnt:
-                        st.markdown(f'<div class="staff-status status-extra">+{act_cnt - req_cnt}명 추가</div>', unsafe_allow_html=True)
+                        st.markdown(f'<div class="staff-status status-extra">+{round(act_cnt - req_cnt, 1):g}명 추가</div>', unsafe_allow_html=True)
                     else:
                         if role == "시설장":
                             badge_txt = "법정 적정 · 겸직(급여 포함)" if owner_concurrent else "법정 적정 · 겸직(급여 제외)"
+                        elif role == "촉탁의사":
+                            badge_txt = "계약의사 · 4대보험 미적용"
                         else:
                             badge_txt = "법정 적정"
                         st.markdown(f'<div class="staff-status status-ok">{badge_txt}</div>', unsafe_allow_html=True)
-                    role_sal = active_salaries.get(role, 2500000)
-                    if role == "시설장" and not owner_concurrent:
+                    role_sal = active_salaries.get(role, 2550000)
+                    if role == "촉탁의사":
+                        # 계약의사는 4대보험·퇴직금(1.1883) 미적용, 직접인건비 의무비율 제외, 촉탁의·보험·점검비 항목에 합산
+                        doctor_contract_cost += int(round(act_cnt * role_sal))
+                    elif role == "시설장" and not owner_concurrent:
                         role_cost = 0
                         director_gross_pay = 0
                     else:
-                        role_cost = int(act_cnt * role_sal * (1 + ins_rate + sev_rate))
+                        role_cost = int(round(act_cnt * role_sal * (1 + ins_rate + sev_rate)))
                         if role == "시설장":
-                            director_gross_pay = int(act_cnt * role_sal)
-                    total_labor_cost += role_cost
-                    if role in DIRECT_SERVICE_ROLES:
-                        direct_labor_cost += role_cost
+                            director_gross_pay = int(round(act_cnt * role_sal))
+                        total_labor_cost += role_cost
+                        if role in DIRECT_SERVICE_ROLES:
+                            direct_labor_cost += role_cost
             if facility_type == "요양원":
                 default_misc = max(1, current_n // 30)
                 opt_cols = st.columns(4)
@@ -8459,8 +8542,9 @@ with tab1:
                 st.success(status_msg)
         render_bonus_summary(bonus_info)
 
+    doctor_and_safety_cost = int(doctor_contract_cost) + int(fixed_safety_cost)
     total_revenue = total_care_revenue + non_covered_revenue + bonus_revenue - penalty_amount
-    total_expense = total_labor_cost + fixed_rent + fixed_util + total_var_cost
+    total_expense = total_labor_cost + fixed_rent + fixed_util + doctor_and_safety_cost + total_var_cost
     net_profit = total_revenue - total_expense
     labor_ratio = (total_labor_cost / total_revenue * 100) if total_revenue > 0 else 0
     profit_rate = (net_profit / total_revenue * 100) if total_revenue > 0 else 0.0
@@ -8552,7 +8636,7 @@ with tab1:
             ("비급여매출", int(non_covered_revenue), "#10B981"),
             ("가산금", int(bonus_revenue), "#14B8A6"),
             ("종사자 인건비", int(total_labor_cost), "#FB7185"),
-            ("고정비", int(fixed_rent + fixed_util), "#64748B"),
+            ("고정비", int(fixed_rent + fixed_util + doctor_and_safety_cost), "#64748B"),
             ("변동비", int(total_var_cost), "#94A3B8"),
             ("예상 순수익", int(net_profit), "#F59E0B" if net_profit >= 0 else "#EF4444"),
         ]
@@ -8665,6 +8749,9 @@ with tab2:
             agency_info=report_agency_info,
             direct_labor_cost=direct_labor_cost,
             custom_memo=tab2_custom_memo,
+            doctor_contract_cost=doctor_contract_cost,
+            fixed_safety_cost=fixed_safety_cost,
+            variable_caregiver_cost=variable_caregiver_cost,
         )
         rep_form_name = "기본 수지분석 리포트"
     else:
@@ -8676,6 +8763,7 @@ with tab2:
             direct_labor_cost, direct_ratio_val, mandatory_ratio_pct, variable_caregiver_cost=variable_caregiver_cost,
             agency_info=report_agency_info, actual_staff=actual_staff, salaries=active_salaries, rates=report_rates,
             custom_memo=tab2_custom_memo, facility_grade_summary=facility_grade_sim, home_grade_summary=home_grade_sim,
+            doctor_contract_cost=doctor_contract_cost, fixed_safety_cost=fixed_safety_cost,
         )
         rep_form_name = "창업·인수 타당성 검토 제안서"
     with c3:
