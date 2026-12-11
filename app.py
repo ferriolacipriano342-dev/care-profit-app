@@ -2597,7 +2597,7 @@ def _build_consult_memo_html(
     total_labor_cost, labor_ratio, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
     net_profit, owner_concurrent, director_gross_pay, custom_memo="", accent="#1F4E78",
     avg_days=30, facility_grade_summary=None, home_grade_summary=None,
-    doctor_contract_cost=0, fixed_safety_cost=0, variable_caregiver_cost=0
+    doctor_contract_cost=0, fixed_safety_cost=0, variable_caregiver_cost=0, property_info=None
 ):
     """사이드바 수급자 등급·수가·비급여·비용·급여 단가 및 법정 인건비 산출근거·수식을 실시간 대입한 4단 구조화 상담 메모 HTML 생성."""
     ins_rate = float((rates or {}).get("employer_ins_rate", 0.105))
@@ -2738,6 +2738,27 @@ def _build_consult_memo_html(
     else:
         judge_html = f"<span style='color:#C0392B; font-weight:800;'>미달 (-{abs(diff_amt):,}원 부족)</span>"
 
+    pinfo = property_info or {}
+    is_owned_prop = bool(pinfo.get("is_owned", facility_type == "요양원"))
+    prop_equity = int(pinfo.get("equity", 0) or 0)
+    rent_lbl_short = "담보대출 이자(금융비용)" if is_owned_prop else "임대료"
+    if is_owned_prop:
+        tenure_legal_note = (
+            f" 노인복지법 시행규칙 [별표 4] 제2호 가목에 따라 일반 노인요양시설은 토지·건물 소유권 확보 및 저당권 등 제한물권 말소가 원칙이므로, "
+            f"월 임차료 없이 매입·인수 금융비용(대출이자 {int(fixed_rent):,}원) 기준의 자가 운영 수지로 산출되었습니다."
+        )
+    else:
+        tenure_legal_note = (
+            f" 노인복지법 시행규칙 제20조 제1항 제4호 및 [별표 4] 제2호 나목에 따라 선순위 제한물권 말소 및 등기·대항력 확보를 전제로 "
+            f"월 임차료({int(fixed_rent):,}원) 기준 수지로 산출되었습니다."
+        )
+    roi_memo_part = ""
+    if is_owned_prop and prop_equity > 0:
+        _ann_net = int(net_profit) * 12
+        _roi_pct = (_ann_net / prop_equity) * 100.0
+        _payback_txt = f"회수기간 약 {(prop_equity / _ann_net):.1f}년" if _ann_net > 0 else "회수기간 산출 불가(적자)"
+        roi_memo_part = f" &nbsp;|&nbsp; <strong>자기자본 연 수익률(ROI)</strong>: <strong>{_roi_pct:.1f}%</strong> ({_payback_txt})"
+
     # 기관유형·현원 규모별 자동 맞춤 종합 검토 소견
     if facility_type == "노인요양공동생활가정" or (facility_type == "요양원" and int(current_n) <= 9):
         opinion_txt = (
@@ -2745,6 +2766,7 @@ def _build_consult_memo_html(
             "고정비 부담이 급격히 커지므로 상시 만실 유지와 손익분기 재원 관리가 핵심입니다. "
             f"직접인건비 비율 <strong>{direct_ratio:.1f}%</strong>(의무기준 64.9%)를 분기별 정산으로 관리하고, "
             "3~5등급 입소 시 등급판정위원회 시설급여 인정 사유서를 반드시 구비하십시오 (※ 인지지원등급은 시설급여 입소 불가 · 재가급여 전용)."
+            f"{tenure_legal_note}"
         )
     elif facility_type == "요양원" and int(current_n) >= 30:
         opinion_txt = (
@@ -2752,6 +2774,7 @@ def _build_consult_memo_html(
             f"요양보호사 법정 배치기준(2.1:1)에 따라 <strong>{_fmt_cnt(cg_cnt)}명</strong> 배치가 필수입니다. "
             "3~5등급 입소 시 등급판정위원회 시설급여 인정 사유서 구비가 필수이며(※ 인지지원등급은 재가급여 전용), 가동률 변동에 따른 손익분기 재원 관리, "
             "직종별 추가배치 가산점수 상한 활용, 그리고 연간 누적 직접인건비 의무비율(62.6% 이상) 분기별 정산 관리를 권고합니다."
+            f"{tenure_legal_note}"
         )
     elif facility_type == "요양원":
         opinion_txt = (
@@ -2759,17 +2782,20 @@ def _build_consult_memo_html(
             "연차·교대 여유 인력과 배상보험·소방점검비를 반영한 기준입니다. "
             f"실질 세전 순수익은 <strong>{int(net_profit):,}원</strong>(수익률 {profit_rate:.1f}%), 손익분기 재원은 {bep_summary_txt}이며, "
             "3~5등급 입소 시 등급판정위원회 시설급여 인정 사유서 구비(※ 인지지원등급은 시설급여 입소 불가 · 재가급여 전용)와 연간 누적 직접인건비 의무비율(62.6%) 분기별 정산을 권고합니다."
+            f"{tenure_legal_note}"
         )
     else:
         if is_met:
             opinion_txt = (
                 f"현재 설정 단가 및 인력 기준 적용 시 법정 인건비 의무비율 <strong>충족({direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}%)</strong> 상태이며, "
                 "가동률 변동에 따른 손익분기 재원 관리 및 연간 누적 직접인건비 의무비율 분기별 정산 관리를 권고합니다."
+                f"{tenure_legal_note}"
             )
         else:
             opinion_txt = (
                 f"현재 설정 기준 적용 시 법정 인건비 의무비율 <strong>미달(월 {abs(diff_amt):,}원 부족)</strong> 상태이므로, "
                 "요양보호사 등 직접인력 처우개선비·상여금·퇴직적립금 보완 편성과 연간 누적 직접인건비 의무비율 분기별 정산 관리를 권고합니다."
+                f"{tenure_legal_note}"
             )
 
     pen_part = f" - 인력 미달 감산액 {int(penalty_amount):,}원" if int(penalty_amount or 0) > 0 else ""
@@ -2799,7 +2825,7 @@ def _build_consult_memo_html(
         f"{non_cov_detail_html}"
         "<div class='cm-item'>3) <strong>월 총매출 및 고정비·변동비 합계</strong></div>"
         f"<div class='cm-sub'>· <strong>월 총매출</strong> = 장기요양 급여매출 {int(total_care_revenue):,}원 + 비급여 매출 {int(non_covered_revenue):,}원 + 추가배치 가산금 {int(bonus_revenue):,}원{pen_part} = <strong>{int(total_revenue):,}원</strong></div>"
-        f"<div class='cm-sub'>· <strong>월 고정비</strong> = 임대료 {int(fixed_rent):,}원 + 공과금·세탁·차량 {int(fixed_util):,}원 + 촉탁의·배상보험·법정점검비 {doc_safety_total:,}원 = <strong>{total_fixed:,}원</strong> &nbsp;|&nbsp; <strong>월 변동비</strong> = {var_per_n:,}원 × {int(current_n)}명 = <strong>{int(total_var_cost):,}원</strong></div>"
+        f"<div class='cm-sub'>· <strong>월 고정비</strong> = {rent_lbl_short} {int(fixed_rent):,}원 + 공과금·세탁·차량 {int(fixed_util):,}원 + 촉탁의·배상보험·법정점검비 {doc_safety_total:,}원 = <strong>{total_fixed:,}원</strong> &nbsp;|&nbsp; <strong>월 변동비</strong> = {var_per_n:,}원 × {int(current_n)}명 = <strong>{int(total_var_cost):,}원</strong></div>"
         f"<div class='cm-sec-title'>② 직종별 인건비 및 법정부담금({burden_pct:.2f}%) 산출 수식</div>"
         f"<div class='cm-item'>• 적용 산식: <code>직종별 월 기본급 × 인원 × {burden_mult:.4f}</code> <span style='color:#475569;'>(4대보험 기관부담금 + 퇴직적립금 {burden_pct:.2f}% 자동 가산 · 촉탁의사 제외)</span></div>"
         f"<div class='cm-sub'>· 시설장: {dir_base:,}원 × {_fmt_cnt(dir_cnt)}명 × {burden_mult:.4f} = <strong>{dir_total:,}원</strong> <span style='color:#64748B;'>{dir_memo_note}</span></div>"
@@ -2812,7 +2838,7 @@ def _build_consult_memo_html(
         "<div class='cm-item'>• 산출 공식: <code>직접인건비 인정액(사회복지사·간호(조무)사·물리치료사·요양보호사 합계) ÷ 장기요양 급여매출(비급여 제외) × 100</code></div>"
         f"<div class='cm-item'>• 적용 계산: <strong>{int(direct_labor_cost):,}원 ÷ {int(total_care_revenue):,}원 × 100 = {direct_ratio:.1f}%</strong> (법정 의무기준 {mandatory_ratio_pct:.1f}% 대비 {judge_html})</div>"
         "<div class='cm-sec-title'>④ 손익분기(BEP) 가동률 · 대표자 월 총수령액 및 종합 검토 의견</div>"
-        f"<div class='cm-item'>• <strong>손익분기(BEP) 재원</strong>: {bep_summary_txt} &nbsp;|&nbsp; <strong>대표자 월 총수령액</strong> = 순수익 {int(net_profit):,}원 + {owner_sal_part} = <strong>{owner_total:,}원</strong> (수익률 {profit_rate:.1f}%)</div>"
+        f"<div class='cm-item'>• <strong>손익분기(BEP) 재원</strong>: {bep_summary_txt}{roi_memo_part} &nbsp;|&nbsp; <strong>대표자 월 총수령액</strong> = 순수익 {int(net_profit):,}원 + {owner_sal_part} = <strong>{owner_total:,}원</strong> (수익률 {profit_rate:.1f}%)</div>"
         f"<div class='cm-item'>• <strong>검토 소견</strong>: {opinion_txt}</div>"
         f"{custom_block}"
         "</div>"
@@ -2885,7 +2911,7 @@ def render_a4_report(
     total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
     total_labor_cost, fixed_rent, fixed_util, total_var_cost, total_expense, net_profit, labor_ratio, bw_mode=False,
     home_grade_summary=None, facility_grade_summary=None, owner_concurrent=False, director_gross_pay=0, direct_ratio=0.0, mandatory_ratio_pct=60.0, agency_info=None,
-    direct_labor_cost=0, custom_memo="", doctor_contract_cost=0, fixed_safety_cost=0, variable_caregiver_cost=0
+    direct_labor_cost=0, custom_memo="", doctor_contract_cost=0, fixed_safety_cost=0, variable_caregiver_cost=0, property_info=None
 ):
     today_str = date.today().strftime("%Y년 %m월 %d일")
     accent = "#222222" if bw_mode else "#1F4E78"
@@ -2904,6 +2930,21 @@ def render_a4_report(
     _cm = _rev_p - _var_p
     _cap_ref = 9 if facility_type == "노인요양공동생활가정" else (29 if (facility_type == "요양원" and int(current_n) <= 29) else max(int(current_n), 30))
     bep_disp_txt = f"{(_fix_tot_bep / _cm):.1f}명 (가동률 {((_fix_tot_bep / _cm) / _cap_ref * 100.0):.1f}%)" if _cm > 0 else "산출 불가"
+    pinfo = property_info or {}
+    is_owned_prop = bool(pinfo.get("is_owned", False))
+    rent_row_lbl = str(pinfo.get("rent_label") or ("시설 담보대출 이자 (금융비용)" if is_owned_prop else "임대료 및 금융비용"))
+    prop_equity = int(pinfo.get("equity", 0) or 0)
+    prop_loan = int(pinfo.get("loan", 0) or 0)
+    if is_owned_prop and prop_equity > 0:
+        _ann_net = int(net_profit) * 12
+        _roi_pct = (_ann_net / prop_equity) * 100.0
+        _payback_s = f"약 {(prop_equity / _ann_net):.1f}년" if _ann_net > 0 else "산출 불가"
+        roi_row_html = (
+            f"<tr><th>부동산 권원 형태</th><td class='center'>자가·매입 (자기자본 {prop_equity//10000:,}만 · 대출 {prop_loan//10000:,}만)</td>"
+            f"<th>자기자본 연 수익률 (ROI)</th><td class='center'><strong>{_roi_pct:.1f}%</strong> (회수기간 {_payback_s})</td></tr>"
+        )
+    else:
+        roi_row_html = ""
 
     staff_rows = ""
     staff_rows_sum = 0
@@ -3099,7 +3140,7 @@ def render_a4_report(
                 <div class="doc-header"><h1 class="doc-title">{facility_name} 월간 수지분석 리포트</h1><div class="doc-meta"><span>적용기준: 2026년 장기요양급여 고시</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>작성일: {today_str}</span></div></div>
                 <h3>1. 기관 개요 및 운영 기준</h3>
                 <table><tr><th style="width:20%;">기관 유형</th><td class="center" style="width:30%;">{facility_type}</td><th style="width:20%;">기준 수급자(현원)</th><td class="center" style="width:30%;"><strong>{current_n}명</strong> (월 평균 {avg_days}일)</td></tr>
-                <tr><th>손익분기점 (BEP)</th><td class="center"><strong>{bep_disp_txt}</strong></td><th>인건비 비중</th><td class="center"><strong>{labor_ratio:.1f}%</strong> (직접인건비 {direct_ratio:.1f}%)</td></tr></table>
+                <tr><th>손익분기점 (BEP)</th><td class="center"><strong>{bep_disp_txt}</strong></td><th>인건비 비중</th><td class="center"><strong>{labor_ratio:.1f}%</strong> (직접인건비 {direct_ratio:.1f}%)</td></tr>{roi_row_html}</table>
                 {grade_section_html}
                 <h3>{sec_staff_no}. 종사자 배치 및 인건비 산출표</h3>
                 <table><thead><tr><th>직종</th><th>법정 최소</th><th>실제 배치</th><th>충족 여부</th><th>월 예상 인건비</th></tr></thead>
@@ -3113,7 +3154,7 @@ def render_a4_report(
                     <tr><td>인력 미달 감산액</td><td class="num">-{penalty_amount:,}</td><td class="num">-{(penalty_amount/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
                     <tr class="total-row"><td colspan="2" class="center">월 총매출 합계 (A)</td><td class="num">{total_revenue:,}</td><td class="num">100.0%</td></tr>
                     <tr><td rowspan="5" class="center"><strong>지출</strong></td><td>종사자 총 인건비 (4대보험·퇴직금 포함)</td><td class="num">{total_labor_cost:,}</td><td class="num">{(total_labor_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
-                    <tr><td>임대료 및 금융비용</td><td class="num">{fixed_rent:,}</td><td class="num">{(fixed_rent/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td>{html.escape(rent_row_lbl)}</td><td class="num">{fixed_rent:,}</td><td class="num">{(fixed_rent/total_expense*100) if total_expense else 0:.1f}%</td></tr>
                     <tr><td>공과금·세탁외주·차량 유지비</td><td class="num">{fixed_util:,}</td><td class="num">{(fixed_util/total_expense*100) if total_expense else 0:.1f}%</td></tr>
                     <tr><td>촉탁의사·배상보험·법정점검비</td><td class="num">{doc_safety_cost:,}</td><td class="num">{(doc_safety_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
                     <tr><td>변동운영비 (식자재·기저귀·소모품)</td><td class="num">{total_var_cost:,}</td><td class="num">{(total_var_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
@@ -3136,7 +3177,8 @@ def render_a4_report(
                         total_labor_cost, labor_ratio, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
                         net_profit, owner_concurrent, director_gross_pay, custom_memo=custom_memo, accent=accent,
                         avg_days=avg_days, facility_grade_summary=facility_grade_summary, home_grade_summary=home_grade_summary,
-                        doctor_contract_cost=doctor_contract_cost, fixed_safety_cost=fixed_safety_cost, variable_caregiver_cost=variable_caregiver_cost
+                        doctor_contract_cost=doctor_contract_cost, fixed_safety_cost=fixed_safety_cost, variable_caregiver_cost=variable_caregiver_cost,
+                        property_info=property_info
                     )}
                     <div class="footer-note">※ 본 리포트는 입력된 수급자 현원 및 2026년 기준정보를 바탕으로 산출된 결과입니다.</div>
                 </div>
@@ -6643,7 +6685,7 @@ def render_feasibility_proposal_a4(
     total_var_cost, total_expense, net_profit, labor_ratio, bonus_info,
     owner_concurrent, director_gross_pay, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
     variable_caregiver_cost=0, agency_info=None, actual_staff=None, salaries=None, rates=None, custom_memo="",
-    facility_grade_summary=None, home_grade_summary=None, doctor_contract_cost=0, fixed_safety_cost=0
+    facility_grade_summary=None, home_grade_summary=None, doctor_contract_cost=0, fixed_safety_cost=0, property_info=None
 ):
     today_str = date.today().strftime("%Y년 %m월 %d일")
     doc_safety_cost = int(doctor_contract_cost or 0) + int(fixed_safety_cost or 0)
@@ -6687,8 +6729,24 @@ def render_feasibility_proposal_a4(
         total_labor_cost, labor_ratio, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
         net_profit, owner_concurrent, director_gross_pay, custom_memo=custom_memo, accent="#1F4E78",
         avg_days=avg_days, facility_grade_summary=facility_grade_summary, home_grade_summary=home_grade_summary,
-        doctor_contract_cost=doctor_contract_cost, fixed_safety_cost=fixed_safety_cost, variable_caregiver_cost=variable_caregiver_cost
+        doctor_contract_cost=doctor_contract_cost, fixed_safety_cost=fixed_safety_cost, variable_caregiver_cost=variable_caregiver_cost,
+        property_info=property_info
     )
+    pinfo_p = property_info or {}
+    is_owned_p = bool(pinfo_p.get("is_owned", False))
+    prop_eq_p = int(pinfo_p.get("equity", 0) or 0)
+    prop_ln_p = int(pinfo_p.get("loan", 0) or 0)
+    fixed_pnl_lbl_p = "시설 담보대출 이자·공과금·세탁·차량 고정비" if is_owned_p else "임대료·금융·공과금·세탁·차량 고정비"
+    if is_owned_p and prop_eq_p > 0:
+        _ann_p = int(net_profit) * 12
+        _roi_p = (_ann_p / prop_eq_p) * 100.0
+        _pb_p = f"약 {(prop_eq_p / _ann_p):.1f}년" if _ann_p > 0 else "산출 불가"
+        roi_prop_row_html = (
+            f"<tr><th>부동산 권원 · 총투자</th><td class='center'>자가·매입 (자기자본 {prop_eq_p//10000:,}만 · 대출 {prop_ln_p//10000:,}만)</td>"
+            f"<th>자기자본 연 수익률 (ROI)</th><td class='center'><strong>{_roi_p:.1f}%</strong> (회수기간 {_pb_p})</td></tr>"
+        )
+    else:
+        roi_prop_row_html = ""
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5.0, user-scalable=yes"><style>{A4_BASE_CSS}
         @page {{ size: A4 portrait; margin: 10mm 12mm; }}
         .proposal-page-1 {{ width: 100%; }}
@@ -6768,6 +6826,7 @@ def render_feasibility_proposal_a4(
                 <tr><th style="width:22%;">현재 수급자(현원)</th><td class="center" style="width:28%;"><strong>{current_n}명</strong> (월 평균 {avg_days}일)</td><th style="width:22%;">손익분기점(BEP) 수급자</th><td class="center" style="width:28%;"><strong>{bep_txt}</strong> ({margin_txt})</td></tr>
                 <tr><th>수급자 1인당 월 매출</th><td class="num">{rev_per_n:,.0f}원</td><th>수급자 1인당 변동비</th><td class="num">{var_per_n:,.0f}원</td></tr>
                 <tr><th>1인당 공헌이익</th><td class="num">{contrib_margin:,.0f}원</td><th>월 고정비 합계</th><td class="num">{fixed_total_for_bep:,}원</td></tr>
+                {roi_prop_row_html}
             </table>
 
             <h3>2. 인력 추가배치 가산금 최적화 요약</h3>
@@ -6799,7 +6858,7 @@ def render_feasibility_proposal_a4(
                     <tr><td>인력 추가배치 가산금</td><td class="num">+{bonus_revenue:,}</td><td class="num">{(bonus_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
                     <tr class="total-row"><td colspan="2" class="center">월 총매출 (A)</td><td class="num">{total_revenue:,}</td><td class="num">100.0%</td></tr>
                     <tr><td rowspan="4" class="center"><strong>지출</strong></td><td>종사자 총 인건비 (4대보험·퇴직금 포함)</td><td class="num">{total_labor_cost:,}</td><td class="num">{(total_labor_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
-                    <tr><td>임대료·금융·공과금·세탁·차량 고정비</td><td class="num">{fixed_rent + fixed_util:,}</td><td class="num">{((fixed_rent + fixed_util)/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td>{fixed_pnl_lbl_p}</td><td class="num">{fixed_rent + fixed_util:,}</td><td class="num">{((fixed_rent + fixed_util)/total_expense*100) if total_expense else 0:.1f}%</td></tr>
                     <tr><td>촉탁의사·배상보험·법정점검비</td><td class="num">{doc_safety_cost:,}</td><td class="num">{(doc_safety_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
                     <tr><td>변동운영비 (식자재·기저귀·소모품)</td><td class="num">{total_var_cost:,}</td><td class="num">{(total_var_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
                     <tr class="total-row"><td colspan="2" class="center">월 총지출 (B)</td><td class="num">{total_expense:,}</td><td class="num">100.0%</td></tr>
@@ -8327,6 +8386,7 @@ director_gross_pay = 0
 variable_caregiver_cost = 0
 doctor_contract_cost = 0
 fixed_safety_cost = 0
+property_info = {"tenure": "임대차 운영", "is_owned": False, "equity": 0, "loan": 0, "loan_rate": 0.0, "rent_label": "임대료 및 금융비용"}
 
 if app_mode == "실제 운영 모드 (구글 시트)":
     res = calc_operating_mode(facility_type, df_fees, rates, df_clients, df_staff, df_costs)
@@ -8438,7 +8498,7 @@ else:
             st.warning("⚠️ 공동생활가정은 정원 9인 이하 시설입니다.")
 
     # ==========================================================================
-    # [버튼 4] 💰 이용일수 · 지출 · 급여 단가 설정
+    # [버튼 4] 💰 이용일수 · 부동산 권원 · 지출 · 급여 단가 설정
     # ==========================================================================
     with st.sidebar.expander("💰 이용일수 · 지출 · 급여단가", expanded=False):
         avg_days = st.number_input("월 평균 이용일수", 1, 31, dcfg["days"], key=f"sim_days_{facility_type}")
@@ -8451,8 +8511,63 @@ else:
             _vmin = int(round(home_avg_visit_hours * 60))
             _vfee = HOME_CARE_TIME_FEES.get(_vmin, 57020)
             st.markdown(f'<div class="sidebar-amt">{_vmin}분 고시 수가: {_vfee:,} 원 / 회</div>', unsafe_allow_html=True)
-        fixed_rent = st.number_input("임대료 / 대출이자 (원)", min_value=0, value=dcfg["rent"], step=500000, key=f"sim_rent_{facility_type}")
-        st.markdown(f'<div class="sidebar-amt">{fixed_rent:,} 원</div>', unsafe_allow_html=True)
+
+        st.markdown("---")
+        st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">🏛️ 부동산 권원 형태 (소유권 vs 임대차)</div>', unsafe_allow_html=True)
+        if facility_type == "요양원":
+            _tenure_opts = [
+                "자가·매입 운영 (건물·토지 소유권 확보 · 법정 원칙)",
+                "특례 임차 운영 (쌍방 법인·등기 대항력 특례)",
+            ]
+        elif facility_type == "노인요양공동생활가정":
+            _tenure_opts = [
+                "임대차 운영 (대항력·선순위 제한권리 부재 요건)",
+                "자가·매입 운영 (건물·토지 소유권 확보)",
+            ]
+        else:
+            _tenure_opts = [
+                "임대차 운영 (일반 상가·건물 임차)",
+                "자가·매입 운영 (건물·토지 소유권 확보)",
+            ]
+        property_tenure = st.selectbox(
+            "부동산 권원 형태",
+            _tenure_opts,
+            key=f"sim_property_tenure_{facility_type}",
+            label_visibility="collapsed",
+        )
+        if facility_type == "요양원":
+            st.caption("※ 노인복지법 시행규칙 [별표 4] 제2호: 일반 10인 이상 요양원은 토지·건물 소유권 확보 및 제한물권 말소 필수 / 법인 간 특례 임차만 예외 허용")
+        elif facility_type == "노인요양공동생활가정":
+            st.caption("※ 노인복지법 시행규칙 제20조·[별표 4] 제2호 나목: 9인 이하 공동생활가정은 선순위 제한물권 말소·대항력 확보 시 임대차 운영 가능")
+
+        is_owned_property = property_tenure.startswith("자가·매입")
+        if is_owned_property:
+            _def_eq_man = 100000 if facility_type == "요양원" else (30000 if facility_type in ("노인요양공동생활가정", "주간보호") else 5000)
+            _def_ln_man = 80000 if facility_type == "요양원" else (20000 if facility_type in ("노인요양공동생활가정", "주간보호") else 0)
+            _eq_man = st.number_input("매입·인수 자기자본 (만원)", min_value=0, value=_def_eq_man, step=5000, key=f"sim_prop_eq_{facility_type}")
+            _ln_man = st.number_input("시설 담보대출 원금 (만원)", min_value=0, value=_def_ln_man, step=5000, key=f"sim_prop_ln_{facility_type}")
+            _ln_rate = st.number_input("담보대출 연 이자율 (%)", min_value=0.0, max_value=20.0, value=4.5, step=0.1, format="%.1f", key=f"sim_prop_rate_{facility_type}")
+            _eq_won = int(_eq_man) * 10000
+            _ln_won = int(_ln_man) * 10000
+            fixed_rent = int(round(_ln_won * (_ln_rate / 100.0) / 12.0))
+            st.markdown(
+                f'<div class="sidebar-amt">월 담보대출 이자: {fixed_rent:,} 원<br>'
+                f'<span style="font-size:11px; color:#94A3B8;">총 매입가 {(_eq_man + _ln_man):,}만원 (임대료 0원)</span></div>',
+                unsafe_allow_html=True,
+            )
+            property_info = {
+                "tenure": property_tenure, "is_owned": True,
+                "equity": _eq_won, "loan": _ln_won, "loan_rate": _ln_rate,
+                "rent_label": "시설 담보대출 이자 (금융비용)",
+            }
+        else:
+            fixed_rent = st.number_input("월 임대료 / 금융비용 (원)", min_value=0, value=dcfg["rent"], step=500000, key=f"sim_rent_{facility_type}")
+            st.markdown(f'<div class="sidebar-amt">{fixed_rent:,} 원</div>', unsafe_allow_html=True)
+            property_info = {
+                "tenure": property_tenure, "is_owned": False,
+                "equity": 0, "loan": 0, "loan_rate": 0.0,
+                "rent_label": "임대료 및 금융비용",
+            }
         fixed_util = st.number_input("공과금 / 세탁외주 / 차량 (원)", min_value=0, value=dcfg["util"], step=100000, key=f"sim_util_{facility_type}")
         st.markdown(f'<div class="sidebar-amt">{fixed_util:,} 원</div>', unsafe_allow_html=True)
         fixed_safety_cost = st.number_input("배상책임보험 · 소방안전점검비 (원)", min_value=0, value=dcfg["safety"], step=50000, key=f"sim_safety_{facility_type}")
@@ -8777,6 +8892,15 @@ with tab1:
                 f'<div class="bonus-bar bonus-none">💼 대표자 월 총수령액 — 시설장 급여 제외 (기관 순수익 전액 반영): <b>{net_profit:,}원</b></div>',
                 unsafe_allow_html=True,
             )
+        if property_info.get("is_owned") and int(property_info.get("equity", 0)) > 0:
+            _eq_v = int(property_info["equity"])
+            _ann_v = int(net_profit) * 12
+            _roi_v = (_ann_v / _eq_v) * 100.0
+            _pb_v = f"약 {(_eq_v / _ann_v):.1f}년" if _ann_v > 0 else "산출 불가"
+            st.markdown(
+                f'<div class="bonus-bar bonus-ok" style="margin-top:6px;">🏛️ 자가·매입 투자수익률(ROI) — 자기자본 {_eq_v//10000:,}만 원 · 대출 {int(property_info.get("loan",0))//10000:,}만 원 (월 이자 {fixed_rent:,}원): <b>연 {_roi_v:.1f}% (회수기간 {_pb_v})</b></div>',
+                unsafe_allow_html=True,
+            )
         direct_ratio_val = render_mandatory_labor_alert(
             direct_labor_cost,
             total_care_revenue,
@@ -8941,6 +9065,7 @@ with tab2:
             doctor_contract_cost=doctor_contract_cost,
             fixed_safety_cost=fixed_safety_cost,
             variable_caregiver_cost=variable_caregiver_cost,
+            property_info=property_info,
         )
         rep_form_name = "기본 수지분석 리포트"
     else:
@@ -8952,7 +9077,7 @@ with tab2:
             direct_labor_cost, direct_ratio_val, mandatory_ratio_pct, variable_caregiver_cost=variable_caregiver_cost,
             agency_info=report_agency_info, actual_staff=actual_staff, salaries=active_salaries, rates=report_rates,
             custom_memo=tab2_custom_memo, facility_grade_summary=facility_grade_sim, home_grade_summary=home_grade_sim,
-            doctor_contract_cost=doctor_contract_cost, fixed_safety_cost=fixed_safety_cost,
+            doctor_contract_cost=doctor_contract_cost, fixed_safety_cost=fixed_safety_cost, property_info=property_info,
         )
         rep_form_name = "창업·인수 타당성 검토 제안서"
     with c3:
