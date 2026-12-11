@@ -13,14 +13,25 @@ from decimal import Decimal, ROUND_HALF_UP, ROUND_DOWN
 
 st.set_page_config(page_title="장기요양 기관 수익·인력 통합 관리", page_icon="🏥", layout="wide")
 
-# 모바일 A4 미리보기 공통 확대·축소 컨트롤 바 & 2손가락 핀치 줌 스크립트 (768px 이하 전용)
+# 전 양식 미리보기 공통 확대·축소(Zoom) 컨트롤 바 (60%~160%, 10% 단위, PC+모바일 공통 · 인쇄 시 100% 고정)
 A4_MOBILE_ZOOM_BAR_HTML = (
-    '<div class="mobile-zoom-bar no-print">'
+    '<style>'
+    '.a4-zoom-bar { display: flex !important; justify-content: flex-end; align-items: center; gap: 6px; max-width: 210mm; margin: 0 auto 8px auto; padding: 6px 10px; background: linear-gradient(135deg, #0F172A 0%, #172033 100%); border: 1px solid rgba(52, 211, 153, 0.35); border-radius: 9px; box-shadow: 0 3px 10px rgba(2,6,23,0.22); }'
+    '.a4-zoom-bar .az-lbl { margin-right: auto; font-size: 11.5px; font-weight: 700; color: #94A3B8; white-space: nowrap; }'
+    '.a4-zoom-bar .mz-btn { background: #1E293B; color: #F8FAFC; border: 1px solid #475569; border-radius: 7px; padding: 5px 12px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; transition: all 0.15s ease; }'
+    '.a4-zoom-bar .mz-btn:hover { background: #334155; border-color: #6EE7B7; }'
+    '.a4-zoom-bar .mz-reset { background: #0F3D3E; border-color: #10B981; color: #A7F3D0; min-width: 66px; text-align: center; }'
+    '.a4-preview-wrapper { overflow-x: auto !important; max-width: 100% !important; -webkit-overflow-scrolling: touch; }'
+    '@media screen and (max-width: 768px) { .a4-zoom-bar { justify-content: center; position: sticky; top: 0; z-index: 999; } .a4-zoom-bar .az-lbl { display: none; } .a4-zoom-bar .mz-btn { flex: 1; padding: 7px 6px; } }'
+    '@media print { .a4-zoom-bar, .mobile-zoom-bar, .mobile-zoom-hint { display: none !important; } .a4-preview-wrapper, .a4-zoom-stage, .a4-sheet { zoom: 100% !important; transform: none !important; width: 100% !important; margin-bottom: 0 !important; overflow: visible !important; } }'
+    '</style>'
+    '<div class="a4-zoom-bar mobile-zoom-bar no-print">'
+    '<span class="az-lbl">🔎 화면 배율 조절 (60% ~ 160% · 인쇄 시 100% 자동 고정)</span>'
     '<button type="button" class="mz-btn" data-mz="out">🔍- 축소</button>'
-    '<button type="button" class="mz-btn mz-reset" data-mz="reset">100% (초기화)</button>'
+    '<button type="button" class="mz-btn mz-reset" data-mz="reset">100%</button>'
     '<button type="button" class="mz-btn" data-mz="in">🔍+ 확대</button>'
     '</div>'
-    '<div class="mobile-zoom-hint no-print">📱 두 손가락으로 확대·축소하거나 상단 버튼으로 글씨 크기를 조절한 뒤 한 손가락으로 밀어 확인하세요.</div>'
+    '<div class="mobile-zoom-hint no-print">📱 두 손가락으로 확대·축소하거나 상단 버튼으로 글씨 크기를 조절한 뒤 좌우로 밀어 확인하세요.</div>'
 )
 
 A4_MOBILE_ZOOM_SCRIPT = """
@@ -28,17 +39,18 @@ A4_MOBILE_ZOOM_SCRIPT = """
 (function() {
     if (window.__a4PinchZoomReady) return;
     window.__a4PinchZoomReady = true;
-    var MIN_S = 0.6, MAX_S = 2.5, STEP = 0.15;
+    var MIN_S = 0.6, MAX_S = 1.6, STEP = 0.1;
     var curScale = 1.0, startDist = 0, startScale = 1.0, pinching = false;
     var wrap = document.querySelector('.a4-preview-wrapper');
     var stage = document.querySelector('.a4-zoom-stage') || document.querySelector('.a4-sheet');
-    var resetBtn = document.querySelector('.mobile-zoom-bar [data-mz="reset"]');
+    var resetBtn = document.querySelector('.a4-zoom-bar [data-mz="reset"]') || document.querySelector('.mobile-zoom-bar [data-mz="reset"]');
 
     function clamp(v) { return Math.min(MAX_S, Math.max(MIN_S, Math.round(v * 100) / 100)); }
     function applyZoom(nextS) {
         curScale = clamp(nextS);
         if (stage) {
-            if (Math.abs(curScale - 1.0) < 0.01) {
+            if (Math.abs(curScale - 1.0) < 0.005) {
+                stage.style.zoom = '';
                 stage.style.transform = '';
                 stage.style.transformOrigin = 'top left';
                 stage.style.width = '';
@@ -52,15 +64,16 @@ A4_MOBILE_ZOOM_SCRIPT = """
             }
         }
         if (wrap) {
-            wrap.style.overflow = 'auto';
+            wrap.style.overflowX = 'auto';
+            wrap.style.maxWidth = '100%';
             wrap.style.webkitOverflowScrolling = 'touch';
         }
         if (resetBtn) {
-            resetBtn.textContent = Math.round(curScale * 100) + '% (초기화)';
+            resetBtn.textContent = Math.round(curScale * 100) + '%';
         }
     }
 
-    document.querySelectorAll('.mobile-zoom-bar [data-mz]').forEach(function(btn) {
+    document.querySelectorAll('.a4-zoom-bar [data-mz], .mobile-zoom-bar [data-mz]').forEach(function(btn) {
         btn.addEventListener('click', function() {
             var act = btn.getAttribute('data-mz');
             if (act === 'in') applyZoom(curScale + STEP);
@@ -98,6 +111,7 @@ A4_MOBILE_ZOOM_SCRIPT = """
 
     window.addEventListener('beforeprint', function() {
         if (stage) {
+            stage.style.zoom = '100%';
             stage.style.transform = '';
             stage.style.width = '';
             stage.style.marginBottom = '';
@@ -7332,12 +7346,100 @@ def render_forms_center_tab(
                     st.success(f"🗑️ [{picked_row['문서번호']}] 삭제 완료")
                     st.rerun()
 
+def _fmt_saved_ts(raw_ts):
+    """'2026-12-10T18:54:58.000Z' 또는 '2026-12-10 18:54:58' 형식을 '2026-12-10 18:54'로 정돈."""
+    s = str(raw_ts or "").strip()
+    if not s:
+        return "-"
+    m = re.match(r"^(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2})", s)
+    if m:
+        return f"{m.group(1)} {m.group(2)}"
+    return s[:16]
+
+
+@st.dialog("🏢 저장된 기관 · 거래처 선택", width="large")
+def show_saved_clients_dialog(saved_clients_registry, gsheets_connected):
+    st.markdown(
+        "<div style='font-size:13px; color:#94A3B8; margin-bottom:10px;'>"
+        "구글 시트에 저장된 전체 거래처(기관) 목록에서 검색·필터링한 뒤 <b>[✅ 이 기관 불러오기]</b>를 눌러 즉시 작업 화면에 불러올 수 있습니다.</div>",
+        unsafe_allow_html=True,
+    )
+    items = sorted(
+        list((saved_clients_registry or {}).values()),
+        key=lambda x: (str(x.get("기관명", "")), str(x.get("기관유형", ""))),
+    )
+    if not items:
+        st.info("아직 저장된 기관(거래처)이 없습니다. 사이드바에서 기관 정보를 입력하고 [💾 현재 거래처 정보 저장/수정]을 눌러 등록해 보세요.")
+        return
+
+    TYPE_FILTER_MAP = {
+        "전체": None,
+        "노인요양공동생활가정": "노인요양공동생활가정",
+        "노인요양시설 (요양원)": "요양원",
+        "주·야간보호": "주간보호",
+        "방문요양": "방문요양",
+    }
+    fc1, fc2 = st.columns([0.62, 0.38])
+    with fc1:
+        kw = st.text_input("기관명 · 대표자 · 소재지 검색", placeholder="예: 사랑이 넘치는 요양원, 남양주시...", key="dlg_client_kw").strip()
+    with fc2:
+        sel_ft_lbl = st.selectbox("기관유형 필터", list(TYPE_FILTER_MAP.keys()), key="dlg_client_ftype")
+    target_ft = TYPE_FILTER_MAP.get(sel_ft_lbl)
+
+    filtered = []
+    for it in items:
+        if target_ft and str(it.get("기관유형", "")) != target_ft:
+            continue
+        if kw:
+            hay = " ".join(str(it.get(k, "") or "") for k in ("기관명", "기관유형", "기관기호", "시설장성명", "기관전화", "기관주소")).lower()
+            if kw.lower() not in hay:
+                continue
+        filtered.append(it)
+
+    st.caption(f"총 {len(filtered)}개 기관 조회됨 (전체 등록 {len(items)}건)")
+    if not filtered:
+        st.warning("검색 조건에 맞는 저장된 기관이 없습니다.")
+        return
+
+    for idx_c, info in enumerate(filtered):
+        oname = str(info.get("기관명", "") or "")
+        ftype = str(info.get("기관유형", "") or "")
+        ocode = format_ltc_org_code(info.get("기관기호", "")) or "-"
+        orep = str(info.get("시설장성명", "") or "").strip() or "-"
+        otel = format_korean_phone(info.get("기관전화", "")) or "-"
+        oaddr = str(info.get("기관주소", "") or "").strip() or "-"
+        pid = str(info.get("profile_id", "") or "").strip()
+
+        with st.container(border=True):
+            rc1, rc2, rc3 = st.columns([0.62, 0.24, 0.14], vertical_alignment="center")
+            with rc1:
+                card_html = (
+                    "<div style='line-height:1.5;'>"
+                    f"<span style='font-size:15px; font-weight:800; color:#F8FAFC;'>🏥 {html.escape(oname)}</span>"
+                    f"<span style='margin-left:8px; font-size:11.5px; font-weight:700; color:#A7F3D0; background:rgba(16,185,129,0.16); border:1px solid rgba(52,211,153,0.4); border-radius:999px; padding:2px 8px;'>{html.escape(ftype)}</span>"
+                    f"<div style='font-size:12.2px; color:#CBD5E1; margin-top:4px;'>"
+                    f"<b>기관기호:</b> {html.escape(ocode)} &nbsp;·&nbsp; <b>대표자:</b> {html.escape(orep)} &nbsp;·&nbsp; <b>전화:</b> {html.escape(otel)}"
+                    "</div>"
+                    f"<div style='font-size:11.8px; color:#94A3B8; margin-top:2px;'>📍 {html.escape(oaddr)}</div>"
+                    "</div>"
+                )
+                st.markdown(card_html, unsafe_allow_html=True)
+            with rc2:
+                if st.button("✅ 이 기관 불러오기", key=f"dlg_client_load_{idx_c}_{oname}_{ftype}", type="primary", use_container_width=True):
+                    st.session_state["_pending_load_client_info"] = dict(info)
+                    st.rerun()
+            with rc3:
+                if st.button("🗑️ 삭제", key=f"dlg_client_del_{idx_c}_{oname}_{ftype}", use_container_width=True, disabled=(not bool(pid))):
+                    delete_form_record(gsheets_connected, pid)
+                    st.session_state["org_profile_flash"] = f"🗑️ [{oname} · {ftype}] 저장된 기관 프로필이 삭제되었습니다."
+                    st.rerun()
+
+
 @st.dialog("📂 구글 시트 영구 저장 문서함", width="large")
 def show_saved_docs_archive_dialog(gsheets_connected, agency_info, facility_type, is_admin_user=False):
     st.markdown(
         "<div style='font-size:13px; color:#94A3B8; margin-bottom:10px;'>"
-        "구글 시트에 영구 저장된 수지분석 리포트·지출품의서·근로계약서 등 공식 문서를 기관별·종류별로 검색하고 "
-        "저장 당시 양식 그대로 복원·A4 인쇄하거나 삭제할 수 있습니다.</div>",
+        "표 좌측 체크박스(☑)로 문서를 바로 선택한 뒤 <b>팝업 내 미리보기·인쇄</b>, <b>작업 화면 복원</b>, 또는 <b>단일·다중 삭제</b>를 실행하세요.</div>",
         unsafe_allow_html=True,
     )
     if is_admin_user:
@@ -7381,56 +7483,117 @@ def show_saved_docs_archive_dialog(gsheets_connected, agency_info, facility_type
         st.warning("검색 조건에 해당하는 저장 문서가 없습니다.")
         return
 
-    st.caption(f"총 {len(vdf)}건의 영구 저장 문서가 조회되었습니다.")
-    st.dataframe(
-        vdf[["문서번호", "저장일시", "기관명", "기관유형", "서식종류", "대상자/제목", "주요금액요약"]],
+    vdf = vdf.reset_index(drop=True)
+    vdf["저장일시_표시"] = vdf["저장일시"].apply(_fmt_saved_ts)
+    st.caption(f"총 {len(vdf)}건의 영구 저장 문서가 조회되었습니다. (표 좌측 '선택' 체크박스로 선택)")
+
+    editor_df = pd.DataFrame({
+        "선택": [False] * len(vdf),
+        "문서번호": vdf["문서번호"].astype(str),
+        "저장일시": vdf["저장일시_표시"].astype(str),
+        "기관명": vdf["기관명"].astype(str),
+        "기관유형": vdf["기관유형"].astype(str),
+        "서식종류": vdf["서식종류"].astype(str),
+        "대상자/제목": vdf["대상자/제목"].astype(str),
+        "주요금액요약": vdf["주요금액요약"].astype(str),
+    })
+    edited_df = st.data_editor(
+        editor_df,
+        column_config={
+            "선택": st.column_config.CheckboxColumn("선택", help="미리보기·복원·삭제할 문서를 체크하세요", default=False, width="small"),
+        },
+        disabled=["문서번호", "저장일시", "기관명", "기관유형", "서식종류", "대상자/제목", "주요금액요약"],
         hide_index=True,
         use_container_width=True,
+        key="dlg_arch_checkbox_editor",
     )
 
-    doc_labels = [
-        f"{r['문서번호']} · [{r['기관명']}] {r['서식종류']} — {r['대상자/제목']} ({r['저장일시']})"
-        for _, r in vdf.iterrows()
-    ]
-    picked_lbl = st.selectbox("열람 / A4 인쇄 / 삭제할 문서 선택", doc_labels, key="dlg_arch_pick_doc")
-    picked_row = vdf.iloc[doc_labels.index(picked_lbl)]
-    picked_doc_no = str(picked_row.get("문서번호", ""))
+    checked_indices = edited_df.index[edited_df["선택"] == True].tolist()
+    n_checked = len(checked_indices)
 
-    b1, b2 = st.columns([0.72, 0.28])
+    b1, b2, b3 = st.columns([0.38, 0.36, 0.26])
     with b1:
-        is_preview_on = (st.session_state.get("dlg_arch_preview_doc_no") == picked_doc_no)
         if st.button(
-            "↩️ 미리보기 닫기" if is_preview_on else "📄 선택 문서 복원 · A4 미리보기/인쇄",
+            "👁️ 팝업 내 미리보기 · 즉시 인쇄",
             key="dlg_arch_btn_preview",
             type="primary",
             use_container_width=True,
+            disabled=(n_checked != 1),
         ):
-            st.session_state["dlg_arch_preview_doc_no"] = None if is_preview_on else picked_doc_no
+            picked_row = vdf.iloc[checked_indices[0]]
+            st.session_state["dlg_arch_preview_doc_no"] = str(picked_row.get("문서번호", ""))
             st.rerun()
     with b2:
-        if st.button("🗑️ 선택 문서 삭제", key="dlg_arch_btn_delete", use_container_width=True):
-            delete_form_record(gsheets_connected, picked_row.get("ID") or picked_doc_no)
-            if st.session_state.get("dlg_arch_preview_doc_no") == picked_doc_no:
-                st.session_state["dlg_arch_preview_doc_no"] = None
-            st.success(f"🗑️ [{picked_doc_no}] 영구 삭제 완료")
+        if st.button(
+            "🔄 작업 화면으로 불러오기 (수정용 복원)",
+            key="dlg_arch_btn_restore",
+            use_container_width=True,
+            disabled=(n_checked != 1),
+        ):
+            picked_row = vdf.iloc[checked_indices[0]]
+            r_org = str(picked_row.get("기관명", "") or "").strip()
+            r_ft = str(picked_row.get("기관유형", "") or "").strip()
+            try:
+                parsed_meta = json.loads(str(picked_row.get("상세JSON데이터") or "")).get("meta", {})
+            except Exception:
+                parsed_meta = {}
+            if isinstance(parsed_meta, dict):
+                r_org = str(parsed_meta.get("facility_name") or r_org).strip()
+                r_ft = str(parsed_meta.get("facility_type") or r_ft).strip()
+            st.session_state["_pending_restore_doc_ctx"] = {
+                "doc_no": str(picked_row.get("문서번호", "")),
+                "form_type": str(picked_row.get("서식종류", "")),
+                "org_name": r_org,
+                "facility_type": r_ft,
+                "saved_at": str(picked_row.get("저장일시_표시", "")),
+            }
+            st.session_state["dlg_arch_preview_doc_no"] = None
+            st.rerun()
+    with b3:
+        if st.button(
+            f"🗑️ 선택 문서 삭제 ({n_checked}건)" if n_checked > 0 else "🗑️ 선택 문서 삭제",
+            key="dlg_arch_btn_delete",
+            use_container_width=True,
+            disabled=(n_checked == 0),
+        ):
+            del_cnt = 0
+            for ci in checked_indices:
+                row_d = vdf.iloc[ci]
+                delete_form_record(gsheets_connected, row_d.get("ID") or row_d.get("문서번호"))
+                del_cnt += 1
+            st.session_state["dlg_arch_preview_doc_no"] = None
+            st.success(f"🗑️ 선택한 {del_cnt}건의 문서를 영구 삭제했습니다.")
             st.rerun()
 
-    if st.session_state.get("dlg_arch_preview_doc_no") == picked_doc_no:
-        try:
-            parsed = json.loads(str(picked_row.get("상세JSON데이터") or ""))
-            saved_html = parsed.get("html", "") if isinstance(parsed, dict) else ""
-        except Exception:
-            saved_html = ""
-        if saved_html:
-            st.markdown(
-                f"<div style='font-size:12.5px; color:#A7F3D0; margin:6px 0 8px 0;'>"
-                f"✅ <b>{html.escape(picked_doc_no)}</b> · {html.escape(str(picked_row.get('서식종류', '')))} "
-                f"({html.escape(str(picked_row.get('저장일시', '')))}) 복원 완료 — 아래 양식 상단 버튼으로 즉시 A4 인쇄할 수 있습니다.</div>",
-                unsafe_allow_html=True,
-            )
-            components.html(saved_html, height=760, scrolling=True)
-        else:
-            st.warning("이 기록에는 복원 가능한 저장 HTML 서식이 포함되어 있지 않습니다.")
+    if n_checked > 1:
+        st.caption("※ 미리보기와 작업 화면 복원은 1건만 선택했을 때 활성화됩니다. 다중 선택 시 일괄 삭제가 가능합니다.")
+
+    prev_doc_no = st.session_state.get("dlg_arch_preview_doc_no")
+    if prev_doc_no:
+        matched_rows = vdf[vdf["문서번호"].astype(str) == str(prev_doc_no)]
+        if not matched_rows.empty:
+            p_row = matched_rows.iloc[0]
+            try:
+                parsed = json.loads(str(p_row.get("상세JSON데이터") or ""))
+                saved_html = parsed.get("html", "") if isinstance(parsed, dict) else ""
+            except Exception:
+                saved_html = ""
+            if saved_html:
+                ph1, ph2 = st.columns([0.82, 0.18], vertical_alignment="center")
+                with ph1:
+                    st.markdown(
+                        f"<div style='font-size:12.5px; color:#A7F3D0; margin:4px 0;'>"
+                        f"✅ <b>{html.escape(str(prev_doc_no))}</b> · {html.escape(str(p_row.get('서식종류', '')))} "
+                        f"({html.escape(str(p_row.get('저장일시_표시', '')))}) — 아래 양식 상단 <b>[🖨️ A4 공식 문서 즉시 인쇄]</b> 버튼으로 바로 출력하세요.</div>",
+                        unsafe_allow_html=True,
+                    )
+                with ph2:
+                    if st.button("↩️ 미리보기 닫기", key="dlg_arch_close_preview", use_container_width=True):
+                        st.session_state["dlg_arch_preview_doc_no"] = None
+                        st.rerun()
+                components.html(saved_html, height=760, scrolling=True)
+            else:
+                st.warning("이 기록에는 복원 가능한 저장 HTML 서식이 포함되어 있지 않습니다.")
 
 
 # 0. 첫 화면 기관 인증 게이트 (미인증 시 로그인 화면만 표시하고 중단)
@@ -7716,44 +7879,86 @@ def _fmt_org_phone_state(state_key):
     st.session_state[state_key] = format_korean_phone(st.session_state.get(state_key, ""))
 
 
-# 저장/불러오기 버튼 클릭 후 위젯 재생성 전 안전하게 상태 반영 (StreamlitWidgetAlreadyInstantiatedError 방지)
-_pend_load_lbl = st.session_state.pop("_pending_load_client_label", None)
-if _pend_load_lbl:
-    _apply_saved_client_selection(_pend_load_lbl)
-    st.session_state["sidebar_saved_client_pick"] = str(_pend_load_lbl)
-    facility_type = st.session_state.get("sidebar_facility_type", facility_type)
+# 저장/불러오기/신규초기화/문서복원 버튼 클릭 후 위젯 재생성 전 안전하게 상태 반영 (StreamlitWidgetAlreadyInstantiatedError 방지)
+_pend_load_info = st.session_state.pop("_pending_load_client_info", None)
+if isinstance(_pend_load_info, dict) and _pend_load_info.get("기관명"):
+    _lft = str(_pend_load_info.get("기관유형") or facility_type)
+    if _lft in ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"]:
+        st.session_state["sidebar_facility_type"] = _lft
+        facility_type = _lft
+    st.session_state[f"org_name_{facility_type}"] = str(_pend_load_info.get("기관명", "")).strip()
+    st.session_state[f"org_code_{facility_type}"] = format_ltc_org_code(_pend_load_info.get("기관기호", ""))
+    st.session_state[f"org_rep_{facility_type}"] = str(_pend_load_info.get("시설장성명") or "").strip() or "홍대표"
+    st.session_state[f"org_tel_{facility_type}"] = format_korean_phone(_pend_load_info.get("기관전화") or "") or "031-000-0000"
+    st.session_state[f"org_fax_{facility_type}"] = format_korean_phone(_pend_load_info.get("기관팩스") or "")
+    st.session_state[f"org_addr_{facility_type}"] = str(_pend_load_info.get("기관주소") or "").strip() or "경기도 성남시 분당구 판교로 123"
+    st.session_state["active_client_profile_id"] = str(_pend_load_info.get("profile_id", ""))
+    st.session_state["active_client_profile_doc_no"] = str(_pend_load_info.get("doc_no", ""))
+    st.session_state["org_profile_flash"] = f"✅ [{_pend_load_info['기관명']} · {facility_type}] 기관 정보를 불러왔습니다."
+
+_pend_restore_doc = st.session_state.pop("_pending_restore_doc_ctx", None)
+if isinstance(_pend_restore_doc, dict) and _pend_restore_doc.get("doc_no"):
+    _rft = str(_pend_restore_doc.get("facility_type") or facility_type)
+    if _rft in ["노인요양공동생활가정", "요양원", "주간보호", "방문요양"]:
+        st.session_state["sidebar_facility_type"] = _rft
+        facility_type = _rft
+    if _pend_restore_doc.get("org_name"):
+        st.session_state[f"org_name_{facility_type}"] = str(_pend_restore_doc["org_name"]).strip()
+    st.session_state["org_profile_flash"] = (
+        f"🔄 [{_pend_restore_doc['doc_no']}] {_pend_restore_doc.get('org_name', '')} "
+        f"({_pend_restore_doc.get('form_type', '')}) 작업 화면 복원 완료"
+    )
+
+_pend_new_reset = st.session_state.pop("_pending_new_client_reset", None)
+if _pend_new_reset:
+    _rft = str(_pend_new_reset)
+    st.session_state[f"org_name_{_rft}"] = ""
+    st.session_state[f"org_code_{_rft}"] = ""
+    st.session_state[f"org_rep_{_rft}"] = ""
+    st.session_state[f"org_tel_{_rft}"] = ""
+    st.session_state[f"org_fax_{_rft}"] = ""
+    st.session_state[f"org_addr_{_rft}"] = ""
+    st.session_state["active_client_profile_id"] = ""
+    st.session_state["active_client_profile_doc_no"] = ""
+    st.session_state["org_profile_flash"] = "✍️ 신규 기관 직접 입력 모드로 초기화되었습니다. 정보를 입력한 뒤 저장하세요."
+
 _pend_org_upd = st.session_state.pop("_pending_org_name_update", None)
 if isinstance(_pend_org_upd, (tuple, list)) and len(_pend_org_upd) == 2:
     _p_ft, _p_nm = _pend_org_upd
     st.session_state[f"org_name_{_p_ft}"] = str(_p_nm)
-_pend_pick = st.session_state.pop("_pending_client_pick", None)
-if _pend_pick:
-    st.session_state["sidebar_saved_client_pick"] = str(_pend_pick)
+
+st.sidebar.markdown(
+    "<style>"
+    ".st-key-btn_sb_new_direct_input button { border-radius: 999px !important; background: linear-gradient(145deg,#1E293B,#0F172A) !important; border: 1px solid rgba(245,208,138,0.55) !important; padding: 6px 8px !important; min-height: 38px !important; }"
+    ".st-key-btn_sb_new_direct_input button p { font-size: 11.8px !important; font-weight: 700 !important; color: #F5D08A !important; line-height: 1.25 !important; }"
+    ".st-key-btn_sb_open_saved_clients button { border-radius: 999px !important; background: linear-gradient(135deg,rgba(15,61,62,0.92),rgba(14,116,144,0.75)) !important; border: 1px solid rgba(52,211,153,0.65) !important; padding: 6px 8px !important; min-height: 38px !important; box-shadow: 0 3px 10px rgba(16,185,129,0.22) !important; }"
+    ".st-key-btn_sb_open_saved_clients button p { font-size: 11.8px !important; font-weight: 700 !important; color: #ECFDF5 !important; line-height: 1.25 !important; }"
+    "</style>",
+    unsafe_allow_html=True,
+)
 
 with st.sidebar.expander("🏢 기관 정보 · 거래처 선택", expanded=bool(st.session_state.get("org_profile_flash"))):
-    if is_admin_user or (is_demo_user and saved_clients_registry):
-        saved_client_opts = ["➕ 신규 거래처 직접 입력"] + [
-            f"{oname} · {ftype}" for (oname, ftype) in sorted(saved_clients_registry.keys())
-        ]
-        if st.session_state.get("sidebar_saved_client_pick") not in saved_client_opts:
-            st.session_state["sidebar_saved_client_pick"] = saved_client_opts[0]
-        _picked_client_lbl = st.selectbox(
-            "📂 저장된 거래처 불러오기",
-            saved_client_opts,
-            key="sidebar_saved_client_pick",
-            on_change=_on_select_saved_client,
+    if is_admin_user or is_demo_user:
+        _saved_cnt = len(saved_clients_registry)
+        _mb1, _mb2 = st.columns(2, gap="small")
+        with _mb1:
+            if st.button("✍️ 신규 직접 입력", key="btn_sb_new_direct_input", use_container_width=True):
+                st.session_state["_pending_new_client_reset"] = facility_type
+                st.rerun()
+        with _mb2:
+            if st.button(f"🏢 저장된 기관 ({_saved_cnt})", key="btn_sb_open_saved_clients", use_container_width=True):
+                show_saved_clients_dialog(saved_clients_registry, gsheets_connected)
+
+        _cur_preview_nm = str(st.session_state.get(f"org_name_{facility_type}", f"행복 {facility_type}") or "").strip() or f"행복 {facility_type}"
+        st.markdown(
+            "<div style='margin:6px 0 8px 0; padding:7px 10px; border-radius:10px; "
+            "background:rgba(15,23,42,0.72); border:1px solid rgba(52,211,153,0.34); font-size:11.8px; color:#E2E8F0; line-height:1.4;'>"
+            f"<span style='color:#6EE7B7; font-weight:700;'>● 현재 활성 기관:</span> <b>{html.escape(_cur_preview_nm)}</b> · <span style='color:#93C5FD;'>{html.escape(facility_type)}</span>"
+            "</div>",
+            unsafe_allow_html=True,
         )
-        if st.button(
-            "📥 선택한 거래처 불러오기",
-            key="btn_load_saved_client_explicit",
-            use_container_width=True,
-            disabled=(_picked_client_lbl == "➕ 신규 거래처 직접 입력"),
-        ):
-            st.session_state["_pending_load_client_label"] = _picked_client_lbl
-            st.rerun()
-        st.caption("※ 기관명 + 기관유형 조합으로 거래처별 완전 분리 저장됩니다.")
         st.session_state.setdefault(f"org_name_{facility_type}", f"행복 {facility_type}")
-        org_name = st.text_input("기관명", key=f"org_name_{facility_type}")
+        org_name = st.text_input("기관명", placeholder="신규 기관명 입력 (예: 사랑이 넘치는 요양원)", key=f"org_name_{facility_type}")
     elif is_client_user:
         st.caption("※ 인증된 전용 기관으로 고정 연결되어 본인 기관 데이터만 안전하게 관리됩니다.")
         org_name = st.text_input("기관명 (인증 고정)", value=auth_state.get("name", f"행복 {facility_type}"), key=f"org_name_locked_{facility_type}", disabled=True)
