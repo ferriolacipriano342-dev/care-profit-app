@@ -936,9 +936,16 @@ def generate_next_id(df, id_col, prefix):
     return f"{year_prefix}{next_num:03d}"
 
 DEFAULT_SALARIES = {
-    "시설장": 3500000, "사무국장": 3200000, "사회복지사": 2500000,
-    "간호(조무)사": 2500000, "간호/물리치료사": 2500000, "물리치료사": 2500000,
-    "요양보호사": 2300000, "영양사": 2500000, "조리원": 2200000, "기타 실무 인력": 2300000,
+    "시설장": 3800000, "사무국장": 3000000, "사회복지사": 2800000,
+    "간호(조무)사": 2800000, "간호/물리치료사": 2800000, "물리치료사": 2900000,
+    "요양보호사": 2550000, "영양사": 2800000, "조리원": 2400000, "기타 실무 인력": 2550000,
+}
+
+FACILITY_DIRECTOR_SALARIES = {
+    "노인요양공동생활가정": 3200000,
+    "요양원": 3800000,
+    "주간보호": 3500000,
+    "방문요양": 3200000,
 }
 
 CLOSING_COLUMNS = [
@@ -950,16 +957,16 @@ CLOSING_COLUMNS = [
 
 def get_sample_data():
     df_fees = pd.DataFrame([
-        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "1등급", "service_unit": "1일", "unit_fee": 88000, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "2등급", "service_unit": "1일", "unit_fee": 81500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "3등급", "service_unit": "1일", "unit_fee": 75500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "4등급", "service_unit": "1일", "unit_fee": 75500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "5등급", "service_unit": "1일", "unit_fee": 75500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "요양원", "grade": "1등급", "service_unit": "1일", "unit_fee": 91000, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "요양원", "grade": "2등급", "service_unit": "1일", "unit_fee": 84500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "요양원", "grade": "3등급", "service_unit": "1일", "unit_fee": 78500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "요양원", "grade": "4등급", "service_unit": "1일", "unit_fee": 78500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
-        {"year": 2026, "facility_type": "요양원", "grade": "5등급", "service_unit": "1일", "unit_fee": 78500, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "1등급", "service_unit": "1일", "unit_fee": 83460, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "2등급", "service_unit": "1일", "unit_fee": 77420, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "3등급", "service_unit": "1일", "unit_fee": 73120, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "4등급", "service_unit": "1일", "unit_fee": 73120, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "노인요양공동생활가정", "grade": "5등급", "service_unit": "1일", "unit_fee": 73120, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "1등급", "service_unit": "1일", "unit_fee": 93070, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "2등급", "service_unit": "1일", "unit_fee": 86340, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "3등급", "service_unit": "1일", "unit_fee": 81540, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "4등급", "service_unit": "1일", "unit_fee": 81540, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
+        {"year": 2026, "facility_type": "요양원", "grade": "5등급", "service_unit": "1일", "unit_fee": 81540, "nhis_rate": 0.80, "meal_fee": 12000, "snack_fee": 3000},
         {"year": 2026, "facility_type": "주간보호", "grade": "1등급", "service_unit": "8~10시간", "unit_fee": 68000, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
         {"year": 2026, "facility_type": "주간보호", "grade": "2등급", "service_unit": "8~10시간", "unit_fee": 63000, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
         {"year": 2026, "facility_type": "주간보호", "grade": "3등급", "service_unit": "8~10시간", "unit_fee": 58000, "nhis_rate": 0.85, "meal_fee": 5000, "snack_fee": 2000},
@@ -1109,7 +1116,7 @@ def show_user_guide_faq_dialog():
         )
     with st.expander("Q2. 법정 인건비 의무비율과 '기타전출금' 경고는 어떻게 해석하나요?"):
         st.markdown(
-            "- 보건복지부 고시에 따라 장기요양급여비용 대비 직접인건비 지출비율(노인요양공동생활가정 64.9%, 요양원 60.5%, 주간보호 47.4%, 방문요양 86.6% 등)을 충족해야 합니다.\n"
+            "- 보건복지부 고시에 따라 장기요양급여비용 대비 직접인건비 지출비율(노인요양공동생활가정 64.9%, 요양원 62.6%, 주간보호 49.4%, 방문요양 86.6% 등)을 충족해야 합니다.\n"
             "- 의무비율이 **미달**인 상태에서 기타전출금을 집행하면 지자체 지도점검 시 행정처분 위험이 있으므로, 품의서 상단에 붉은색 주의 경고가 자동 표시됩니다.\n"
             "- 비급여 식재료비·후원금·퇴직적립금은 기타전출금 재원에서 반드시 제외하고, 운영위원회 사전 보고 후 회의록을 함께 보관하시기 바랍니다."
         )
@@ -1573,15 +1580,22 @@ DIRECT_SERVICE_ROLES = {
 }
 
 FACILITY_DEFAULT_GRADES = {
-    "노인요양공동생활가정": {"1등급": 1, "2등급": 2, "3등급": 3, "4등급": 2, "5등급": 1},
-    "요양원": {"1등급": 3, "2등급": 6, "3등급": 9, "4등급": 8, "5등급": 3},
+    "노인요양공동생활가정": {"1등급": 0, "2등급": 2, "3등급": 3, "4등급": 3, "5등급": 1},
+    "요양원": {"1등급": 2, "2등급": 4, "3등급": 9, "4등급": 9, "5등급": 3},
     "주간보호": {"1등급": 1, "2등급": 3, "3등급": 6, "4등급": 8, "5등급": 5, "인지지원등급": 2},
     "방문요양": {"1등급": 1, "2등급": 2, "3등급": 6, "4등급": 8, "5등급": 4, "인지지원등급": 1},
 }
 
+FACILITY_FULL_GRADES = {
+    "노인요양공동생활가정": {"1등급": 0, "2등급": 2, "3등급": 3, "4등급": 3, "5등급": 1},
+    "요양원": {"1등급": 2, "2등급": 5, "3등급": 10, "4등급": 9, "5등급": 3},
+    "주간보호": {"1등급": 1, "2등급": 3, "3등급": 7, "4등급": 9, "5등급": 5, "인지지원등급": 2},
+    "방문요양": {"1등급": 1, "2등급": 3, "3등급": 6, "4등급": 8, "5등급": 5, "인지지원등급": 1},
+}
+
 FACILITY_DEFAULT_UNIT_FEES = {
-    "노인요양공동생활가정": {"1등급": 88000, "2등급": 81500, "3등급": 75500, "4등급": 75500, "5등급": 75500},
-    "요양원": {"1등급": 91000, "2등급": 84500, "3등급": 78500, "4등급": 78500, "5등급": 78500},
+    "노인요양공동생활가정": {"1등급": 83460, "2등급": 77420, "3등급": 73120, "4등급": 73120, "5등급": 73120},
+    "요양원": {"1등급": 93070, "2등급": 86340, "3등급": 81540, "4등급": 81540, "5등급": 81540},
     "주간보호": {"1등급": 68000, "2등급": 63000, "3등급": 58000, "4등급": 55000, "5등급": 52000, "인지지원등급": 52000},
 }
 
@@ -1646,8 +1660,8 @@ def render_legal_accounting_guide(net_profit, director_gross_pay, owner_concurre
 MANDATORY_LABOR_RATIOS = {
     "방문요양": 86.6,
     "노인요양공동생활가정": 64.9,
-    "요양원": 60.4,
-    "주간보호": 47.4,
+    "요양원": 62.6,
+    "주간보호": 49.4,
 }
 
 AUDIT_COMMON_ITEMS = [
@@ -1816,7 +1830,7 @@ def render_mandatory_labor_alert(
             ),
             (
                 "요양원",
-                "요양원 · 노인요양시설 (의무비율 60.5%)",
+                "요양원 · 노인요양시설 (의무비율 62.6%)",
                 "• 야간·휴일 초과근로수당, 연차미사용수당, 종사자 복리후생성 수당(급식비·교통비 등 과세 급여성 수당) 적법 지급 및 추가인력 가산 직종(요양보호사·사회복지사·간호사 등) 배치 검토.",
             ),
             (
@@ -2630,16 +2644,43 @@ def _build_consult_memo_html(
     is_met = (direct_ratio >= mandatory_ratio_pct)
     if is_met:
         judge_html = f"<span style='color:#0B6E4F; font-weight:800;'>충족 (+{abs(diff_amt):,}원 여유)</span>"
-        opinion_txt = (
-            "현재 설정 단가 및 인력 기준 적용 시 법정 인건비 의무비율 <strong>충족</strong> 상태이며, "
-            "매월 퇴직적립금 전용계좌 실제 불입 및 희망이음(W4C) 현금출납부 정산 일치를 조건으로 운영·인수 타당성이 양호함."
-        )
     else:
         judge_html = f"<span style='color:#C0392B; font-weight:800;'>미달 (-{abs(diff_amt):,}원 부족)</span>"
+
+    # 기관유형·현원 규모별 자동 맞춤 종합 검토 소견
+    if facility_type == "노인요양공동생활가정" or (facility_type == "요양원" and int(current_n) <= 9):
         opinion_txt = (
-            f"현재 설정 기준 적용 시 법정 인건비 의무비율 <strong>미달(월 {abs(diff_amt):,}원 부족)</strong> 상태이므로, "
-            "요양보호사 등 직접인력 처우개선비·상여금·퇴직적립금 보완 편성과 희망이음(W4C) 월별 정산 일치를 전제로 운영·인수 계획을 확정해야 함."
+            f"현재 {int(current_n)}인 규모 공동생활가정은 소규모 가족형 운영 구조상 정원(9명) 대비 1~2명 공실 발생 시 "
+            "고정비 부담이 급격히 커지므로 상시 만실 유지가 핵심입니다. "
+            f"직접인건비 비율 <strong>{direct_ratio:.1f}%</strong>(의무기준 64.9%)를 유지하면서, 대표자 시설장 급여는 보수일람표에 정식 등재하고 "
+            "기관 순수익은 지자체 승인 및 운영위원회 보고를 거친 '기타전출금'으로만 적법하게 인출하시기 바랍니다."
         )
+    elif facility_type == "요양원" and int(current_n) >= 30:
+        opinion_txt = (
+            f"현재 {int(current_n)}인(30인 이상) 규모는 사무국장(1명) 및 물리(작업)치료사(1명) 법정 의무배치가 추가되며, "
+            f"요양보호사 법정 배치기준(2.1:1)에 따라 <strong>{_fmt_cnt(cg_cnt)}명</strong> 배치가 필수입니다. "
+            "고정 인건비 규모가 큰 만큼 정원 가동률 95% 이상 유지, 직종별 추가배치 가산점수 상한 활용, 그리고 "
+            "연간 누적 직접인건비 의무비율(62.6% 이상) 분기별 정산 관리가 수익성과 행정처분 예방의 핵심입니다."
+        )
+    elif facility_type == "요양원":
+        opinion_txt = (
+            f"현재 {int(current_n)}인(정원 29인 이하) 노인요양시설은 법정 최소 인력(요양보호사 {_fmt_cnt(cg_cnt)}명, "
+            "사회복지사·간호(조무)사 각 1명, 조리원 1명) 체제로 고정비 효율이 가장 우수한 구간입니다. "
+            f"입·퇴소 공백(가동률 약 93%)과 2026년 현장 급여 시세를 반영한 실질 세전 순수익은 <strong>{int(net_profit):,}원</strong>"
+            f"(수익률 {profit_rate:.1f}%)이며, 요양보호사 또는 간호인력 1~2명 추가배치 가산을 결합하면 "
+            "인건비 보전과 공단 평가 대비 효과를 동시에 극대화할 수 있습니다."
+        )
+    else:
+        if is_met:
+            opinion_txt = (
+                f"현재 설정 단가 및 인력 기준 적용 시 법정 인건비 의무비율 <strong>충족({direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}%)</strong> 상태이며, "
+                "매월 퇴직적립금 전용계좌 실제 불입 및 희망이음(W4C) 현금출납부 정산 일치를 조건으로 운영·인수 타당성이 양호함."
+            )
+        else:
+            opinion_txt = (
+                f"현재 설정 기준 적용 시 법정 인건비 의무비율 <strong>미달(월 {abs(diff_amt):,}원 부족)</strong> 상태이므로, "
+                "요양보호사 등 직접인력 처우개선비·상여금·퇴직적립금 보완 편성과 희망이음(W4C) 월별 정산 일치를 전제로 운영·인수 계획을 확정해야 함."
+            )
 
     pen_part = f" - 인력 미달 감산액 {int(penalty_amount):,}원" if int(penalty_amount or 0) > 0 else ""
     owner_sal_part = (
@@ -3608,8 +3649,8 @@ ESSENTIAL_ANNEXES_8 = [
         "headers": ["장기요양기관 유형", "의무 인건비 비율", "산정 분모 (급여비용)", "인정 직접인건비 범위"],
         "rows": [
             ["노인요양공동생활가정 (9인 이하)", "64.9% 이상", "장기요양급여비용 총액", "직접종사자 급여·제수당·퇴직적립금·기관부담 4대보험"],
-            ["노인요양시설 (요양원 · 10인 이상)", "60.5% 이상", "장기요양급여비용 총액", "요양보호사·간호(조무)사·물리치료사·사회복지사 등"],
-            ["주·야간보호기관 (주간보호)", "47.4% 이상", "장기요양급여비용 총액", "직접 서비스 제공 인력 인건비 (운전원 등 제외 주의)"],
+            ["노인요양시설 (요양원 · 10인 이상)", "62.6% 이상", "장기요양급여비용 총액", "요양보호사·간호(조무)사·물리치료사·사회복지사 등"],
+            ["주·야간보호기관 (주간보호)", "49.4% 이상", "장기요양급여비용 총액", "직접 서비스 제공 인력 인건비 (운전원 등 제외 주의)"],
             ["방문요양기관 (재가복지센터)", "86.6% 이상", "장기요양급여비용 총액", "방문요양보호사 시급·주휴·연차·퇴직금·4대보험"],
             ["방문목욕 / 방문간호", "52.3% / 60.4%", "장기요양급여비용 총액", "해당 급여 직접 제공 요양보호사·간호사 인건비"],
         ],
@@ -3795,7 +3836,7 @@ def _build_other_transfer_manual_a4_html(agency_info=None):
             <thead><tr><th style="width:24%;">구분</th><th style="width:76%;">보건복지부 매뉴얼 및 고시 기준</th></tr></thead>
             <tbody>
                 <tr><td><strong>① 허용 대상 주체</strong></td><td>개인 설치 시설 및 일반(기타) 법인 설치 시설에 한하여 허용<br><span style="color:#B91C1C; font-weight:700;">※ 사회복지법인은 기타전출금 과목 사용 불가 (법인전출금 과목만 사용 가능)</span></td></tr>
-                <tr><td><strong>② 인건비 의무비율 선(先)충족</strong></td><td>「장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시」 제11조의2에 따른 직종별 인건비 의무 지출비율(공동생활가정 64.9%, 요양원 60.5%, 주간보호 47.4%, 방문요양 86.6%)을 예산에 우선 편성하고, 연말 결산 기준 충족 필수</td></tr>
+                <tr><td><strong>② 인건비 의무비율 선(先)충족</strong></td><td>「장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시」 제11조의2에 따른 직종별 인건비 의무 지출비율(공동생활가정 64.9%, 요양원 62.6%, 주간보호 49.4%, 방문요양 86.6%)을 예산에 우선 편성하고, 연말 결산 기준 충족 필수</td></tr>
                 <tr><td><strong>③ 전출 불가 재원 배제</strong></td><td>후원금·국고 및 지자체 보조금(및 비급여 식재료비·퇴직적립금)은 기타전출금 재원으로 엄격 금지 (고유 운영수입 중 제반 운영비와 의무 인건비 충당 후 발생한 순수 잉여금만 전출 가능)</td></tr>
             </tbody>
         </table>
@@ -3886,7 +3927,7 @@ def _render_other_transfer_manual_card(agency_info=None, on_reset_callback=None)
                 st.markdown("##### 2) 허용 대상 및 3대 선결 요건")
                 st.markdown(
                     "- **허용 대상**: 개인 설치 시설 및 일반(기타) 법인 설치 시설 (**※ 사회복지법인은 사용 불가 — 법인전출금만 가능**)\n"
-                    "- **인건비 의무비율 선(先)충족**: 고시 제11조의2 직종별 인건비 의무비율(공동생활가정 64.9%·요양원 60.5%·주간보호 47.4%·방문요양 86.6%) 우선 편성 및 연말 결산 충족\n"
+                    "- **인건비 의무비율 선(先)충족**: 고시 제11조의2 직종별 인건비 의무비율(공동생활가정 64.9%·요양원 62.6%·주간보호 49.4%·방문요양 86.6%) 우선 편성 및 연말 결산 충족\n"
                     "- **재원 적법성**: **후원금·보조금**(및 비급여 식재료비·퇴직적립금) 전출 엄격 금지"
                 )
             with st.container(border=True):
@@ -3907,7 +3948,7 @@ CORE_BRIEFING_CARDS_6 = {
         "title": "장기요양요원 법정 인건비 의무 지출비율",
         "basis": "「노인장기요양보험법」 제38조 제5항 · 「장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시」 제11조의2",
         "rules": [
-            "기관유형별 의무비율(순수 급여매출 대비): 노인요양공동생활가정 **64.9%**, 요양원 **60.5%**, 주·야간보호 **49.4%**, 방문요양 **86.6%** (연간 1~12월 누적 기준).",
+            "기관유형별 의무비율(순수 급여매출 대비): 노인요양공동생활가정 **64.9%**, 요양원 **62.6%**, 주·야간보호 **49.4%**, 방문요양 **86.6%** (연간 1~12월 누적 기준).",
             "분모에서 식대·간식비 등 **비급여 수입은 제외**하며, 분자에서 **시설장(대표자·자녀·외부채용 불문) 급여는 제외**하고 직접 돌봄·필수 종사자 인건비만 인정.",
             "의무비율 미달 시 공단 소명 요청, 지자체 행정지도·시정명령 및 **기타전출금 집행 제한·반환 사유**가 되므로 연중 월별 점검 필수.",
         ],
@@ -5341,7 +5382,7 @@ def render_accounting_law_tab(agency_info=None, ai_ctx=None):
             with st.container(border=True):
                 st.markdown("##### ③ 기타전출금 적법 집행 4대 요건 (지도점검 핵심)")
                 st.markdown(
-                    "1. **법정 인건비 의무비율 충족**: 고시 기준(공동생활가정 64.9%, 요양원 60.5%, 주간보호 49.4%, 방문요양 86.6%) 미달 시 집행 보류.\n"
+                    "1. **법정 인건비 의무비율 충족**: 고시 기준(공동생활가정 64.9%, 요양원 62.6%, 주간보호 49.4%, 방문요양 86.6%) 미달 시 집행 보류.\n"
                     "2. **전용 불가 재원 제외**: 비급여 식재료비·지정후원금·퇴직적립금은 전출 재원에서 반드시 제외.\n"
                     "3. **세출 예산 편성 및 품의 결재**: 연간 세출예산(`기타전출금`) 범위 내에서 지출 품의서(예산 잔액·지급 계좌 명시) 결재.\n"
                     "4. **운영위원회 사전 보고 및 회의록 보관**: 보고 안건서·회의록·참석자 서명부를 회계 철과 함께 5년 이상 보관."
@@ -5350,7 +5391,7 @@ def render_accounting_law_tab(agency_info=None, ai_ctx=None):
             with st.container(border=True):
                 st.markdown("##### ② 직종별 인건비 의무비율 및 인정 범위 (고시 제11조의2)")
                 st.markdown(
-                    "- **의무 지출비율(급여비용 대비 직접인건비)**: 노인요양공동생활가정 **64.9%**, 요양원 **60.5%**, 주간보호 **49.4%**, 방문요양 **86.6%**.\n"
+                    "- **의무 지출비율(급여비용 대비 직접인건비)**: 노인요양공동생활가정 **64.9%**, 요양원 **62.6%**, 주간보호 **49.4%**, 방문요양 **86.6%**.\n"
                     "- **인정 범위**: 직접 서비스 제공 종사자(요양보호사, 사회복지사, 간호(조무)사, 물리·작업치료사 등)의 급여, 제수당, 퇴직적립금, 기관부담 4대보험료.\n"
                     "- **주의사항**: 기관장(시설장) 급여는 대표자 본인·자녀·외부채용 여부와 무관하게 법정 인건비 실적에서 제외됩니다."
                 )
@@ -7683,8 +7724,8 @@ FACILITY_SHORT_LABELS = {
 }
 FACILITY_LEGAL_ONE_LINER = {
     "노인요양공동생활가정": "📌 9인 이하 입소 · 의무 인건비 64.9%",
-    "요양원": "📌 10인 이상 입소 · 의무 인건비 60.5%",
-    "주간보호": "📌 주·야간 통소 · 의무 인건비 47.4%",
+    "요양원": "📌 10인 이상 입소 · 의무 인건비 62.6%",
+    "주간보호": "📌 주·야간 통소 · 의무 인건비 49.4%",
     "방문요양": "📌 가정방문 급여 · 의무 인건비 86.6%",
 }
 
@@ -8082,19 +8123,36 @@ if app_mode == "실제 운영 모드 (구글 시트)":
 else:
     sim_defaults = {
         "노인요양공동생활가정": {"min": 1, "max": 9, "n": 9, "days": 30, "rent": 2000000, "util": 1000000, "var": 220000},
-        "요양원": {"min": 5, "max": 100, "n": 29, "days": 30, "rent": 5000000, "util": 2500000, "var": 250000},
+        "요양원": {"min": 5, "max": 100, "n": 27, "days": 30, "rent": 6500000, "util": 3200000, "var": 250000},
         "주간보호": {"min": 5, "max": 60, "n": 25, "days": 22, "rent": 5000000, "util": 2500000, "var": 120000},
         "방문요양": {"min": 5, "max": 100, "n": 22, "days": 22, "rent": 1000000, "util": 500000, "var": 20000},
     }
     dcfg = sim_defaults[facility_type]
     default_grades = FACILITY_DEFAULT_GRADES[facility_type]
+    full_grades = FACILITY_FULL_GRADES[facility_type]
     grade_keys = list(default_grades.keys())
     max_per_grade = 9 if facility_type == "노인요양공동생활가정" else 50
+    _keep_grade_open_key = f"keep_grade_exp_open_{facility_type}"
+    _occ_mode_key = f"sim_occ_mode_{facility_type}"
+    st.session_state.setdefault(_occ_mode_key, "93%")
+
+    # 가동률 프리셋 버튼 클릭 시 위젯 재생성 전 안전하게 등급 인원 반영
+    _pend_preset = st.session_state.pop("_pending_grade_preset", None)
+    if isinstance(_pend_preset, tuple) and len(_pend_preset) == 2 and _pend_preset[0] == facility_type:
+        _pmode = _pend_preset[1]
+        _src_map = full_grades if _pmode == "100%" else default_grades
+        for _gk, _gv in _src_map.items():
+            st.session_state[f"sim_grade_{facility_type}_{_gk}"] = int(_gv)
+        st.session_state[_occ_mode_key] = _pmode
+        st.session_state[_keep_grade_open_key] = True
+
+    for _gk in grade_keys:
+        st.session_state.setdefault(f"sim_grade_{facility_type}_{_gk}", int(default_grades[_gk]))
+
     total_beneficiaries = sum(
         int(st.session_state.get(f"sim_grade_{facility_type}_{gname}", default_grades[gname]))
         for gname in grade_keys
     )
-    _keep_grade_open_key = f"keep_grade_exp_open_{facility_type}"
 
     def _mark_grade_exp_open(_k=_keep_grade_open_key):
         st.session_state[_k] = True
@@ -8114,12 +8172,37 @@ else:
                     short_lbl = "인지지원" if gname == "인지지원등급" else gname
                     grade_counts[gname] = st.number_input(
                         short_lbl, min_value=0, max_value=max_per_grade,
-                        value=default_grades[gname], step=1,
+                        step=1,
                         key=f"sim_grade_{facility_type}_{gname}",
                         on_change=_mark_grade_exp_open,
                     )
         current_n = sum(grade_counts.values())
         st.markdown(f'<div class="sidebar-amt">총 수급자 수 (현원): {current_n}명</div>', unsafe_allow_html=True)
+        _cur_occ_mode = st.session_state.get(_occ_mode_key, "93%")
+        st.caption(
+            "📌 [가동률 기준: 정원 대비 100% 만실 기준 적용]"
+            if _cur_occ_mode == "100%" else
+            "📌 [가동률 기준: 정원 대비 약 93% 현실 가동 반영]"
+        )
+        _oc1, _oc2 = st.columns(2, gap="small")
+        with _oc1:
+            if st.button(
+                "현실 가동(93%)",
+                key=f"btn_occ_93_{facility_type}",
+                type=("primary" if _cur_occ_mode != "100%" else "secondary"),
+                use_container_width=True,
+            ):
+                st.session_state["_pending_grade_preset"] = (facility_type, "93%")
+                st.rerun()
+        with _oc2:
+            if st.button(
+                "만실(100%)",
+                key=f"btn_occ_100_{facility_type}",
+                type=("primary" if _cur_occ_mode == "100%" else "secondary"),
+                use_container_width=True,
+            ):
+                st.session_state["_pending_grade_preset"] = (facility_type, "100%")
+                st.rerun()
         if facility_type == "노인요양공동생활가정" and current_n > 9:
             st.warning("⚠️ 공동생활가정은 정원 9인 이하 시설입니다.")
 
@@ -8156,22 +8239,29 @@ else:
                 st.markdown(f'<div class="sidebar-amt">{home_base_wage:,} 원 / 시간</div>', unsafe_allow_html=True)
                 home_weekly_days = st.number_input("주 근무일수 (일)", min_value=1, max_value=6, value=5, step=1, key="sim_home_weekly_days")
         st.markdown("---")
-        st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">💼 직종별 월 급여 단가 설정</div>', unsafe_allow_html=True)
+        st.markdown('<div style="font-size:12px; font-weight:700; color:#93C5FD; margin-bottom:2px;">💼 직종별 월 급여 단가 설정 (2026년 시세)</div>', unsafe_allow_html=True)
         st.caption("※ 입력한 월 기본급에 4대보험·퇴직금(18.83%)이 자동 가산됩니다.")
-        sal_director = st.number_input("시설장 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["시설장"], step=100000, key="sal_director")
+        _dir_default = FACILITY_DIRECTOR_SALARIES.get(facility_type, DEFAULT_SALARIES["시설장"])
+        sal_director = st.number_input("시설장 월 기본급 (원)", min_value=0, value=_dir_default, step=100000, key=f"sal_director_{facility_type}")
         st.markdown(f'<div class="sidebar-amt">{sal_director:,} 원</div>', unsafe_allow_html=True)
         sal_sw = st.number_input("사회복지사 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["사회복지사"], step=100000, key="sal_sw")
         st.markdown(f'<div class="sidebar-amt">{sal_sw:,} 원</div>', unsafe_allow_html=True)
-        sal_nurse = st.number_input("간호/물리치료사 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["간호/물리치료사"], step=100000, key="sal_nurse")
+        sal_nurse = st.number_input("간호(조무)사 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["간호(조무)사"], step=100000, key="sal_nurse")
         st.markdown(f'<div class="sidebar-amt">{sal_nurse:,} 원</div>', unsafe_allow_html=True)
-        sal_cg = st.number_input("요양보호사 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["요양보호사"], step=100000, key="sal_cg")
+        sal_pt = st.number_input("물리(작업)치료사 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["물리치료사"], step=100000, key="sal_pt")
+        st.markdown(f'<div class="sidebar-amt">{sal_pt:,} 원</div>', unsafe_allow_html=True)
+        sal_cg = st.number_input("요양보호사 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["요양보호사"], step=50000, key="sal_cg")
         st.markdown(f'<div class="sidebar-amt">{sal_cg:,} 원</div>', unsafe_allow_html=True)
+        sal_cook = st.number_input("조리원 월 기본급 (원)", min_value=0, value=DEFAULT_SALARIES["조리원"], step=50000, key="sal_cook")
+        st.markdown(f'<div class="sidebar-amt">{sal_cook:,} 원</div>', unsafe_allow_html=True)
         active_salaries["시설장"] = sal_director
+        active_salaries["사무국장"] = DEFAULT_SALARIES["사무국장"]
         active_salaries["사회복지사"] = sal_sw
         active_salaries["간호/물리치료사"] = sal_nurse
         active_salaries["간호(조무)사"] = sal_nurse
-        active_salaries["물리치료사"] = sal_nurse
+        active_salaries["물리치료사"] = sal_pt
         active_salaries["요양보호사"] = sal_cg
+        active_salaries["조리원"] = sal_cook
 
     total_var_cost = current_n * var_cost_per_n
     if facility_type == "방문요양":
