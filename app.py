@@ -7383,7 +7383,16 @@ def _fmt_org_phone_state(state_key):
     st.session_state[state_key] = format_korean_phone(st.session_state.get(state_key, ""))
 
 
-with st.sidebar.expander("🏢 기관 정보 · 거래처 선택", expanded=False):
+# 저장 버튼 클릭 후 위젯 재생성 전 안전하게 상태 반영 (StreamlitWidgetAlreadyInstantiatedError 방지)
+_pend_org_upd = st.session_state.pop("_pending_org_name_update", None)
+if isinstance(_pend_org_upd, (tuple, list)) and len(_pend_org_upd) == 2:
+    _p_ft, _p_nm = _pend_org_upd
+    st.session_state[f"org_name_{_p_ft}"] = str(_p_nm)
+_pend_pick = st.session_state.pop("_pending_client_pick", None)
+if _pend_pick:
+    st.session_state["sidebar_saved_client_pick"] = str(_pend_pick)
+
+with st.sidebar.expander("🏢 기관 정보 · 거래처 선택", expanded=bool(st.session_state.get("org_profile_flash"))):
     if is_admin_user or (is_demo_user and saved_clients_registry):
         saved_client_opts = ["➕ 신규 거래처 직접 입력"] + [
             f"{oname} · {ftype}" for (oname, ftype) in sorted(saved_clients_registry.keys())
@@ -7397,13 +7406,15 @@ with st.sidebar.expander("🏢 기관 정보 · 거래처 선택", expanded=Fals
             on_change=_on_select_saved_client,
         )
         st.caption("※ 기관명 + 기관유형 조합으로 거래처별 완전 분리 저장됩니다.")
-        org_name = st.text_input("기관명", value=f"행복 {facility_type}", key=f"org_name_{facility_type}")
+        st.session_state.setdefault(f"org_name_{facility_type}", f"행복 {facility_type}")
+        org_name = st.text_input("기관명", key=f"org_name_{facility_type}")
     elif is_client_user:
         st.caption("※ 인증된 전용 기관으로 고정 연결되어 본인 기관 데이터만 안전하게 관리됩니다.")
         org_name = st.text_input("기관명 (인증 고정)", value=auth_state.get("name", f"행복 {facility_type}"), key=f"org_name_locked_{facility_type}", disabled=True)
     else:
         st.caption("※ 무료 체험 모드에서는 브라우저 세션에 임시 저장됩니다.")
-        org_name = st.text_input("기관명", value=f"행복 {facility_type}", key=f"org_name_{facility_type}")
+        st.session_state.setdefault(f"org_name_{facility_type}", f"행복 {facility_type}")
+        org_name = st.text_input("기관명", key=f"org_name_{facility_type}")
 
     _k_code = f"org_code_{facility_type}"
     _k_rep = f"org_rep_{facility_type}"
@@ -7442,34 +7453,31 @@ with st.sidebar.expander("🏢 기관 정보 · 거래처 선택", expanded=Fals
     _cur_tel_fmt = format_korean_phone(org_tel)
     _cur_fax_fmt = format_korean_phone(org_fax)
 
-    _sb_sv1, _sb_sv2 = st.columns(2, gap="small")
-    with _sb_sv1:
-        if st.button("💾 현재 거래처 정보 저장/수정", key=f"btn_save_client_cur_{facility_type}", type="primary", use_container_width=True):
-            _matched_info = saved_clients_registry.get((_cur_org_clean, facility_type)) or {}
-            _exist_pid = st.session_state.get("active_client_profile_id") or _matched_info.get("profile_id") or None
-            _exist_dno = st.session_state.get("active_client_profile_doc_no") or _matched_info.get("doc_no") or None
-            _sid, _dno, _ok_sh = save_client_profile_record(
-                gsheets_connected, facility_type, _cur_org_clean, _cur_code_fmt,
-                org_rep.strip(), _cur_tel_fmt, _cur_fax_fmt, org_addr.strip(),
-                existing_profile_id=_exist_pid, existing_doc_no=_exist_dno, as_new=False,
-            )
-            st.session_state["active_client_profile_id"] = _sid
-            st.session_state["active_client_profile_doc_no"] = _dno
-            st.session_state["sidebar_saved_client_pick"] = f"{_cur_org_clean} · {facility_type}"
-            st.session_state["org_profile_flash"] = f"✅ [{_cur_org_clean}] 거래처 정보가 {'구글 시트에 영구 저장' if _ok_sh else '세션에 저장'}되었습니다."
-            st.rerun()
-    with _sb_sv2:
-        if st.button("📋 새 기관명으로 별도 저장", key=f"btn_save_client_new_{facility_type}", use_container_width=True, disabled=is_client_user):
-            _sid, _dno, _ok_sh = save_client_profile_record(
-                gsheets_connected, facility_type, _cur_org_clean, _cur_code_fmt,
-                org_rep.strip(), _cur_tel_fmt, _cur_fax_fmt, org_addr.strip(),
-                as_new=True,
-            )
-            st.session_state["active_client_profile_id"] = _sid
-            st.session_state["active_client_profile_doc_no"] = _dno
-            st.session_state["sidebar_saved_client_pick"] = f"{_cur_org_clean} · {facility_type}"
-            st.session_state["org_profile_flash"] = f"✅ [{_cur_org_clean}] 신규 거래처로 {'구글 시트에 별도 저장' if _ok_sh else '세션에 별도 저장'}되었습니다."
-            st.rerun()
+    if st.button("💾 현재 거래처 정보 저장/수정", key=f"btn_save_client_cur_{facility_type}", type="primary", use_container_width=True):
+        _matched_info = saved_clients_registry.get((_cur_org_clean, facility_type)) or {}
+        _exist_pid = st.session_state.get("active_client_profile_id") or _matched_info.get("profile_id") or None
+        _exist_dno = st.session_state.get("active_client_profile_doc_no") or _matched_info.get("doc_no") or None
+        _sid, _dno, _ok_sh = save_client_profile_record(
+            gsheets_connected, facility_type, _cur_org_clean, _cur_code_fmt,
+            org_rep.strip(), _cur_tel_fmt, _cur_fax_fmt, org_addr.strip(),
+            existing_profile_id=_exist_pid, existing_doc_no=_exist_dno, as_new=False,
+        )
+        st.session_state["active_client_profile_id"] = _sid
+        st.session_state["active_client_profile_doc_no"] = _dno
+        st.session_state["_pending_client_pick"] = f"{_cur_org_clean} · {facility_type}"
+        st.session_state["org_profile_flash"] = f"✅ [{_cur_org_clean}] 거래처 정보가 {'구글 시트에 영구 저장' if _ok_sh else '세션에 저장'}되었습니다."
+        st.rerun()
+    if st.button("📋 새 기관명으로 별도 저장", key=f"btn_save_client_new_{facility_type}", use_container_width=True, disabled=is_client_user):
+        _sid, _dno, _ok_sh = save_client_profile_record(
+            gsheets_connected, facility_type, _cur_org_clean, _cur_code_fmt,
+            org_rep.strip(), _cur_tel_fmt, _cur_fax_fmt, org_addr.strip(),
+            as_new=True,
+        )
+        st.session_state["active_client_profile_id"] = _sid
+        st.session_state["active_client_profile_doc_no"] = _dno
+        st.session_state["_pending_client_pick"] = f"{_cur_org_clean} · {facility_type}"
+        st.session_state["org_profile_flash"] = f"✅ [{_cur_org_clean}] 신규 거래처로 {'구글 시트에 별도 저장' if _ok_sh else '세션에 별도 저장'}되었습니다."
+        st.rerun()
     if st.session_state.get("org_profile_flash"):
         st.success(st.session_state.pop("org_profile_flash"))
 
@@ -7971,7 +7979,7 @@ with tab2:
     with c1_sv:
         if st.button("💾 기관명 반영·저장", key=f"btn_sync_tab2_org_{facility_type}", use_container_width=True, disabled=is_client_user):
             _new_fac_nm = facility_name.strip() or agency_info["name"]
-            st.session_state[f"org_name_{facility_type}"] = _new_fac_nm
+            st.session_state["_pending_org_name_update"] = (facility_type, _new_fac_nm)
             st.session_state["active_org_name"] = _new_fac_nm
             _matched_info = saved_clients_registry.get((_new_fac_nm, facility_type)) or {}
             _exist_pid = st.session_state.get("active_client_profile_id") or _matched_info.get("profile_id") or None
@@ -7983,7 +7991,7 @@ with tab2:
             )
             st.session_state["active_client_profile_id"] = _sid
             st.session_state["active_client_profile_doc_no"] = _dno
-            st.session_state["sidebar_saved_client_pick"] = f"{_new_fac_nm} · {facility_type}"
+            st.session_state["_pending_client_pick"] = f"{_new_fac_nm} · {facility_type}"
             st.session_state["tab2_org_sync_flash"] = f"✅ 기관명 [{_new_fac_nm}] 반영 및 {'구글 시트 영구 저장' if _ok_sh else '세션 저장'} 완료"
             st.rerun()
     if st.session_state.get("tab2_org_sync_flash"):
