@@ -1283,11 +1283,56 @@ def filter_records_by_org(records, org_name, facility_type):
             out.append(r)
     return out
 
+def format_korean_phone(raw):
+    """숫자만 입력해도 한국 표준 전화번호·팩스 하이픈(-) 서식으로 자동 변환."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    digits = re.sub(r"\D", "", text)
+    if not digits:
+        return text
+    # 서울 지역번호 (02)
+    if digits.startswith("02"):
+        if len(digits) == 9:
+            return f"{digits[:2]}-{digits[2:5]}-{digits[5:]}"
+        if len(digits) == 10:
+            return f"{digits[:2]}-{digits[2:6]}-{digits[6:]}"
+        return text
+    # 대표번호 (1588, 1577, 1644 등 8자리)
+    if len(digits) == 8 and digits.startswith("1"):
+        return f"{digits[:4]}-{digits[4:]}"
+    # 휴대폰(010 등) 및 일반 지역번호(031, 032, 070 등)
+    if len(digits) == 10:
+        return f"{digits[:3]}-{digits[3:6]}-{digits[6:]}"
+    if len(digits) == 11:
+        return f"{digits[:3]}-{digits[3:7]}-{digits[7:]}"
+    if len(digits) == 12:
+        return f"{digits[:4]}-{digits[4:8]}-{digits[8:]}"
+    return text
+
+
+def format_ltc_org_code(raw):
+    """장기요양기관기호 11자리 숫자를 X-XXXXX-XXXXX 표준 형식으로 자동 변환."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    digits = re.sub(r"\D", "", text)
+    if len(digits) == 11:
+        return f"{digits[0]}-{digits[1:6]}-{digits[6:11]}"
+    return text
+
+
+CLIENT_PROFILE_FORM_TYPE = "기관프로필"
+
+
 def extract_saved_clients_registry(op_db):
     """모든 시트/세션 데이터에서 저장된 거래처(기관명 + 기관유형) 목록과 기관 기본정보를 추출."""
     registry = {}
     for tbl in ("beneficiaries", "staff", "closings", "forms"):
-        for r in (op_db.get(tbl) or []):
+        rows = list(op_db.get(tbl) or [])
+        if tbl == "forms":
+            rows.sort(key=lambda x: str((x or {}).get("저장일시", "")))
+        for r in rows:
             if not isinstance(r, dict):
                 continue
             oname = str(r.get("기관명", "")).strip()
@@ -1302,13 +1347,79 @@ def extract_saved_clients_registry(op_db):
                     "기관기호": "",
                     "시설장성명": "",
                     "기관전화": "",
+                    "기관팩스": "",
                     "기관주소": "",
+                    "profile_id": "",
+                    "doc_no": "",
                 }
-            for field in ("기관기호", "시설장성명", "기관전화", "기관주소"):
+            for field in ("기관기호", "시설장성명", "기관전화", "기관팩스", "기관주소"):
                 val = str(r.get(field, "")).strip()
                 if val:
                     registry[key][field] = val
+            if tbl == "forms" and str(r.get("서식종류", "")).strip() == CLIENT_PROFILE_FORM_TYPE:
+                raw_json = str(r.get("상세JSON") or r.get("상세JSON데이터") or "").strip()
+                try:
+                    parsed = json.loads(raw_json) if raw_json else {}
+                except Exception:
+                    parsed = {}
+                prof = parsed.get("profile") if isinstance(parsed, dict) else {}
+                if isinstance(prof, dict):
+                    for field in ("기관기호", "시설장성명", "기관전화", "기관팩스", "기관주소"):
+                        if field in prof:
+                            registry[key][field] = str(prof.get(field, "") or "").strip()
+                if r.get("ID"):
+                    registry[key]["profile_id"] = str(r.get("ID"))
+                if r.get("문서번호"):
+                    registry[key]["doc_no"] = str(r.get("문서번호"))
     return registry
+
+
+def save_client_profile_record(
+    gsheets_connected, facility_type, org_name, org_code, org_rep, org_tel, org_fax, org_addr,
+    existing_profile_id=None, existing_doc_no=None, as_new=False
+):
+    """거래처(기관) 기본정보를 구글 시트(서식_저장내역) 또는 세션에 영구 저장/수정."""
+    clean_name = str(org_name or "").strip() or f"행복 {facility_type}"
+    clean_code = format_ltc_org_code(org_code)
+    clean_rep = str(org_rep or "").strip()
+    clean_tel = format_korean_phone(org_tel)
+    clean_fax = format_korean_phone(org_fax)
+    clean_addr = str(org_addr or "").strip()
+
+    rec_id = str(uuid.uuid4()) if (as_new or not existing_profile_id) else str(existing_profile_id)
+    doc_no = generate_doc_number("ORG") if (as_new or not existing_doc_no) else str(existing_doc_no)
+    profile_payload = {
+        "profile": {
+            "기관명": clean_name,
+            "기관유형": facility_type,
+            "기관기호": clean_code,
+            "시설장성명": clean_rep,
+            "기관전화": clean_tel,
+            "기관팩스": clean_fax,
+            "기관주소": clean_addr,
+        }
+    }
+    record = {
+        "ID": rec_id,
+        "저장일시": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "문서번호": doc_no,
+        "기관명": clean_name,
+        "기관유형": facility_type,
+        "서식종류": CLIENT_PROFILE_FORM_TYPE,
+        "대상자_제목": f"{clean_name} ({facility_type})",
+        "주요금액요약": f"대표 {clean_rep or '-'} · {clean_tel or '-'}",
+        "상세JSON": json.dumps(profile_payload, ensure_ascii=False),
+        "기관기호": clean_code,
+        "시설장성명": clean_rep,
+        "기관전화": clean_tel,
+        "기관팩스": clean_fax,
+        "기관주소": clean_addr,
+    }
+    try:
+        saved_id, saved_to_sheet = save_record_unified(gsheets_connected, "forms", "saveForm", record)
+    except Exception:
+        saved_id, saved_to_sheet = save_record_unified(False, "forms", "saveForm", record)
+    return saved_id, doc_no, saved_to_sheet
 
 def save_record_unified(gsheets_connected, table_key, action_name, item_dict):
     rec = dict(item_dict)
@@ -5898,11 +6009,11 @@ html, body, .a4-preview-wrapper, .a4-sheet, .print-container { touch-action: pan
 def build_official_footer_html(agency_info=None, override_name=None, doc_no=None):
     info = agency_info or {}
     name = (override_name or info.get("name") or "장기요양기관").strip()
-    code = str(info.get("code") or "").strip()
+    code = format_ltc_org_code(info.get("code") or "")
     rep = str(info.get("rep") or "-").strip() or "-"
     addr = str(info.get("addr") or "").strip()
-    tel = str(info.get("tel") or "").strip()
-    fax = str(info.get("fax") or "").strip()
+    tel = format_korean_phone(info.get("tel") or "")
+    fax = format_korean_phone(info.get("fax") or "")
     today_kor = date.today().strftime("%Y년 %m월 %d일")
 
     org_disp = html.escape(name)
@@ -5988,6 +6099,8 @@ def load_saved_forms(gsheets_connected, org_name=None, facility_type=None):
 
     norm_rows = []
     for r in raw_rows:
+        if str(r.get("서식종류", "")).strip() == CLIENT_PROFILE_FORM_TYPE:
+            continue
         norm_rows.append({
             "ID": str(r.get("ID") or r.get("문서번호") or ""),
             "저장일시": str(r.get("저장일시", "")),
@@ -6890,6 +7003,107 @@ def render_forms_center_tab(
                     st.success(f"🗑️ [{picked_row['문서번호']}] 삭제 완료")
                     st.rerun()
 
+@st.dialog("📂 구글 시트 영구 저장 문서함", width="large")
+def show_saved_docs_archive_dialog(gsheets_connected, agency_info, facility_type, is_admin_user=False):
+    st.markdown(
+        "<div style='font-size:13px; color:#94A3B8; margin-bottom:10px;'>"
+        "구글 시트에 영구 저장된 수지분석 리포트·지출품의서·근로계약서 등 공식 문서를 기관별·종류별로 검색하고 "
+        "저장 당시 양식 그대로 복원·A4 인쇄하거나 삭제할 수 있습니다.</div>",
+        unsafe_allow_html=True,
+    )
+    if is_admin_user:
+        df_docs = load_saved_forms(gsheets_connected, org_name="", facility_type="")
+    else:
+        df_docs = load_saved_forms(gsheets_connected, org_name=agency_info.get("name", ""), facility_type=facility_type)
+
+    if df_docs.empty:
+        st.info("아직 영구 저장된 문서가 없습니다. '수지분석 리포트' 또는 '실무서식' 탭에서 [💾 영구 저장]을 눌러 문서를 보관해 보세요.")
+        return
+
+    f1, f2, f3 = st.columns([0.34, 0.30, 0.36])
+    with f1:
+        org_opts = ["전체 기관"] + sorted(
+            [x for x in df_docs["기관명"].dropna().astype(str).unique().tolist() if x.strip()]
+        )
+        sel_org = st.selectbox("기관명 필터", org_opts, key="dlg_arch_org_filter")
+    with f2:
+        type_opts = ["전체 문서종류"] + sorted(
+            [x for x in df_docs["서식종류"].dropna().astype(str).unique().tolist() if x.strip()]
+        )
+        sel_type = st.selectbox("문서종류 필터", type_opts, key="dlg_arch_type_filter")
+    with f3:
+        kw = st.text_input("검색어 (문서번호 · 제목)", placeholder="예: FORM-2026, 기타전출금", key="dlg_arch_kw").strip()
+
+    vdf = df_docs.copy()
+    if sel_org != "전체 기관":
+        vdf = vdf[vdf["기관명"].astype(str) == sel_org]
+    if sel_type != "전체 문서종류":
+        vdf = vdf[vdf["서식종류"].astype(str) == sel_type]
+    if kw:
+        mask = (
+            vdf["문서번호"].astype(str).str.contains(kw, case=False, na=False)
+            | vdf["기관명"].astype(str).str.contains(kw, case=False, na=False)
+            | vdf["서식종류"].astype(str).str.contains(kw, case=False, na=False)
+            | vdf["대상자/제목"].astype(str).str.contains(kw, case=False, na=False)
+        )
+        vdf = vdf[mask]
+
+    if vdf.empty:
+        st.warning("검색 조건에 해당하는 저장 문서가 없습니다.")
+        return
+
+    st.caption(f"총 {len(vdf)}건의 영구 저장 문서가 조회되었습니다.")
+    st.dataframe(
+        vdf[["문서번호", "저장일시", "기관명", "기관유형", "서식종류", "대상자/제목", "주요금액요약"]],
+        hide_index=True,
+        use_container_width=True,
+    )
+
+    doc_labels = [
+        f"{r['문서번호']} · [{r['기관명']}] {r['서식종류']} — {r['대상자/제목']} ({r['저장일시']})"
+        for _, r in vdf.iterrows()
+    ]
+    picked_lbl = st.selectbox("열람 / A4 인쇄 / 삭제할 문서 선택", doc_labels, key="dlg_arch_pick_doc")
+    picked_row = vdf.iloc[doc_labels.index(picked_lbl)]
+    picked_doc_no = str(picked_row.get("문서번호", ""))
+
+    b1, b2 = st.columns([0.72, 0.28])
+    with b1:
+        is_preview_on = (st.session_state.get("dlg_arch_preview_doc_no") == picked_doc_no)
+        if st.button(
+            "↩️ 미리보기 닫기" if is_preview_on else "📄 선택 문서 복원 · A4 미리보기/인쇄",
+            key="dlg_arch_btn_preview",
+            type="primary",
+            use_container_width=True,
+        ):
+            st.session_state["dlg_arch_preview_doc_no"] = None if is_preview_on else picked_doc_no
+            st.rerun()
+    with b2:
+        if st.button("🗑️ 선택 문서 삭제", key="dlg_arch_btn_delete", use_container_width=True):
+            delete_form_record(gsheets_connected, picked_row.get("ID") or picked_doc_no)
+            if st.session_state.get("dlg_arch_preview_doc_no") == picked_doc_no:
+                st.session_state["dlg_arch_preview_doc_no"] = None
+            st.success(f"🗑️ [{picked_doc_no}] 영구 삭제 완료")
+            st.rerun()
+
+    if st.session_state.get("dlg_arch_preview_doc_no") == picked_doc_no:
+        try:
+            parsed = json.loads(str(picked_row.get("상세JSON데이터") or ""))
+            saved_html = parsed.get("html", "") if isinstance(parsed, dict) else ""
+        except Exception:
+            saved_html = ""
+        if saved_html:
+            st.markdown(
+                f"<div style='font-size:12.5px; color:#A7F3D0; margin:6px 0 8px 0;'>"
+                f"✅ <b>{html.escape(picked_doc_no)}</b> · {html.escape(str(picked_row.get('서식종류', '')))} "
+                f"({html.escape(str(picked_row.get('저장일시', '')))}) 복원 완료 — 아래 양식 상단 버튼으로 즉시 A4 인쇄할 수 있습니다.</div>",
+                unsafe_allow_html=True,
+            )
+            components.html(saved_html, height=760, scrolling=True)
+        else:
+            st.warning("이 기록에는 복원 가능한 저장 HTML 서식이 포함되어 있지 않습니다.")
+
+
 # 0. 첫 화면 기관 인증 게이트 (미인증 시 로그인 화면만 표시하고 중단)
 render_auth_gate()
 
@@ -6901,24 +7115,28 @@ is_demo_user = (auth_role == "demo")
 
 # 1. 데이터 로드 (관리자/고객사/체험 권한별 라우팅 반영)
 df_fees, rates, df_costs, op_db, gsheets_connected = load_all_data()
-saved_clients_registry = extract_saved_clients_registry(op_db) if is_admin_user else {}
+saved_clients_registry = extract_saved_clients_registry(op_db) if (is_admin_user or is_demo_user) else {}
 
 def _on_select_saved_client():
     sel = st.session_state.get("sidebar_saved_client_pick", "➕ 신규 거래처 직접 입력")
     if sel == "➕ 신규 거래처 직접 입력":
+        st.session_state["active_client_profile_id"] = ""
+        st.session_state["active_client_profile_doc_no"] = ""
         return
     for (oname, ftype), info in saved_clients_registry.items():
         if f"{oname} · {ftype}" == sel:
             st.session_state["sidebar_facility_type"] = ftype
             st.session_state[f"org_name_{ftype}"] = info["기관명"]
-            if info.get("기관기호"):
-                st.session_state[f"org_code_{ftype}"] = info["기관기호"]
+            st.session_state[f"org_code_{ftype}"] = format_ltc_org_code(info.get("기관기호", ""))
             if info.get("시설장성명"):
                 st.session_state[f"org_rep_{ftype}"] = info["시설장성명"]
             if info.get("기관전화"):
-                st.session_state[f"org_tel_{ftype}"] = info["기관전화"]
+                st.session_state[f"org_tel_{ftype}"] = format_korean_phone(info["기관전화"])
+            st.session_state[f"org_fax_{ftype}"] = format_korean_phone(info.get("기관팩스", ""))
             if info.get("기관주소"):
                 st.session_state[f"org_addr_{ftype}"] = info["기관주소"]
+            st.session_state["active_client_profile_id"] = str(info.get("profile_id", ""))
+            st.session_state["active_client_profile_doc_no"] = str(info.get("doc_no", ""))
             break
 
 # ==============================================================================
@@ -7157,11 +7375,21 @@ with st.sidebar.expander(f"✦ 기관 유형 ({selected_short_type})", expanded=
 # ==============================================================================
 # [버튼 2] 🏢 기관 정보 및 거래처 불러오기
 # ==============================================================================
+def _fmt_org_code_state(state_key):
+    st.session_state[state_key] = format_ltc_org_code(st.session_state.get(state_key, ""))
+
+
+def _fmt_org_phone_state(state_key):
+    st.session_state[state_key] = format_korean_phone(st.session_state.get(state_key, ""))
+
+
 with st.sidebar.expander("🏢 기관 정보 · 거래처 선택", expanded=False):
-    if is_admin_user:
+    if is_admin_user or (is_demo_user and saved_clients_registry):
         saved_client_opts = ["➕ 신규 거래처 직접 입력"] + [
             f"{oname} · {ftype}" for (oname, ftype) in sorted(saved_clients_registry.keys())
         ]
+        if st.session_state.get("sidebar_saved_client_pick") not in saved_client_opts:
+            st.session_state["sidebar_saved_client_pick"] = saved_client_opts[0]
         st.selectbox(
             "📂 저장된 거래처 불러오기",
             saved_client_opts,
@@ -7176,18 +7404,81 @@ with st.sidebar.expander("🏢 기관 정보 · 거래처 선택", expanded=Fals
     else:
         st.caption("※ 무료 체험 모드에서는 브라우저 세션에 임시 저장됩니다.")
         org_name = st.text_input("기관명", value=f"행복 {facility_type}", key=f"org_name_{facility_type}")
-    org_code = st.text_input("장기요양기관기호 (선택)", value="", placeholder="예: 2-41000-00001", key=f"org_code_{facility_type}")
-    org_rep = st.text_input("대표자(시설장) 성명", value="홍대표", key=f"org_rep_{facility_type}")
-    org_tel = st.text_input("기관 전화번호", value="031-000-0000", key=f"org_tel_{facility_type}")
-    org_fax = st.text_input("기관 팩스번호 (선택)", value="", placeholder="예: 031-000-0001", key=f"org_fax_{facility_type}")
-    org_addr = st.text_input("기관 주소 (소재지)", value="경기도 성남시 분당구 판교로 123", key=f"org_addr_{facility_type}")
+
+    _k_code = f"org_code_{facility_type}"
+    _k_rep = f"org_rep_{facility_type}"
+    _k_tel = f"org_tel_{facility_type}"
+    _k_fax = f"org_fax_{facility_type}"
+    _k_addr = f"org_addr_{facility_type}"
+    st.session_state.setdefault(_k_code, "")
+    st.session_state.setdefault(_k_tel, "031-000-0000")
+    st.session_state.setdefault(_k_fax, "")
+    org_code = st.text_input(
+        "장기요양기관기호 (선택)",
+        placeholder="숫자 11자리 입력 시 자동 하이픈 (예: 2-41000-00001)",
+        key=_k_code,
+        on_change=_fmt_org_code_state,
+        args=(_k_code,),
+    )
+    org_rep = st.text_input("대표자(시설장) 성명", value="홍대표", key=_k_rep)
+    org_tel = st.text_input(
+        "기관 전화번호",
+        placeholder="숫자만 입력 시 자동 하이픈 (예: 031-593-7512)",
+        key=_k_tel,
+        on_change=_fmt_org_phone_state,
+        args=(_k_tel,),
+    )
+    org_fax = st.text_input(
+        "기관 팩스번호 (선택)",
+        placeholder="숫자만 입력 시 자동 하이픈 (예: 031-000-0001)",
+        key=_k_fax,
+        on_change=_fmt_org_phone_state,
+        args=(_k_fax,),
+    )
+    org_addr = st.text_input("기관 주소 (소재지)", value="경기도 성남시 분당구 판교로 123", key=_k_addr)
+
+    _cur_org_clean = org_name.strip() or f"행복 {facility_type}"
+    _cur_code_fmt = format_ltc_org_code(org_code)
+    _cur_tel_fmt = format_korean_phone(org_tel)
+    _cur_fax_fmt = format_korean_phone(org_fax)
+
+    _sb_sv1, _sb_sv2 = st.columns(2, gap="small")
+    with _sb_sv1:
+        if st.button("💾 현재 거래처 정보 저장/수정", key=f"btn_save_client_cur_{facility_type}", type="primary", use_container_width=True):
+            _matched_info = saved_clients_registry.get((_cur_org_clean, facility_type)) or {}
+            _exist_pid = st.session_state.get("active_client_profile_id") or _matched_info.get("profile_id") or None
+            _exist_dno = st.session_state.get("active_client_profile_doc_no") or _matched_info.get("doc_no") or None
+            _sid, _dno, _ok_sh = save_client_profile_record(
+                gsheets_connected, facility_type, _cur_org_clean, _cur_code_fmt,
+                org_rep.strip(), _cur_tel_fmt, _cur_fax_fmt, org_addr.strip(),
+                existing_profile_id=_exist_pid, existing_doc_no=_exist_dno, as_new=False,
+            )
+            st.session_state["active_client_profile_id"] = _sid
+            st.session_state["active_client_profile_doc_no"] = _dno
+            st.session_state["sidebar_saved_client_pick"] = f"{_cur_org_clean} · {facility_type}"
+            st.session_state["org_profile_flash"] = f"✅ [{_cur_org_clean}] 거래처 정보가 {'구글 시트에 영구 저장' if _ok_sh else '세션에 저장'}되었습니다."
+            st.rerun()
+    with _sb_sv2:
+        if st.button("📋 새 기관명으로 별도 저장", key=f"btn_save_client_new_{facility_type}", use_container_width=True, disabled=is_client_user):
+            _sid, _dno, _ok_sh = save_client_profile_record(
+                gsheets_connected, facility_type, _cur_org_clean, _cur_code_fmt,
+                org_rep.strip(), _cur_tel_fmt, _cur_fax_fmt, org_addr.strip(),
+                as_new=True,
+            )
+            st.session_state["active_client_profile_id"] = _sid
+            st.session_state["active_client_profile_doc_no"] = _dno
+            st.session_state["sidebar_saved_client_pick"] = f"{_cur_org_clean} · {facility_type}"
+            st.session_state["org_profile_flash"] = f"✅ [{_cur_org_clean}] 신규 거래처로 {'구글 시트에 별도 저장' if _ok_sh else '세션에 별도 저장'}되었습니다."
+            st.rerun()
+    if st.session_state.get("org_profile_flash"):
+        st.success(st.session_state.pop("org_profile_flash"))
 
 agency_info = {
     "name": org_name.strip() or f"행복 {facility_type}",
-    "code": org_code.strip(),
+    "code": format_ltc_org_code(org_code),
     "rep": org_rep.strip(),
-    "tel": org_tel.strip(),
-    "fax": org_fax.strip(),
+    "tel": format_korean_phone(org_tel),
+    "fax": format_korean_phone(org_fax),
     "addr": org_addr.strip(),
 }
 st.session_state["active_org_name"] = agency_info["name"]
@@ -7365,6 +7656,13 @@ with st.sidebar.expander("🎯 등급판정 · 산정기준표", expanded=False)
     )
     if st.button("⚖️ 근거 법령 실시간 조회 (시행령 제7조·법 제15조)", key=f"btn_sb_grade_law_{facility_type}", use_container_width=True):
         show_grade_law_dialog()
+
+# ==============================================================================
+# [버튼 6] 📂 영구 저장 문서함 (구글 시트 팝업 뷰어)
+# ==============================================================================
+st.sidebar.markdown('<div style="margin-top:8px;"></div>', unsafe_allow_html=True)
+if st.sidebar.button("📂 영구 저장 문서함 (구글 시트)", key="btn_sidebar_saved_docs", use_container_width=True):
+    show_saved_docs_archive_dialog(gsheets_connected, agency_info, facility_type, is_admin_user=is_admin_user)
 
 # ==============================================================================
 # [맨 하단] 구분선 + 로그아웃 버튼 (실수 방지)
@@ -7667,11 +7965,32 @@ with tab2:
         horizontal=True,
         key="report_type_switch",
     )
-    c1, c2, c3 = st.columns([2.6, 1.0, 1.4], vertical_alignment="bottom")
+    c1, c1_sv, c2, c3 = st.columns([2.05, 0.95, 0.95, 1.35], vertical_alignment="bottom")
     with c1:
         facility_name = st.text_input("리포트 상단 기관명", value=agency_info["name"], key=f"tab2_fac_name_{facility_type}_{agency_info['name']}")
+    with c1_sv:
+        if st.button("💾 기관명 반영·저장", key=f"btn_sync_tab2_org_{facility_type}", use_container_width=True, disabled=is_client_user):
+            _new_fac_nm = facility_name.strip() or agency_info["name"]
+            st.session_state[f"org_name_{facility_type}"] = _new_fac_nm
+            st.session_state["active_org_name"] = _new_fac_nm
+            _matched_info = saved_clients_registry.get((_new_fac_nm, facility_type)) or {}
+            _exist_pid = st.session_state.get("active_client_profile_id") or _matched_info.get("profile_id") or None
+            _exist_dno = st.session_state.get("active_client_profile_doc_no") or _matched_info.get("doc_no") or None
+            _sid, _dno, _ok_sh = save_client_profile_record(
+                gsheets_connected, facility_type, _new_fac_nm, agency_info.get("code", ""),
+                agency_info.get("rep", ""), agency_info.get("tel", ""), agency_info.get("fax", ""),
+                agency_info.get("addr", ""), existing_profile_id=_exist_pid, existing_doc_no=_exist_dno, as_new=False,
+            )
+            st.session_state["active_client_profile_id"] = _sid
+            st.session_state["active_client_profile_doc_no"] = _dno
+            st.session_state["sidebar_saved_client_pick"] = f"{_new_fac_nm} · {facility_type}"
+            st.session_state["tab2_org_sync_flash"] = f"✅ 기관명 [{_new_fac_nm}] 반영 및 {'구글 시트 영구 저장' if _ok_sh else '세션 저장'} 완료"
+            st.rerun()
+    if st.session_state.get("tab2_org_sync_flash"):
+        st.success(st.session_state.pop("tab2_org_sync_flash"))
     with c2:
         bw_mode = st.checkbox("흑백 인쇄 모드", value=False, disabled=(report_type != "📊 기본 수지분석 리포트"))
+    report_agency_info = {**agency_info, "name": facility_name.strip() or agency_info["name"]}
     report_rates = {**rates, "hourly_caregiver_ratio": effective_hourly_ratio} if (app_mode == "시뮬레이션 모드" and facility_type == "방문요양") else rates
     if report_type == "📊 기본 수지분석 리포트":
         active_report_html = render_a4_report(
@@ -7684,7 +8003,7 @@ with tab2:
             director_gross_pay=director_gross_pay,
             direct_ratio=direct_ratio_val,
             mandatory_ratio_pct=mandatory_ratio_pct,
-            agency_info=agency_info,
+            agency_info=report_agency_info,
         )
         rep_form_name = "기본 수지분석 리포트"
     else:
@@ -7693,7 +8012,7 @@ with tab2:
             bonus_revenue, penalty_amount, total_revenue, total_labor_cost, fixed_rent, fixed_util,
             total_var_cost, total_expense, net_profit, labor_ratio, bonus_info,
             owner_concurrent, director_gross_pay,
-            direct_labor_cost, direct_ratio_val, mandatory_ratio_pct, variable_caregiver_cost=variable_caregiver_cost, agency_info=agency_info,
+            direct_labor_cost, direct_ratio_val, mandatory_ratio_pct, variable_caregiver_cost=variable_caregiver_cost, agency_info=report_agency_info,
         )
         rep_form_name = "창업·인수 타당성 검토 제안서"
     with c3:
