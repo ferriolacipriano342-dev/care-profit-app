@@ -6226,65 +6226,135 @@ def render_feasibility_proposal_a4(
     bonus_txt = f"+{bonus_revenue:,}원 (인정 인원 {bonus_info.get('extra_headcount', 0)}명 · {bonus_info.get('points', 0):.1f}점 · 가산율 {bonus_info.get('rate_pct', 0):.1f}%)" if bonus_revenue > 0 else "0원 (추가배치 가산 미적용)"
     owner_desc = f"기관 순수익 {net_profit:,}원 + 시설장 급여 {director_gross_pay:,}원" if owner_concurrent else f"기관 순수익 {net_profit:,}원 (대표자 겸직 미적용)"
 
-    inner = f"""
-    <div class="doc-header">
-        <h1 class="doc-title">{html.escape(facility_name)} 창업·인수 타당성 검토 제안서</h1>
-        <div class="doc-sub">장기요양기관 수익성 · 손익분기점(BEP) · 가산 최적화 · 감사 리스크 종합 진단</div>
-        <div class="doc-meta"><span>기관 유형: {html.escape(facility_type)} (현원 {current_n}명)</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>작성일: {today_str}</span></div>
-    </div>
+    footer_html = build_official_footer_html(agency_info, override_name=facility_name)
+    return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5.0, user-scalable=yes"><style>{A4_BASE_CSS}
+        @page {{ size: A4 portrait; margin: 10mm 12mm 10mm 12mm; }}
+        .proposal-page-1 {{ width: 100%; }}
+        .proposal-page-2 {{ width: 100%; margin-top: 24px; padding-top: 18px; border-top: 2px dashed #CBD5E1; display: flex; flex-direction: column; justify-content: space-between; }}
+        .page2-header {{ border-bottom: 2px solid #1F4E78; padding-bottom: 8px; margin-bottom: 12px; break-after: avoid; page-break-after: avoid; }}
+        .page2-kicker {{ font-size: 9px; font-weight: 700; color: #64748B; letter-spacing: 0.6px; margin-bottom: 3px; }}
+        .page2-title {{ font-size: 16px; font-weight: 800; color: #0F2942; margin: 0; letter-spacing: -0.3px; }}
+        .page2-guide-box {{ margin-top: 10px; padding: 12px 14px; border: 1.2px solid #94A3B8; border-left: 4px solid #1F4E78; border-radius: 6px; background: #F1F6FB; font-size: 11.5px; line-height: 1.68; break-inside: avoid; page-break-inside: avoid; }}
+        .page2-memo-box {{ margin-top: 14px; border: 1px solid #94A3B8; border-radius: 6px; padding: 10px 14px; background: #FFFFFF; min-height: 54mm; break-inside: avoid; page-break-inside: avoid; }}
+        .page2-memo-title {{ font-size: 11.5px; font-weight: 800; color: #0F2942; padding-bottom: 6px; border-bottom: 1px solid #CBD5E1; margin-bottom: 8px; }}
+        .page2-memo-line {{ border-bottom: 1px dashed #CBD5E1; height: 26px; }}
+        .footer-note {{ margin-top: 10px; font-size: 10.5px; color: #475569; line-height: 1.5; }}
+        @media print {{
+            .a4-sheet {{ padding: 0 !important; }}
+            .proposal-page-1 .doc-header {{ padding: 4px 6px 6px 6px !important; margin-bottom: 6px !important; }}
+            .proposal-page-1 .doc-title {{ font-size: 15.5pt !important; }}
+            .proposal-page-1 .doc-sub {{ font-size: 8.5pt !important; padding: 2px 10px !important; margin-top: 3px !important; }}
+            .proposal-page-1 .doc-meta {{ font-size: 8.4pt !important; margin-top: 4px !important; padding-top: 4px !important; }}
+            .proposal-page-1 .kpi-strip {{ gap: 6px !important; margin: 5px 0 6px 0 !important; }}
+            .proposal-page-1 .kpi-box {{ padding: 5px 8px !important; }}
+            .proposal-page-1 .kpi-box .kl {{ font-size: 8pt !important; }}
+            .proposal-page-1 .kpi-box .kv {{ font-size: 11.5pt !important; margin-top: 1px !important; }}
+            .proposal-page-1 h3 {{ font-size: 9.6pt !important; margin: 6px 0 3px 0 !important; padding: 2px 0 2px 8px !important; }}
+            .proposal-page-1 table {{ font-size: 8.5pt !important; margin-bottom: 5px !important; }}
+            .proposal-page-1 th, .proposal-page-1 td {{ padding: 2.8px 6px !important; line-height: 1.24 !important; }}
+            .proposal-page-1 .clause-box {{ padding: 6px 9px !important; font-size: 8.5pt !important; line-height: 1.38 !important; margin-bottom: 5px !important; }}
+            .proposal-page-2 {{
+                break-before: page !important;
+                page-break-before: always !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
+                min-height: 271mm !important;
+                margin-top: 0 !important;
+                padding-top: 4mm !important;
+                border-top: none !important;
+            }}
+            .page2-bottom {{ margin-top: auto !important; break-inside: avoid !important; page-break-inside: avoid !important; }}
+            .page2-bottom .official-footer {{ margin-top: 0 !important; }}
+        }}
+    </style></head><body>
+    {A4_MOBILE_ZOOM_BAR_HTML}
+    <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>1페이지 핵심 타당성·P&amp;L 요약 · 2페이지 종합 자문 의견 및 공식 하단 서명</b> 자동 구성</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
+    <div class="a4-preview-wrapper"><div class="a4-zoom-stage"><div class="a4-sheet">
+        <div class="proposal-page-1">
+            <div class="doc-header">
+                <h1 class="doc-title">{html.escape(facility_name)} 창업·인수 타당성 검토 제안서</h1>
+                <div class="doc-sub">장기요양기관 수익성 · 손익분기점(BEP) · 가산 최적화 · 감사 리스크 종합 진단</div>
+                <div class="doc-meta"><span>기관 유형: {html.escape(facility_type)} (현원 {current_n}명)</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>작성일: {today_str}</span></div>
+            </div>
 
-    <div class="kpi-strip">
-        <div class="kpi-box"><div class="kl">월 총매출</div><div class="kv">{total_revenue:,}원</div></div>
-        <div class="kpi-box"><div class="kl">월 예상 순수익</div><div class="kv" style="color:{'#0B6E4F' if net_profit>=0 else '#C0392B'};">{net_profit:,}원</div></div>
-        <div class="kpi-box"><div class="kl">손익분기점 (BEP)</div><div class="kv">{bep_txt}</div></div>
-        <div class="kpi-box"><div class="kl">대표자 월 총수령액</div><div class="kv" style="color:#1F4E78;">{owner_total:,}원</div></div>
-    </div>
+            <div class="kpi-strip">
+                <div class="kpi-box"><div class="kl">월 총매출</div><div class="kv">{total_revenue:,}원</div></div>
+                <div class="kpi-box"><div class="kl">월 예상 순수익</div><div class="kv" style="color:{'#0B6E4F' if net_profit>=0 else '#C0392B'};">{net_profit:,}원</div></div>
+                <div class="kpi-box"><div class="kl">손익분기점 (BEP)</div><div class="kv">{bep_txt}</div></div>
+                <div class="kpi-box"><div class="kl">대표자 월 총수령액</div><div class="kv" style="color:#1F4E78;">{owner_total:,}원</div></div>
+            </div>
 
-    <h3>1. 손익분기점(BEP) 및 수익 구조 분석</h3>
-    <table>
-        <tr><th style="width:22%;">현재 수급자(현원)</th><td class="center" style="width:28%;"><strong>{current_n}명</strong> (월 평균 {avg_days}일)</td><th style="width:22%;">손익분기점(BEP) 수급자</th><td class="center" style="width:28%;"><strong>{bep_txt}</strong> ({margin_txt})</td></tr>
-        <tr><th>수급자 1인당 월 매출</th><td class="num">{rev_per_n:,.0f}원</td><th>수급자 1인당 변동비</th><td class="num">{var_per_n:,.0f}원</td></tr>
-        <tr><th>1인당 공헌이익</th><td class="num">{contrib_margin:,.0f}원</td><th>월 고정비 합계</th><td class="num">{fixed_total_for_bep:,}원</td></tr>
-    </table>
+            <h3>1. 손익분기점(BEP) 및 수익 구조 분석</h3>
+            <table>
+                <tr><th style="width:22%;">현재 수급자(현원)</th><td class="center" style="width:28%;"><strong>{current_n}명</strong> (월 평균 {avg_days}일)</td><th style="width:22%;">손익분기점(BEP) 수급자</th><td class="center" style="width:28%;"><strong>{bep_txt}</strong> ({margin_txt})</td></tr>
+                <tr><th>수급자 1인당 월 매출</th><td class="num">{rev_per_n:,.0f}원</td><th>수급자 1인당 변동비</th><td class="num">{var_per_n:,.0f}원</td></tr>
+                <tr><th>1인당 공헌이익</th><td class="num">{contrib_margin:,.0f}원</td><th>월 고정비 합계</th><td class="num">{fixed_total_for_bep:,}원</td></tr>
+            </table>
 
-    <h3>2. 인력 추가배치 가산금 최적화 요약</h3>
-    <div class="clause-box">
-        • <strong>현재 월 예상 가산금</strong>: {bonus_txt}<br>
-        • <strong>인력 미달 감산 리스크</strong>: {f'예상 감산 -{penalty_amount:,}원 발생 (즉시 법정 인원 충원 필요)' if penalty_amount > 0 else '법정 필수 인력 적정 배치 중 (감산 0원)'}<br>
-        • <strong>최적화 제언</strong>: 법정 인력 100% 충족을 전제로, 기관 규모별 가산점수 상한 내에서 사회복지사·요양보호사·조리원 추가배치 시 인건비 대비 순가산 효과를 비교 검토하십시오.
-    </div>
+            <h3>2. 인력 추가배치 가산금 최적화 요약</h3>
+            <div class="clause-box">
+                • <strong>현재 월 예상 가산금</strong>: {bonus_txt}<br>
+                • <strong>인력 미달 감산 리스크</strong>: {f'예상 감산 -{penalty_amount:,}원 발생 (즉시 법정 인원 충원 필요)' if penalty_amount > 0 else '법정 필수 인력 적정 배치 중 (감산 0원)'}<br>
+                • <strong>최적화 제언</strong>: 법정 인력 100% 충족을 전제로, 기관 규모별 가산점수 상한 내에서 사회복지사·요양보호사·조리원 추가배치 시 인건비 대비 순가산 효과를 비교 검토하십시오.
+            </div>
 
-    <h3>3. 대표자 월 총수령액 및 적법 회계처리 요약</h3>
-    <table>
-        <tr><th style="width:26%;">대표자 월 총수령액</th><td class="num"><strong>{owner_total:,}원</strong></td><td style="width:46%;">{owner_desc}</td></tr>
-        <tr><th>적법 인출 절차</th><td colspan="2">① 시설장 정규 급여(예산서 보수일람표 등재) → ② 기관 순수익은 세출예산 '기타전출금' 편성·운영위원회 보고·지자체 승인·지출결의서 작성 후 이체 (임의 인출 금지)</td></tr>
-    </table>
+            <h3>3. 대표자 월 총수령액 및 적법 회계처리 요약</h3>
+            <table>
+                <tr><th style="width:26%;">대표자 월 총수령액</th><td class="num"><strong>{owner_total:,}원</strong></td><td style="width:46%;">{owner_desc}</td></tr>
+                <tr><th>적법 인출 절차</th><td colspan="2">① 시설장 정규 급여(예산서 보수일람표 등재) → ② 기관 순수익은 세출예산 '기타전출금' 편성·운영위원회 보고·지자체 승인·지출결의서 작성 후 이체 (임의 인출 금지)</td></tr>
+            </table>
 
-    <h3>4. 법정 인건비 의무비율 및 감사 리스크 점검</h3>
-    <table>
-        <tr><th style="width:26%;">직접인건비 의무비율</th><td colspan="2">{ratio_badge}</td></tr>
-        <tr><th>산출 근거</th><td colspan="2">직접인건비 {direct_labor_cost:,}원 ÷ 장기요양급여매출 {total_care_revenue:,}원 × 100 = {direct_ratio:.1f}% (총매출 대비 전체 인건비 비중 {labor_ratio:.1f}%)</td></tr>
-        <tr><th>감사 대비 핵심 점검</th><td colspan="2">① 운영·퇴직적립금·후원금 계좌 분리, ② 희망이음(W4C) 현금출납부 1원 단위 일치, ③ 비급여 식재료비·퇴직적립금 타 용도 전용 금지</td></tr>
-    </table>
+            <h3>4. 법정 인건비 의무비율 및 감사 리스크 점검</h3>
+            <table>
+                <tr><th style="width:26%;">직접인건비 의무비율</th><td colspan="2">{ratio_badge}</td></tr>
+                <tr><th>산출 근거</th><td colspan="2">직접인건비 {direct_labor_cost:,}원 ÷ 장기요양급여매출 {total_care_revenue:,}원 × 100 = {direct_ratio:.1f}% (총매출 대비 전체 인건비 비중 {labor_ratio:.1f}%)</td></tr>
+                <tr><th>감사 대비 핵심 점검</th><td colspan="2">① 운영·퇴직적립금·후원금 계좌 분리, ② 희망이음(W4C) 현금출납부 1원 단위 일치, ③ 비급여 식재료비·퇴직적립금 타 용도 전용 금지</td></tr>
+            </table>
 
-    <h3>5. 월간 예상 손익계산서 (P&amp;L 요약)</h3>
-    <table>
-        <thead><tr><th style="width:20%;">구분</th><th style="width:45%;">세부 항목</th><th style="width:20%;">금액 (원)</th><th style="width:15%;">비중 (%)</th></tr></thead>
-        <tbody>
-            <tr><td rowspan="3" class="center"><strong>매출</strong></td><td>장기요양 급여매출 (감산 반영)</td><td class="num">{total_care_revenue - penalty_amount:,}</td><td class="num">{((total_care_revenue - penalty_amount)/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
-            <tr><td>비급여 매출</td><td class="num">{non_covered_revenue:,}</td><td class="num">{(non_covered_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
-            <tr><td>인력 추가배치 가산금</td><td class="num">+{bonus_revenue:,}</td><td class="num">{(bonus_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
-            <tr class="total-row"><td colspan="2" class="center">월 총매출 (A)</td><td class="num">{total_revenue:,}</td><td class="num">100.0%</td></tr>
-            <tr><td rowspan="3" class="center"><strong>지출</strong></td><td>종사자 총 인건비</td><td class="num">{total_labor_cost:,}</td><td class="num">{(total_labor_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
-            <tr><td>임대료·금융·공과금 등 고정비</td><td class="num">{fixed_rent + fixed_util:,}</td><td class="num">{((fixed_rent + fixed_util)/total_expense*100) if total_expense else 0:.1f}%</td></tr>
-            <tr><td>변동운영비 (식자재·소모품 등)</td><td class="num">{total_var_cost:,}</td><td class="num">{(total_var_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
-            <tr class="total-row"><td colspan="2" class="center">월 총지출 (B)</td><td class="num">{total_expense:,}</td><td class="num">100.0%</td></tr>
-            <tr class="total-row"><td colspan="2" class="center">월 예상 순수익 (A - B)</td><td class="num" style="color:{'#0B6E4F' if net_profit>=0 else '#C0392B'};">{net_profit:,}</td><td class="num">수익률 {profit_rate:.1f}%</td></tr>
-        </tbody>
-    </table>
-    <div class="footer-note">※ 본 제안서는 2026년 장기요양급여 고시 및 입력된 시뮬레이션 조건을 바탕으로 산출된 컨설팅 검토 자료입니다.</div>
-    """
-    return wrap_a4_html(inner, agency_info=agency_info, override_name=facility_name)
+            <h3>5. 월간 예상 손익계산서 (P&amp;L 요약)</h3>
+            <table>
+                <thead><tr><th style="width:20%;">구분</th><th style="width:45%;">세부 항목</th><th style="width:20%;">금액 (원)</th><th style="width:15%;">비중 (%)</th></tr></thead>
+                <tbody>
+                    <tr><td rowspan="3" class="center"><strong>매출</strong></td><td>장기요양 급여매출 (감산 반영)</td><td class="num">{total_care_revenue - penalty_amount:,}</td><td class="num">{((total_care_revenue - penalty_amount)/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+                    <tr><td>비급여 매출</td><td class="num">{non_covered_revenue:,}</td><td class="num">{(non_covered_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+                    <tr><td>인력 추가배치 가산금</td><td class="num">+{bonus_revenue:,}</td><td class="num">{(bonus_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+                    <tr class="total-row"><td colspan="2" class="center">월 총매출 (A)</td><td class="num">{total_revenue:,}</td><td class="num">100.0%</td></tr>
+                    <tr><td rowspan="3" class="center"><strong>지출</strong></td><td>종사자 총 인건비</td><td class="num">{total_labor_cost:,}</td><td class="num">{(total_labor_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td>임대료·금융·공과금 등 고정비</td><td class="num">{fixed_rent + fixed_util:,}</td><td class="num">{((fixed_rent + fixed_util)/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td>변동운영비 (식자재·소모품 등)</td><td class="num">{total_var_cost:,}</td><td class="num">{(total_var_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr class="total-row"><td colspan="2" class="center">월 총지출 (B)</td><td class="num">{total_expense:,}</td><td class="num">100.0%</td></tr>
+                    <tr class="total-row"><td colspan="2" class="center">월 예상 순수익 (A - B)</td><td class="num" style="color:{'#0B6E4F' if net_profit>=0 else '#C0392B'};">{net_profit:,}</td><td class="num">수익률 {profit_rate:.1f}%</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="proposal-page-2">
+            <div class="page2-top">
+                <div class="page2-header">
+                    <div class="page2-kicker">CARE INSIGHT CONSULTING · 창업·인수 타당성 부속서류</div>
+                    <h2 class="page2-title">{html.escape(facility_name)} — 종합 컨설팅 검토 의견 및 실행 확인서</h2>
+                </div>
+                <div class="page2-guide-box">
+                    <div style="font-size:12.5px; font-weight:800; color:#0F2942; margin-bottom:6px;">🏛️ 창업·인수 실행 전 3대 핵심 점검 가이드</div>
+                    • <strong>[1단계] 인건비 의무비율 선(先)확보</strong>: 현재 직접인건비 비율 <strong>{direct_ratio:.1f}%</strong> (의무 기준 {mandatory_ratio_pct:.1f}%). 미달 시 요양보호사·사회복지사·간호(조무)사 처우개선비·상여금·퇴직적립금 편성으로 연간 기준을 우선 충족하십시오.<br>
+                    • <strong>[2단계] 대표자 수익 적법 회계 설계</strong>: 시설장 급여는 본예산 '임직원 보수 일람표'에 등재하고, 순수익 전출은 '기타전출금' 예산 편성 → 운영위원회 보고 → 지자체 승인 → 지출결의서 절차를 준수하십시오.<br>
+                    • <strong>[3단계] 개원·양수도 행정·감사 대비</strong>: 장기요양기관 지정(갱신) 요건, 시설·인력 배치기준, 운영·퇴직적립금·후원금 통장 분리 및 사회복지시설정보시스템(희망이음) 월별 마감 체계를 사전 구축하십시오.
+                </div>
+                <div class="page2-memo-box">
+                    <div class="page2-memo-title">📋 컨설팅 종합 검토 의견 및 특이사항 (상담 메모)</div>
+                    <div class="page2-memo-line"></div>
+                    <div class="page2-memo-line"></div>
+                    <div class="page2-memo-line"></div>
+                    <div class="page2-memo-line"></div>
+                    <div class="page2-memo-line"></div>
+                </div>
+                <div class="footer-note">※ 본 제안서는 2026년 장기요양급여 고시 및 입력된 시뮬레이션 조건을 바탕으로 산출된 컨설팅 검토 자료입니다.</div>
+            </div>
+            <div class="page2-bottom">
+                {footer_html}
+            </div>
+        </div>
+    </div></div></div>{A4_MOBILE_ZOOM_SCRIPT}</body></html>"""
 
 def render_form_contract_a4(d):
     is_15 = float(d["weekly_hours"]) >= 15.0
