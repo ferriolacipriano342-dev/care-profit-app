@@ -1587,14 +1587,14 @@ DIRECT_SERVICE_ROLES = {
 
 FACILITY_DEFAULT_GRADES = {
     "노인요양공동생활가정": {"1등급": 0, "2등급": 2, "3등급": 3, "4등급": 2, "5등급": 1, "인지지원등급": 0},
-    "요양원": {"1등급": 2, "2등급": 4, "3등급": 9, "4등급": 8, "5등급": 3, "인지지원등급": 1},
+    "요양원": {"1등급": 2, "2등급": 4, "3등급": 9, "4등급": 9, "5등급": 3, "인지지원등급": 0},
     "주간보호": {"1등급": 1, "2등급": 3, "3등급": 6, "4등급": 8, "5등급": 5, "인지지원등급": 2},
     "방문요양": {"1등급": 1, "2등급": 2, "3등급": 6, "4등급": 8, "5등급": 4, "인지지원등급": 1},
 }
 
 FACILITY_FULL_GRADES = {
     "노인요양공동생활가정": {"1등급": 0, "2등급": 2, "3등급": 3, "4등급": 3, "5등급": 1, "인지지원등급": 0},
-    "요양원": {"1등급": 2, "2등급": 5, "3등급": 10, "4등급": 8, "5등급": 3, "인지지원등급": 1},
+    "요양원": {"1등급": 2, "2등급": 5, "3등급": 10, "4등급": 9, "5등급": 3, "인지지원등급": 0},
     "주간보호": {"1등급": 1, "2등급": 3, "3등급": 7, "4등급": 9, "5등급": 5, "인지지원등급": 2},
     "방문요양": {"1등급": 1, "2등급": 3, "3등급": 6, "4등급": 8, "5등급": 5, "인지지원등급": 1},
 }
@@ -1643,24 +1643,72 @@ def calc_facility_grade_simulation(facility_type, grade_counts, avg_days, fac_fe
         "rows": rows,
     }
 
-def render_legal_accounting_guide(net_profit, director_gross_pay, owner_concurrent, direct_ratio, mandatory_ratio_pct):
-    with st.expander("🏛️ 기관 순수익의 대표자 적법 회계처리 방법 (기타전출금 가이드)", expanded=False):
-        dir_txt = f"월 **{director_gross_pay:,}원** (대표자 시설장 겸직 중)" if owner_concurrent else "해당 시 (대표자가 시설장을 겸직하는 경우)"
-        profit_txt = f"월 **{net_profit:,}원**" if net_profit > 0 else f"월 **{net_profit:,}원** (흑자 전환 시 전출 가능)"
-        ratio_status = f"충족 ({direct_ratio:.1f}% ≥ {mandatory_ratio_pct:.1f}%)" if direct_ratio >= mandatory_ratio_pct else f"⚠️ 미달 ({direct_ratio:.1f}% < {mandatory_ratio_pct:.1f}% — 우선 해소 필요)"
+ENTITY_TYPE_OPTIONS = ["개인사업자 운영", "영리법인 운영", "사회복지법인·비영리법인 운영"]
+
+
+def _build_entity_accounting_guide_html(
+    entity_type, net_profit, director_gross_pay, owner_concurrent, direct_ratio, mandatory_ratio_pct,
+    sub_bg="#EDF4FA", accent="#1F4E78"
+):
+    """운영주체(개인사업자 / 영리법인 / 사회복지·비영리법인) 및 흑자·적자 상태에 따른 회계처리 가이드 HTML 자동 분기."""
+    ent = str(entity_type or "개인사업자 운영").strip()
+    ratio_ok_txt = (
+        f"충족 ({direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}%)"
+        if direct_ratio >= mandatory_ratio_pct else
+        f"미달 주의 ({direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}%)"
+    )
+
+    # 1. 적자 상태: 전출·배당 절차 숨김
+    if int(net_profit) < 0:
+        return (
+            f"<div class='page2-guide-box' style='margin-top:8px; padding:11px 14px; border:1.2px solid #FCA5A5; border-left:4px solid #C0392B; border-radius:6px; background:#FEF2F2; font-size:11.2px; line-height:1.62;'>"
+            f"<div style='font-size:12.2px; font-weight:800; color:#991B1B; margin-bottom:4px;'>⚠️ 운영주체({html.escape(ent)}) 회계처리 안내 — 월 순손실 발생</div>"
+            f"• <strong>현재 시뮬레이션 조건에서는 월 순손실({int(net_profit):,}원)이 발생하므로 전출·배당 대상 이익이 없습니다.</strong><br>"
+            f"• 가동률 제고(손익분기 재원 확보) 및 인력·고정비 구조 조정이 우선이며, 법정 인건비 의무비율({ratio_ok_txt}) 및 퇴직적립금 전용계좌 적립 의무를 우선 점검하십시오."
+            f"</div>"
+        )
+
+    # 2. 개인사업자 + 흑자
+    if ent == "개인사업자 운영":
+        return (
+            f"<div class='page2-guide-box' style='margin-top:8px; padding:11px 14px; border:1.2px solid #94A3B8; border-left:4px solid {accent}; border-radius:6px; background:{sub_bg}; font-size:11.2px; line-height:1.62;'>"
+            f"<div style='font-size:12.2px; font-weight:800; color:{accent}; margin-bottom:5px;'>🏛️ 대표자 수익 회계처리 가이드 (개인사업자 운영 기준)</div>"
+            f"• <strong>[세무 원칙] 대표자 본인 시설장 급여</strong>: 소득세법상 개인사업자 대표 본인의 급여({f'월 {int(director_gross_pay):,}원' if owner_concurrent else '별도 미지급'})는 필요경비로 인정되지 않으며, 기관 순수익(월 {int(net_profit):,}원)과 합산하여 대표자 <strong>종합소득세</strong>로 신고·납부합니다.<br>"
+            f"• <strong>[자금 관리 원칙]</strong>: 별도 지자체 전출 승인 절차가 아닌 <strong>사업용 계좌 완전 분리 · 가사경비 혼용 금지</strong>를 준수하고, <strong>비급여 식재료비 · 퇴직적립금 · 법정 인건비 의무비율({ratio_ok_txt}) 충족분</strong>은 어떠한 경우에도 인출·유용할 수 없습니다.<br>"
+            f"• <strong>[결산·보관]</strong>: 희망이음(W4C) 현금출납부와 실제 운영통장 잔액을 매월 1원 단위까지 일치시키고, 세출예산 잉여 범위 내에서만 적법하게 정산하십시오."
+            f"</div>"
+        )
+
+    # 3. 사회복지법인·비영리법인 + 흑자
+    if ent == "사회복지법인·비영리법인 운영":
+        return (
+            f"<div class='page2-guide-box' style='margin-top:8px; padding:11px 14px; border:1.2px solid #94A3B8; border-left:4px solid {accent}; border-radius:6px; background:{sub_bg}; font-size:11.2px; line-height:1.62;'>"
+            f"<div style='font-size:12.2px; font-weight:800; color:{accent}; margin-bottom:5px;'>🏛️ 기관 잉여금 회계처리 가이드 (사회복지법인·비영리법인 운영 기준)</div>"
+            f"• <strong>[개인 귀속 절대 불가]</strong>: 사회복지법인·비영리법인은 기관 순수익(월 {int(net_profit):,}원)을 대표자 개인에게 귀속·배당할 수 없으며, 시설장 보수({f'월 {int(director_gross_pay):,}원' if owner_concurrent else '무보수'})만 임직원 보수일람표에 따라 정규 지급합니다.<br>"
+            f"• <strong>[법인회계 전출 4단계 절차]</strong>: 법인 고유목적사업을 위한 법인전출금은 반드시 <strong>① 세출예산(또는 추경) 편성 → ② 운영위원회 보고 및 회의록 비치 → ③ 관할 지자체 승인 → ④ 지출결의서 작성</strong> 절차를 거쳐야 합니다.<br>"
+            f"• <strong>[필수 점검]</strong>: 법정 인건비 의무비율 {ratio_ok_txt} 선(先)충족 및 후원금·보조금·비급여 식재료비·퇴직적립금 전출 절대 금지."
+            f"</div>"
+        )
+
+    # 4. 영리법인 + 흑자
+    return (
+        f"<div class='page2-guide-box' style='margin-top:8px; padding:11px 14px; border:1.2px solid #94A3B8; border-left:4px solid {accent}; border-radius:6px; background:{sub_bg}; font-size:11.2px; line-height:1.62;'>"
+        f"<div style='font-size:12.2px; font-weight:800; color:{accent}; margin-bottom:5px;'>🏛️ 대표자 수익 회계처리 가이드 (영리법인 운영 기준)</div>"
+        f"• <strong>[임원 보수]</strong>: 대표이사(시설장 겸직) 보수({f'월 {int(director_gross_pay):,}원' if owner_concurrent else '별도 미지급'})는 정관 및 주주총회 결의로 정한 임원 보수 한도 내에서 매월 정규 급여(원천징수)로 지급합니다.<br>"
+        f"• <strong>[이익배당 절차]</strong>: 기관 순수익(월 {int(net_profit):,}원)은 법인 회계 결산 및 <strong>법인세 납부 후 상법상 주주총회 결의를 통한 이익배당</strong> 절차로만 배분하며, 가지급금·임의 인출을 금지합니다.<br>"
+        f"• <strong>[필수 점검]</strong>: 법정 인건비 의무비율 {ratio_ok_txt} 충족 및 비급여 식재료비·퇴직적립금·후원금의 타 용도 전용 금지."
+        f"</div>"
+    )
+
+
+def render_legal_accounting_guide(net_profit, director_gross_pay, owner_concurrent, direct_ratio, mandatory_ratio_pct, entity_type="개인사업자 운영"):
+    with st.expander(f"🏛️ 대표자 수익 회계처리 가이드 ({entity_type})", expanded=False):
         st.markdown(
-            f"""
-- **[1단계] 정규 급여 수령**: 대표자 겸직 시설장 급여({dir_txt})는 예산서 **'임직원 보수 일람표'**에 등재한 뒤 매월 정규 급여로 처리합니다.
-- **[2단계] 기관 순수익({profit_txt}) 적법 인출**: 기관 통장에서 대표자 개인 계좌로 임의 이체하면 **횡령·급여비용 환수** 위험이 큽니다. 반드시 아래 절차를 거쳐야 합니다.
-  1. 세출예산(또는 추가경정예산)에 **'기타전출금'** 과목 편성
-  2. **운영위원회 보고** 및 회의록 작성
-  3. **관할 지자체 예산·결산 승인** (희망이음 W4C 보고)
-  4. **지출결의서** 작성 후 대표자 계좌로 정식 이체
-- **[3단계] 전출 전 필수 주의사항**:
-  1. **법정 인건비 의무 지출 비율 충족 확인**: 현재 상태 — **{ratio_status}**
-  2. **전출 절대 금지 재원**: 비급여 식재료비, 후원금, 퇴직적립금 전용계좌 자금은 어떠한 경우에도 전출 불가
-  3. **세무 신고**: 개인사업자 대표자의 경우 전출된 기관 순수익은 **종합소득세** 신고에 적정 반영해야 합니다.
-"""
+            _build_entity_accounting_guide_html(
+                entity_type, net_profit, director_gross_pay, owner_concurrent, direct_ratio, mandatory_ratio_pct,
+                sub_bg="rgba(15,23,42,0.72)", accent="#10B981"
+            ).replace("color:#0F172A;", "color:#E2E8F0;").replace("background:#FEF2F2;", "background:rgba(127,29,29,0.28);").replace("color:#991B1B;", "color:#FCA5A5;"),
+            unsafe_allow_html=True,
         )
 
 MANDATORY_LABOR_RATIOS = {
@@ -2696,21 +2744,21 @@ def _build_consult_memo_html(
             f"현재 {int(current_n)}인 규모 공동생활가정은 소규모 가족형 운영 구조상 정원(9명) 대비 1~2명 공실 발생 시 "
             "고정비 부담이 급격히 커지므로 상시 만실 유지와 손익분기 재원 관리가 핵심입니다. "
             f"직접인건비 비율 <strong>{direct_ratio:.1f}%</strong>(의무기준 64.9%)를 분기별 정산으로 관리하고, "
-            "3~5등급·인지지원등급 입소 시 등급판정위원회 시설급여 인정 사유서를 반드시 구비하며, 기관 순수익은 지자체 승인 및 운영위원회 보고를 거친 '기타전출금'으로만 적법 인출하시기 바랍니다."
+            "3~5등급 입소 시 등급판정위원회 시설급여 인정 사유서를 반드시 구비하십시오 (※ 인지지원등급은 시설급여 입소 불가 · 재가급여 전용)."
         )
     elif facility_type == "요양원" and int(current_n) >= 30:
         opinion_txt = (
             f"현재 {int(current_n)}인(30인 이상) 규모는 사무국장(1명)·물리(작업)치료사(1명)·촉탁의사(1명) 법정 의무배치가 적용되며, "
             f"요양보호사 법정 배치기준(2.1:1)에 따라 <strong>{_fmt_cnt(cg_cnt)}명</strong> 배치가 필수입니다. "
-            "3~5등급·인지지원등급 입소 시 등급판정위원회 시설급여 인정 사유서 구비가 필수이며, 가동률 변동에 따른 손익분기 재원 관리, "
+            "3~5등급 입소 시 등급판정위원회 시설급여 인정 사유서 구비가 필수이며(※ 인지지원등급은 재가급여 전용), 가동률 변동에 따른 손익분기 재원 관리, "
             "직종별 추가배치 가산점수 상한 활용, 그리고 연간 누적 직접인건비 의무비율(62.6% 이상) 분기별 정산 관리를 권고합니다."
         )
     elif facility_type == "요양원":
         opinion_txt = (
-            f"현재 {int(current_n)}인(정원 29인 이하) 노인요양시설은 법정 최소 인력(요양보호사·사회복지사·간호(조무)사·조리원·촉탁의사) 체제에 "
-            "연차·교대 여유 인력과 배상보험·소방점검비를 반영한 보수적 기준입니다. "
+            f"현재 {int(current_n)}인(정원 29인 이하) 노인요양시설은 법정 최소 인력(허가 정원 29인 기준 요양보호사 14명, 사회복지사·간호(조무)사·조리원·촉탁의사 각 1명) 체제에 "
+            "연차·교대 여유 인력과 배상보험·소방점검비를 반영한 기준입니다. "
             f"실질 세전 순수익은 <strong>{int(net_profit):,}원</strong>(수익률 {profit_rate:.1f}%), 손익분기 재원은 {bep_summary_txt}이며, "
-            "3~5등급·인지지원등급 입소 시 등급판정위원회 시설급여 인정 사유서 구비와 가동률 변동 대비 및 연간 누적 직접인건비 의무비율(62.6%) 분기별 정산을 권고합니다."
+            "3~5등급 입소 시 등급판정위원회 시설급여 인정 사유서 구비(※ 인지지원등급은 시설급여 입소 불가 · 재가급여 전용)와 연간 누적 직접인건비 의무비율(62.6%) 분기별 정산을 권고합니다."
         )
     else:
         if is_met:
@@ -2771,6 +2819,67 @@ def _build_consult_memo_html(
     )
 
 
+def _build_scenario_comparison_html(
+    facility_type, current_n, total_revenue, bonus_revenue, total_expense, total_var_cost,
+    variable_caregiver_cost, salaries, rates, accent="#1F4E78"
+):
+    """[표준 운영 기준] vs [보수적 스트레스 기준] 2단 비교 요약 박스 HTML 생성."""
+    ins_rate = float((rates or {}).get("employer_ins_rate", 0.105))
+    sev_rate = float((rates or {}).get("severance_rate", 0.0833))
+    cg_unit_cost = int(round(int((salaries or DEFAULT_SALARIES).get("요양보호사", 2450000)) * (1 + ins_rate + sev_rate)))
+    cap_ref = 9 if facility_type == "노인요양공동생활가정" else (29 if (facility_type == "요양원" and int(current_n) <= 29) else max(int(current_n), 30))
+
+    std_rev = int(total_revenue)
+    std_exp = int(total_expense)
+    std_net = std_rev - std_exp
+    std_rate = (std_net / std_rev * 100.0) if std_rev > 0 else 0.0
+    var_tot = int(total_var_cost) + int(variable_caregiver_cost or 0)
+    rev_p = (std_rev / current_n) if current_n > 0 else 0.0
+    var_p = (var_tot / current_n) if current_n > 0 else 0.0
+    cm_std = rev_p - var_p
+    fix_std = max(0, std_exp - var_tot)
+    bep_std_txt = f"{(fix_std / cm_std):.1f}명 ({((fix_std / cm_std) / cap_ref * 100.0):.1f}%)" if cm_std > 0 else "-"
+
+    str_rev = max(0, std_rev - int(bonus_revenue or 0))
+    str_exp = std_exp + cg_unit_cost
+    str_net = str_rev - str_exp
+    str_rate = (str_net / str_rev * 100.0) if str_rev > 0 else 0.0
+    rev_p_str = (str_rev / current_n) if current_n > 0 else 0.0
+    cm_str = rev_p_str - var_p
+    fix_str = max(0, str_exp - var_tot)
+    bep_str_txt = f"{(fix_str / cm_str):.1f}명 ({((fix_str / cm_str) / cap_ref * 100.0):.1f}%)" if cm_str > 0 else "-"
+
+    std_clr = "#0B6E4F" if std_net >= 0 else "#C0392B"
+    str_clr = "#0B6E4F" if str_net >= 0 else "#C0392B"
+    return (
+        "<div class='scenario-cmp-box' style='margin-top:8px; break-inside:avoid; page-break-inside:avoid;'>"
+        f"<div style='font-size:11.5px; font-weight:800; color:{accent}; margin-bottom:4px;'>📊 현실 시나리오 비교 요약 (표준 운영 vs 보수적 스트레스)</div>"
+        "<table style='width:100%; border-collapse:collapse; font-size:10.8px; margin-bottom:4px;'>"
+        "<thead><tr>"
+        "<th style='width:24%;'>시나리오 구분</th>"
+        "<th style='width:26%;'>적용 전제</th>"
+        "<th style='width:18%;'>월 예상 순수익</th>"
+        "<th style='width:12%;'>수익률</th>"
+        "<th style='width:20%;'>손익분기 (가동률)</th>"
+        "</tr></thead><tbody>"
+        "<tr>"
+        "<td class='center'><strong>① 표준 운영 기준</strong></td>"
+        "<td>현재 설정 (가동률 ~93% · 적정 인력·가산 반영)</td>"
+        f"<td class='num' style='font-weight:800; color:{std_clr};'>{std_net:+,}원</td>"
+        f"<td class='num' style='font-weight:700;'>{std_rate:.1f}%</td>"
+        f"<td class='center'><strong>{bep_std_txt}</strong></td>"
+        "</tr>"
+        "<tr>"
+        "<td class='center'><strong>② 보수적 스트레스</strong></td>"
+        f"<td>가산 미적용(0원) · 여유 요양보호사 +1명(+{cg_unit_cost:,}원)</td>"
+        f"<td class='num' style='font-weight:800; color:{str_clr};'>{str_net:+,}원</td>"
+        f"<td class='num' style='font-weight:700;'>{str_rate:.1f}%</td>"
+        f"<td class='center'><strong>{bep_str_txt}</strong></td>"
+        "</tr>"
+        "</tbody></table></div>"
+    )
+
+
 def render_a4_report(
     facility_name, facility_type, current_n, avg_days, legal_staff, actual_staff, salaries, rates,
     total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
@@ -2797,6 +2906,7 @@ def render_a4_report(
     bep_disp_txt = f"{(_fix_tot_bep / _cm):.1f}명 (가동률 {((_fix_tot_bep / _cm) / _cap_ref * 100.0):.1f}%)" if _cm > 0 else "산출 불가"
 
     staff_rows = ""
+    staff_rows_sum = 0
     for role, req_cnt in legal_staff.items():
         act_cnt = actual_staff.get(role, 0)
         if role == "촉탁의사":
@@ -2809,11 +2919,24 @@ def render_a4_report(
                 role_total = int(round(act_cnt * salaries.get(role, DEFAULT_SALARIES["시설장"]) * (1 + ins_rate + sev_rate))) if owner_concurrent else 0
             else:
                 status_txt = f"결원 (-{round(req_cnt - act_cnt, 1):g})" if act_cnt < req_cnt else (f"추가 (+{round(act_cnt - req_cnt, 1):g})" if act_cnt > req_cnt else "적정")
-                role_total = int(round(act_cnt * salaries.get(role, 2550000) * (1 + ins_rate + sev_rate)))
+                role_total = int(round(act_cnt * salaries.get(role, 2450000) * (1 + ins_rate + sev_rate)))
+            staff_rows_sum += role_total
             staff_rows += f"<tr><td>{role}</td><td class='num'>{req_cnt}명</td><td class='num'>{act_cnt:g}명</td><td class='center'>{status_txt}</td><td class='num'>{role_total:,}원</td></tr>"
+    misc_cnt_rep = float(actual_staff.get("기타 실무 인력", 0) or 0)
+    if misc_cnt_rep > 0:
+        misc_total = int(round(misc_cnt_rep * salaries.get("기타 실무 인력", 2450000) * (1 + ins_rate + sev_rate)))
+        staff_rows_sum += misc_total
+        staff_rows += f"<tr><td>기타 실무 인력</td><td class='num'>선택</td><td class='num'>{misc_cnt_rep:g}명</td><td class='center'>선택 배치</td><td class='num'>{misc_total:,}원</td></tr>"
     if facility_type == "방문요양":
-        hourly_cost = int(total_care_revenue * float(rates.get("hourly_caregiver_ratio", 0.75)))
+        hourly_cost = int(variable_caregiver_cost) if variable_caregiver_cost else int(total_care_revenue * float(rates.get("hourly_caregiver_ratio", 0.75)))
+        staff_rows_sum += hourly_cost
         staff_rows += f"<tr><td>요양보호사 (시급제)</td><td class='num'>수급자 비례</td><td class='num'>매칭 운영</td><td class='center'>적정</td><td class='num'>{hourly_cost:,}원</td></tr>"
+    display_labor_total = staff_rows_sum if staff_rows_sum > 0 else total_labor_cost
+    staff_basis_note = (
+        f"※ 법정 최소 인원: 허가 정원(29인) 기준 요양보호사 14명 (현재 현원 {current_n}명 기준 최소 {math.ceil(current_n / 2.1)}명) · 촉탁의사(계약)는 상근 종사자 인건비 합계에서 제외되고 하단 손익계산서 '촉탁의사·배상보험·법정점검비'에 1회만 계상됩니다."
+        if (facility_type == "요양원" and 10 <= int(current_n) <= 29) else
+        "※ 촉탁의사(계약)는 상근 종사자 인건비 합계에서 제외되고 하단 손익계산서 '촉탁의사·배상보험·법정점검비'에 1회만 계상됩니다."
+    )
 
     grade_section_html = ""
     sec_staff_no, sec_pnl_no = "2", "3"
@@ -2852,22 +2975,28 @@ def render_a4_report(
             f"<td class='num'>{facility_grade_summary['total_care_revenue']:,}원</td></tr></tbody></table>"
         )
 
+    entity_type = str((agency_info or {}).get("entity_type") or "개인사업자 운영")
     owner_box_html = ""
-    if owner_concurrent:
+    if entity_type == "사회복지법인·비영리법인 운영":
+        owner_box_html = (
+            f"<div class='profit-box owner-profit-box' style='margin-top:6px; border-style:dashed;'>"
+            f"<div class='profit-label'>💼 시설장 정규 보수 ({'유급 반영' if owner_concurrent else '무보수'} · 비영리법인 순수익 개인 귀속 불가)</div>"
+            f"<div class='profit-val' style='font-size:15px;'>{director_gross_pay:,}원</div></div>"
+        )
+    elif owner_concurrent:
         owner_total = net_profit + director_gross_pay
         owner_box_html = (
             f"<div class='profit-box owner-profit-box' style='margin-top:6px; border-style:dashed;'>"
-            f"<div class='profit-label'>💼 대표자 월 총수령액 (기관 순수익 + 시설장 급여 {director_gross_pay:,}원)</div>"
+            f"<div class='profit-label'>💼 대표자 월 총수령액 (기관 순수익 + 시설장 급여 {director_gross_pay:,}원 · {html.escape(entity_type)})</div>"
             f"<div class='profit-val' style='font-size:16px;'>{owner_total:,}원</div></div>"
         )
-    ratio_ok_txt = f"충족 ({direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}%)" if direct_ratio >= mandatory_ratio_pct else f"미달 주의 ({direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}%)"
-    accounting_guide_html = (
-        f"<div style='margin-top:10px; padding:12px 14px; border:1.2px solid #94A3B8; border-left:4px solid {accent}; border-radius:6px; background:{sub_bg}; font-size:11.5px; line-height:1.68;'>"
-        f"<div style='font-size:12.5px; font-weight:800; color:{accent}; margin-bottom:6px;'>🏛️ 기관 순수익의 대표자 적법 회계처리 가이드 (기타전출금)</div>"
-        f"• <strong>[1단계] 정규 급여</strong>: 대표자 겸직 시설장 급여({f'월 {director_gross_pay:,}원' if owner_concurrent else '해당 시'})는 예산서 '임직원 보수 일람표' 등재 후 매월 정규 급여 처리.<br>"
-        f"• <strong>[2단계] 기관 순수익(월 {net_profit:,}원) 전출</strong>: 임의 이체 금지(횡령·환수 위험). 세출예산(추경) '기타전출금' 편성 → 운영위원회 보고 → 관할 지자체 승인 → 지출결의서 작성 후 이체.<br>"
-        f"• <strong>[3단계] 필수 점검</strong>: ① 법정 인건비 의무비율 {ratio_ok_txt}, ② 비급여 식재료비·후원금·퇴직적립금 전출 절대 금지, ③ 개인사업자 종합소득세 신고 반영."
-        f"</div>"
+    accounting_guide_html = _build_entity_accounting_guide_html(
+        entity_type, net_profit, director_gross_pay, owner_concurrent, direct_ratio, mandatory_ratio_pct,
+        sub_bg=sub_bg, accent=accent
+    )
+    scenario_cmp_html = _build_scenario_comparison_html(
+        facility_type, current_n, total_revenue, bonus_revenue, total_expense, total_var_cost,
+        variable_caregiver_cost, salaries, rates, accent=accent
     )
 
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5.0, user-scalable=yes"><style>
@@ -2974,7 +3103,8 @@ def render_a4_report(
                 {grade_section_html}
                 <h3>{sec_staff_no}. 종사자 배치 및 인건비 산출표</h3>
                 <table><thead><tr><th>직종</th><th>법정 최소</th><th>실제 배치</th><th>충족 여부</th><th>월 예상 인건비</th></tr></thead>
-                <tbody>{staff_rows}<tr class="total-row"><td colspan="4" class="center">종사자 총 인건비 합계 (상근 근로자 · 촉탁의사 제외)</td><td class="num">{total_labor_cost:,}원</td></tr></tbody></table>
+                <tbody>{staff_rows}<tr class="total-row"><td colspan="4" class="center">종사자 총 인건비 합계 (상근 근로자 · 촉탁의사 제외)</td><td class="num">{display_labor_total:,}원</td></tr></tbody></table>
+                <div style="font-size:9.5px; color:#475569; margin:-3px 0 6px 2px;">{staff_basis_note}</div>
                 <h3>{sec_pnl_no}. 월간 예상 손익계산서 (P&amp;L)</h3>
                 <table><thead><tr><th style="width:18%;">구분</th><th style="width:42%;">세부 항목</th><th style="width:25%;">금액 (원)</th><th style="width:15%;">비중 (%)</th></tr></thead><tbody>
                     <tr><td rowspan="4" class="center"><strong>매출</strong></td><td>장기요양 급여매출</td><td class="num">{total_care_revenue:,}</td><td class="num">{(total_care_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
@@ -2999,6 +3129,7 @@ def render_a4_report(
                         <h2 class="page2-title">{facility_name} — 대표자 수익 회계처리 가이드 및 컨설팅 확인서</h2>
                     </div>
                     {accounting_guide_html}
+                    {scenario_cmp_html}
                     {_build_consult_memo_html(
                         facility_type, current_n, total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
                         fixed_rent, fixed_util, total_var_cost, actual_staff, salaries, rates,
@@ -6540,6 +6671,15 @@ def render_feasibility_proposal_a4(
     bonus_txt = f"+{bonus_revenue:,}원 (인정 인원 {bonus_info.get('extra_headcount', 0)}명 · {bonus_info.get('points', 0):.1f}점 · 가산율 {bonus_info.get('rate_pct', 0):.1f}%)" if bonus_revenue > 0 else "0원 (추가배치 가산 미적용)"
     owner_desc = f"기관 순수익 {net_profit:,}원 + 시설장 급여 {director_gross_pay:,}원" if owner_concurrent else f"기관 순수익 {net_profit:,}원 (대표자 겸직 미적용)"
 
+    entity_type_p = str((agency_info or {}).get("entity_type") or "개인사업자 운영")
+    entity_guide_p_html = _build_entity_accounting_guide_html(
+        entity_type_p, net_profit, director_gross_pay, owner_concurrent, direct_ratio, mandatory_ratio_pct,
+        sub_bg="#F1F6FB", accent="#1F4E78"
+    )
+    scenario_cmp_p_html = _build_scenario_comparison_html(
+        facility_type, current_n, total_revenue, bonus_revenue, total_expense, total_var_cost,
+        variable_caregiver_cost, salaries, rates, accent="#1F4E78"
+    )
     footer_html = build_official_footer_html(agency_info, override_name=facility_name)
     consult_memo_html = _build_consult_memo_html(
         facility_type, current_n, total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
@@ -6673,12 +6813,8 @@ def render_feasibility_proposal_a4(
                     <div class="page2-kicker">CARE INSIGHT CONSULTING · 창업·인수 타당성 부속서류</div>
                     <h2 class="page2-title">{html.escape(facility_name)} — 종합 컨설팅 검토 의견 및 실행 확인서</h2>
                 </div>
-                <div class="page2-guide-box">
-                    <div style="font-size:12.5px; font-weight:800; color:#0F2942; margin-bottom:6px;">🏛️ 창업·인수 실행 전 3대 핵심 점검 가이드</div>
-                    • <strong>[1단계] 인건비 의무비율 선(先)확보</strong>: 현재 직접인건비 비율 <strong>{direct_ratio:.1f}%</strong> (의무 기준 {mandatory_ratio_pct:.1f}%). 미달 시 요양보호사·사회복지사·간호(조무)사 처우개선비·상여금·퇴직적립금 편성으로 연간 기준을 우선 충족하십시오.<br>
-                    • <strong>[2단계] 대표자 수익 적법 회계 설계</strong>: 시설장 급여는 본예산 '임직원 보수 일람표'에 등재하고, 순수익 전출은 '기타전출금' 예산 편성 → 운영위원회 보고 → 지자체 승인 → 지출결의서 절차를 준수하십시오.<br>
-                    • <strong>[3단계] 개원·양수도 행정·감사 대비</strong>: 장기요양기관 지정(갱신) 요건, 시설·인력 배치기준, 운영·퇴직적립금·후원금 통장 분리 및 사회복지시설정보시스템(희망이음) 월별 마감 체계를 사전 구축하십시오.
-                </div>
+                {entity_guide_p_html}
+                {scenario_cmp_p_html}
                 {consult_memo_html}
                 <div class="footer-note">※ 본 제안서는 2026년 장기요양급여 고시 및 입력된 시뮬레이션 조건을 바탕으로 산출된 컨설팅 검토 자료입니다.</div>
             </div>
@@ -8116,6 +8252,11 @@ with st.sidebar.expander("🏢 기관 정보 · 거래처 선택", expanded=bool
         args=(_k_fax,),
     )
     org_addr = st.text_input("기관 주소 (소재지)", key=_k_addr)
+    org_entity_type = st.selectbox(
+        "운영주체 구분",
+        ENTITY_TYPE_OPTIONS,
+        key="org_entity_type_select",
+    )
 
     _cur_org_clean = org_name.strip() or f"행복 {facility_type}"
     _cur_code_fmt = format_ltc_org_code(org_code)
@@ -8157,6 +8298,7 @@ agency_info = {
     "tel": format_korean_phone(org_tel),
     "fax": format_korean_phone(org_fax),
     "addr": org_addr.strip(),
+    "entity_type": org_entity_type,
 }
 st.session_state["active_org_name"] = agency_info["name"]
 st.session_state["active_facility_type"] = facility_type
@@ -8262,17 +8404,29 @@ else:
                 st.session_state["_pending_grade_preset"] = (facility_type, "100%")
                 st.rerun()
         grade_counts = {}
+        _is_inpatient_fac = facility_type in ("요양원", "노인요양공동생활가정")
         for gi in range(0, len(grade_keys), 2):
             gcols = st.columns(2, gap="small")
             for gj, gname in enumerate(grade_keys[gi:gi + 2]):
                 with gcols[gj]:
-                    short_lbl = "인지지원등급" if gname == "인지지원등급" else gname
-                    grade_counts[gname] = st.number_input(
-                        short_lbl, min_value=0, max_value=max_per_grade,
-                        step=1,
-                        key=f"sim_grade_{facility_type}_{gname}",
-                        on_change=_mark_grade_exp_open,
-                    )
+                    if _is_inpatient_fac and gname == "인지지원등급":
+                        st.session_state[f"sim_grade_{facility_type}_인지지원등급"] = 0
+                        grade_counts[gname] = st.number_input(
+                            "인지지원 (입소불가)", min_value=0, max_value=0,
+                            step=1,
+                            key=f"sim_grade_{facility_type}_{gname}",
+                            disabled=True,
+                        )
+                    else:
+                        short_lbl = "인지지원등급" if gname == "인지지원등급" else gname
+                        grade_counts[gname] = st.number_input(
+                            short_lbl, min_value=0, max_value=max_per_grade,
+                            step=1,
+                            key=f"sim_grade_{facility_type}_{gname}",
+                            on_change=_mark_grade_exp_open,
+                        )
+        if _is_inpatient_fac:
+            st.caption("※ 인지지원등급은 시설급여 입소 불가 · 재가급여(주·야간보호 등) 전용입니다.")
         current_n = sum(grade_counts.values())
         st.markdown(f'<div class="sidebar-amt">총 수급자 수 (현원): {current_n}명</div>', unsafe_allow_html=True)
         st.caption(
@@ -8509,6 +8663,8 @@ with tab1:
                         key=f"sim_요양원_기타실무인력_{default_misc}",
                     )
                     st.markdown('<div class="staff-status status-opt">법정 의무 아님 (선택 실무 인력)</div>', unsafe_allow_html=True)
+                    if misc_cnt > 0:
+                        actual_staff["기타 실무 인력"] = misc_cnt
                     total_labor_cost += int(round(misc_cnt * active_salaries.get("기타 실무 인력", 2450000) * (1 + ins_rate + sev_rate)))
                 with opt_cols[1]:
                     apply_cg_bonus = st.toggle(
@@ -8721,7 +8877,10 @@ with tab1:
             padding={"top": 28, "left": 16, "right": 24, "bottom": 10},
         ).configure_view(strokeWidth=0).configure(background="transparent")
         st.altair_chart(final_chart, use_container_width=True)
-        render_legal_accounting_guide(net_profit, director_gross_pay, owner_concurrent, direct_ratio_val, mandatory_ratio_pct)
+        render_legal_accounting_guide(
+            net_profit, director_gross_pay, owner_concurrent, direct_ratio_val, mandatory_ratio_pct,
+            entity_type=agency_info.get("entity_type", "개인사업자 운영"),
+        )
 
 with tab2:
     report_type = st.radio(
