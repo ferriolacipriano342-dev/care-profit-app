@@ -7127,27 +7127,31 @@ is_demo_user = (auth_role == "demo")
 df_fees, rates, df_costs, op_db, gsheets_connected = load_all_data()
 saved_clients_registry = extract_saved_clients_registry(op_db) if (is_admin_user or is_demo_user) else {}
 
-def _on_select_saved_client():
-    sel = st.session_state.get("sidebar_saved_client_pick", "➕ 신규 거래처 직접 입력")
+def _apply_saved_client_selection(sel_label):
+    """선택된 거래처 라벨('기관명 · 기관유형')의 저장 정보를 즉시 세션 입력칸에 반영."""
+    sel = str(sel_label or "➕ 신규 거래처 직접 입력").strip()
     if sel == "➕ 신규 거래처 직접 입력":
         st.session_state["active_client_profile_id"] = ""
         st.session_state["active_client_profile_doc_no"] = ""
-        return
+        return False
     for (oname, ftype), info in saved_clients_registry.items():
         if f"{oname} · {ftype}" == sel:
             st.session_state["sidebar_facility_type"] = ftype
             st.session_state[f"org_name_{ftype}"] = info["기관명"]
             st.session_state[f"org_code_{ftype}"] = format_ltc_org_code(info.get("기관기호", ""))
-            if info.get("시설장성명"):
-                st.session_state[f"org_rep_{ftype}"] = info["시설장성명"]
-            if info.get("기관전화"):
-                st.session_state[f"org_tel_{ftype}"] = format_korean_phone(info["기관전화"])
-            st.session_state[f"org_fax_{ftype}"] = format_korean_phone(info.get("기관팩스", ""))
-            if info.get("기관주소"):
-                st.session_state[f"org_addr_{ftype}"] = info["기관주소"]
+            st.session_state[f"org_rep_{ftype}"] = str(info.get("시설장성명") or "").strip() or "홍대표"
+            st.session_state[f"org_tel_{ftype}"] = format_korean_phone(info.get("기관전화") or "") or "031-000-0000"
+            st.session_state[f"org_fax_{ftype}"] = format_korean_phone(info.get("기관팩스") or "")
+            st.session_state[f"org_addr_{ftype}"] = str(info.get("기관주소") or "").strip() or "경기도 성남시 분당구 판교로 123"
             st.session_state["active_client_profile_id"] = str(info.get("profile_id", ""))
             st.session_state["active_client_profile_doc_no"] = str(info.get("doc_no", ""))
-            break
+            st.session_state["org_profile_flash"] = f"✅ [{info['기관명']} · {ftype}] 거래처 정보를 불러왔습니다."
+            return True
+    return False
+
+def _on_select_saved_client():
+    sel = st.session_state.get("sidebar_saved_client_pick", "➕ 신규 거래처 직접 입력")
+    _apply_saved_client_selection(sel)
 
 # ==============================================================================
 # 사이드바 최상단 고정 영역 (골드 브랜드 카드 + 로그아웃 + 상시 모드 전환 + 기관유형)
@@ -7393,7 +7397,12 @@ def _fmt_org_phone_state(state_key):
     st.session_state[state_key] = format_korean_phone(st.session_state.get(state_key, ""))
 
 
-# 저장 버튼 클릭 후 위젯 재생성 전 안전하게 상태 반영 (StreamlitWidgetAlreadyInstantiatedError 방지)
+# 저장/불러오기 버튼 클릭 후 위젯 재생성 전 안전하게 상태 반영 (StreamlitWidgetAlreadyInstantiatedError 방지)
+_pend_load_lbl = st.session_state.pop("_pending_load_client_label", None)
+if _pend_load_lbl:
+    _apply_saved_client_selection(_pend_load_lbl)
+    st.session_state["sidebar_saved_client_pick"] = str(_pend_load_lbl)
+    facility_type = st.session_state.get("sidebar_facility_type", facility_type)
 _pend_org_upd = st.session_state.pop("_pending_org_name_update", None)
 if isinstance(_pend_org_upd, (tuple, list)) and len(_pend_org_upd) == 2:
     _p_ft, _p_nm = _pend_org_upd
@@ -7409,12 +7418,20 @@ with st.sidebar.expander("🏢 기관 정보 · 거래처 선택", expanded=bool
         ]
         if st.session_state.get("sidebar_saved_client_pick") not in saved_client_opts:
             st.session_state["sidebar_saved_client_pick"] = saved_client_opts[0]
-        st.selectbox(
+        _picked_client_lbl = st.selectbox(
             "📂 저장된 거래처 불러오기",
             saved_client_opts,
             key="sidebar_saved_client_pick",
             on_change=_on_select_saved_client,
         )
+        if st.button(
+            "📥 선택한 거래처 불러오기",
+            key="btn_load_saved_client_explicit",
+            use_container_width=True,
+            disabled=(_picked_client_lbl == "➕ 신규 거래처 직접 입력"),
+        ):
+            st.session_state["_pending_load_client_label"] = _picked_client_lbl
+            st.rerun()
         st.caption("※ 기관명 + 기관유형 조합으로 거래처별 완전 분리 저장됩니다.")
         st.session_state.setdefault(f"org_name_{facility_type}", f"행복 {facility_type}")
         org_name = st.text_input("기관명", key=f"org_name_{facility_type}")
@@ -7432,8 +7449,10 @@ with st.sidebar.expander("🏢 기관 정보 · 거래처 선택", expanded=bool
     _k_fax = f"org_fax_{facility_type}"
     _k_addr = f"org_addr_{facility_type}"
     st.session_state.setdefault(_k_code, "")
+    st.session_state.setdefault(_k_rep, "홍대표")
     st.session_state.setdefault(_k_tel, "031-000-0000")
     st.session_state.setdefault(_k_fax, "")
+    st.session_state.setdefault(_k_addr, "경기도 성남시 분당구 판교로 123")
     org_code = st.text_input(
         "장기요양기관기호 (선택)",
         placeholder="숫자 11자리 입력 시 자동 하이픈 (예: 2-41000-00001)",
@@ -7441,7 +7460,7 @@ with st.sidebar.expander("🏢 기관 정보 · 거래처 선택", expanded=bool
         on_change=_fmt_org_code_state,
         args=(_k_code,),
     )
-    org_rep = st.text_input("대표자(시설장) 성명", value="홍대표", key=_k_rep)
+    org_rep = st.text_input("대표자(시설장) 성명", key=_k_rep)
     org_tel = st.text_input(
         "기관 전화번호",
         placeholder="숫자만 입력 시 자동 하이픈 (예: 031-593-7512)",
@@ -7456,7 +7475,7 @@ with st.sidebar.expander("🏢 기관 정보 · 거래처 선택", expanded=bool
         on_change=_fmt_org_phone_state,
         args=(_k_fax,),
     )
-    org_addr = st.text_input("기관 주소 (소재지)", value="경기도 성남시 분당구 판교로 123", key=_k_addr)
+    org_addr = st.text_input("기관 주소 (소재지)", key=_k_addr)
 
     _cur_org_clean = org_name.strip() or f"행복 {facility_type}"
     _cur_code_fmt = format_ltc_org_code(org_code)
