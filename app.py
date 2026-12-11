@@ -2501,11 +2501,125 @@ def calc_operating_mode(facility_type, df_fees, rates, df_clients, df_staff, df_
         "total_var_cost": total_var_cost, "client_detail_df": merged, "staff_detail_df": s_df,
     }
 
+def _build_consult_memo_html(
+    facility_type, current_n, total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
+    fixed_rent, fixed_util, total_var_cost, actual_staff, salaries, rates,
+    total_labor_cost, labor_ratio, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
+    net_profit, owner_concurrent, director_gross_pay, custom_memo="", accent="#1F4E78"
+):
+    """사이드바 비용·급여 단가 및 법정 인건비 산출근거·수식을 실시간 대입한 4단 구조화 상담 메모 HTML 생성."""
+    ins_rate = float((rates or {}).get("employer_ins_rate", 0.105))
+    sev_rate = float((rates or {}).get("severance_rate", 0.0833))
+    burden_mult = 1.0 + ins_rate + sev_rate
+    burden_pct = (ins_rate + sev_rate) * 100.0
+
+    staff_map = actual_staff or {}
+    sal_map = salaries or DEFAULT_SALARIES
+    var_per_n = int(round(total_var_cost / current_n)) if current_n > 0 else 0
+    total_fixed = int(fixed_rent) + int(fixed_util)
+    profit_rate = (net_profit / total_revenue * 100.0) if total_revenue > 0 else 0.0
+    owner_total = (int(net_profit) + int(director_gross_pay)) if owner_concurrent else int(net_profit)
+
+    def _fmt_cnt(v):
+        fv = float(v or 0)
+        return f"{int(fv)}" if abs(fv - round(fv)) < 1e-6 else f"{fv:.1f}"
+
+    dir_cnt = float(staff_map.get("시설장", 0) or 0)
+    dir_base = int(sal_map.get("시설장", DEFAULT_SALARIES["시설장"]))
+    dir_total = int(round(dir_cnt * dir_base * burden_mult))
+
+    sw_cnt = float(staff_map.get("사회복지사", 0) or 0)
+    sw_base = int(sal_map.get("사회복지사", DEFAULT_SALARIES["사회복지사"]))
+    sw_total = int(round(sw_cnt * sw_base * burden_mult))
+
+    nurse_cnt = (
+        float(staff_map.get("간호/물리치료사", 0) or 0)
+        + float(staff_map.get("간호(조무)사", 0) or 0)
+        + float(staff_map.get("간호사", 0) or 0)
+        + float(staff_map.get("물리치료사", 0) or 0)
+    )
+    nurse_base = int(sal_map.get("간호/물리치료사", sal_map.get("간호(조무)사", DEFAULT_SALARIES["간호/물리치료사"])))
+    nurse_total = int(round(nurse_cnt * nurse_base * burden_mult))
+
+    cg_cnt = float(staff_map.get("요양보호사", 0) or 0)
+    cg_base = int(sal_map.get("요양보호사", DEFAULT_SALARIES["요양보호사"]))
+    cg_total = int(round(cg_cnt * cg_base * burden_mult))
+
+    extra_role_parts = []
+    for r_nm in ("사무국장", "영양사", "조리원", "기타 실무 인력"):
+        rc = float(staff_map.get(r_nm, 0) or 0)
+        if rc > 0:
+            rb = int(sal_map.get(r_nm, DEFAULT_SALARIES.get(r_nm, 2300000)))
+            rt = int(round(rc * rb * burden_mult))
+            extra_role_parts.append(f"{r_nm} {rb:,}원×{_fmt_cnt(rc)}명×{burden_mult:.4f}={rt:,}원")
+    extra_role_li = (
+        f"<div class='cm-sub'>· 기타 배치 직종: {' / '.join(extra_role_parts)}</div>"
+        if extra_role_parts else ""
+    )
+
+    req_labor_amt = int(round_half_up(total_care_revenue * (mandatory_ratio_pct / 100.0))) if total_care_revenue > 0 else 0
+    diff_amt = int(direct_labor_cost) - req_labor_amt
+    is_met = (direct_ratio >= mandatory_ratio_pct)
+    if is_met:
+        judge_html = f"<span style='color:#0B6E4F; font-weight:800;'>충족 (+{abs(diff_amt):,}원 여유)</span>"
+        opinion_txt = (
+            "현재 설정 단가 및 인력 기준 적용 시 법정 인건비 의무비율 <strong>충족</strong> 상태이며, "
+            "매월 퇴직적립금 전용계좌 실제 불입 및 희망이음(W4C) 현금출납부 정산 일치를 조건으로 운영·인수 타당성이 양호함."
+        )
+    else:
+        judge_html = f"<span style='color:#C0392B; font-weight:800;'>미달 (-{abs(diff_amt):,}원 부족)</span>"
+        opinion_txt = (
+            f"현재 설정 기준 적용 시 법정 인건비 의무비율 <strong>미달(월 {abs(diff_amt):,}원 부족)</strong> 상태이므로, "
+            "요양보호사 등 직접인력 처우개선비·상여금·퇴직적립금 보완 편성과 희망이음(W4C) 월별 정산 일치를 전제로 운영·인수 계획을 확정해야 함."
+        )
+
+    pen_part = f" - 인력 미달 감산액 {int(penalty_amount):,}원" if int(penalty_amount or 0) > 0 else ""
+    owner_sal_part = (
+        f"시설장 급여 {int(director_gross_pay):,}원 (겸직 포함)"
+        if owner_concurrent else
+        "시설장 급여 0원 (겸직 미적용)"
+    )
+
+    custom_block = ""
+    if str(custom_memo or "").strip():
+        esc_memo = html.escape(str(custom_memo).strip()).replace("\n", "<br>")
+        custom_block = (
+            "<hr style='border:none; border-top:1px dashed #94A3B8; margin:8px 0 6px 0;'/>"
+            "<div class='cm-sec-title' style='color:#0F2942;'>⑤ 현장 추가 상담 메모</div>"
+            f"<div class='cm-item' style='color:#0F172A;'>{esc_memo}</div>"
+        )
+
+    return (
+        f"<div class='consult-memo-box' style='border-left:4px solid {accent};'>"
+        f"<div class='cm-box-title' style='color:{accent};'>📋 컨설팅 종합 검토 의견 및 특이사항 (상담 메모 · 실시간 산출근거 연동)</div>"
+        "<div class='cm-sec-title'>① 월간 매출 · 고정비 · 변동비 산출 수식</div>"
+        f"<div class='cm-item'>• <strong>월 총매출</strong> = 장기요양 급여매출 {int(total_care_revenue):,}원 + 비급여 매출 {int(non_covered_revenue):,}원 + 추가배치 가산금 {int(bonus_revenue):,}원{pen_part} = <strong>{int(total_revenue):,}원</strong></div>"
+        f"<div class='cm-item'>• <strong>월 고정비</strong> = 임대료·대출이자 {int(fixed_rent):,}원 + 공과금·차량·기타고정비 {int(fixed_util):,}원 = <strong>{total_fixed:,}원</strong></div>"
+        f"<div class='cm-item'>• <strong>월 변동비</strong> = 수급자 1인당 변동비 {var_per_n:,}원 × 기준 현원 {int(current_n)}명 = <strong>{int(total_var_cost):,}원</strong></div>"
+        f"<div class='cm-sec-title'>② 직종별 인건비 및 법정부담금({burden_pct:.2f}%) 산출 수식</div>"
+        f"<div class='cm-item'>• 적용 산식: <code>직종별 월 기본급 × 인원 × {burden_mult:.4f}</code> <span style='color:#475569;'>(4대보험 기관부담금 + 퇴직적립금 {burden_pct:.2f}% 자동 가산)</span></div>"
+        f"<div class='cm-sub'>· 시설장: {dir_base:,}원 × {_fmt_cnt(dir_cnt)}명 × {burden_mult:.4f} = <strong>{dir_total:,}원</strong> <span style='color:#64748B;'>(고시 제11조의2 법정 인건비 의무비율 산정 시 제외)</span></div>"
+        f"<div class='cm-sub'>· 사회복지사: {sw_base:,}원 × {_fmt_cnt(sw_cnt)}명 × {burden_mult:.4f} = <strong>{sw_total:,}원</strong> &nbsp;|&nbsp; 간호(조무)·물리치료사: {nurse_base:,}원 × {_fmt_cnt(nurse_cnt)}명 × {burden_mult:.4f} = <strong>{nurse_total:,}원</strong></div>"
+        f"<div class='cm-sub'>· 요양보호사: {cg_base:,}원 × {_fmt_cnt(cg_cnt)}명 × {burden_mult:.4f} = <strong>{cg_total:,}원</strong>{(' (방문요양 시급제 포함 전체 인건비 반영)' if facility_type == '방문요양' else '')}</div>"
+        f"{extra_role_li}"
+        f"<div class='cm-item'>• 기관 전체 총인건비: <strong>{int(total_labor_cost):,}원</strong> <span style='color:#475569;'>(월 총매출 대비 {labor_ratio:.1f}%)</span></div>"
+        "<div class='cm-sec-title'>③ 법정 직접인건비 의무비율 판정 수식 (보건복지부 고시 제11조의2)</div>"
+        "<div class='cm-item'>• 산출 공식: <code>직접인건비 인정액(시설장 제외 장기요양요원 합계) ÷ 장기요양 급여매출(비급여 제외) × 100</code></div>"
+        f"<div class='cm-item'>• 적용 계산: <strong>{int(direct_labor_cost):,}원 ÷ {int(total_care_revenue):,}원 × 100 = {direct_ratio:.1f}%</strong> (법정 의무기준 {mandatory_ratio_pct:.1f}% 대비 {judge_html})</div>"
+        "<div class='cm-sec-title'>④ 대표자 월 총수령액 및 종합 검토 의견</div>"
+        f"<div class='cm-item'>• <strong>대표자 월 총수령액</strong> = 기관 예상 순수익 {int(net_profit):,}원 + {owner_sal_part} = <strong>{owner_total:,}원</strong> (수익률 {profit_rate:.1f}%)</div>"
+        f"<div class='cm-item'>• <strong>검토 소견</strong>: {opinion_txt}</div>"
+        f"{custom_block}"
+        "</div>"
+    )
+
+
 def render_a4_report(
     facility_name, facility_type, current_n, avg_days, legal_staff, actual_staff, salaries, rates,
     total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
     total_labor_cost, fixed_rent, fixed_util, total_var_cost, total_expense, net_profit, labor_ratio, bw_mode=False,
-    home_grade_summary=None, facility_grade_summary=None, owner_concurrent=False, director_gross_pay=0, direct_ratio=0.0, mandatory_ratio_pct=60.0, agency_info=None
+    home_grade_summary=None, facility_grade_summary=None, owner_concurrent=False, director_gross_pay=0, direct_ratio=0.0, mandatory_ratio_pct=60.0, agency_info=None,
+    direct_labor_cost=0, custom_memo=""
 ):
     today_str = date.today().strftime("%Y년 %m월 %d일")
     accent = "#222222" if bw_mode else "#1F4E78"
@@ -2596,9 +2710,12 @@ def render_a4_report(
         .page2-header {{ border-bottom: 2px solid {accent}; padding-bottom: 8px; margin-bottom: 12px; break-after: avoid; page-break-after: avoid; }}
         .page2-kicker {{ font-size: 9px; font-weight: 700; color: #64748B; letter-spacing: 0.6px; margin-bottom: 3px; }}
         .page2-title {{ font-size: 16px; font-weight: 800; color: {accent}; margin: 0; letter-spacing: -0.3px; }}
-        .page2-memo-box {{ margin-top: 14px; border: 1px solid #94A3B8; border-radius: 6px; padding: 10px 14px; background: #FFFFFF; min-height: 52mm; break-inside: avoid; page-break-inside: avoid; }}
-        .page2-memo-title {{ font-size: 11.5px; font-weight: 800; color: {accent}; padding-bottom: 6px; border-bottom: 1px solid #CBD5E1; margin-bottom: 8px; }}
-        .page2-memo-line {{ border-bottom: 1px dashed #CBD5E1; height: 26px; }}
+        .consult-memo-box {{ height: auto !important; min-height: 110px; margin-top: 12px; padding: 14px 16px; border: 1.2px solid #94A3B8; border-radius: 6px; background: #FFFFFF; box-sizing: border-box; word-break: keep-all; overflow-wrap: break-word; break-inside: avoid !important; page-break-inside: avoid !important; }}
+        .cm-box-title {{ font-size: 13px; font-weight: 800; padding-bottom: 6px; border-bottom: 1.5px solid #CBD5E1; margin-bottom: 8px; }}
+        .cm-sec-title {{ font-size: 12.5px; font-weight: 800; color: #0F2942; margin: 8px 0 3px 0; }}
+        .cm-item {{ font-size: 13px; color: #1E293B; line-height: 1.55; margin-bottom: 5px; }}
+        .cm-sub {{ font-size: 12.2px; color: #334155; line-height: 1.5; margin: 0 0 3px 10px; }}
+        .consult-memo-box code {{ background: #F1F5F9; padding: 1px 4px; border-radius: 3px; font-size: 11.5px; color: #0F2942; }}
         .official-footer {{ margin-top: 18px !important; break-inside: avoid !important; page-break-inside: avoid !important; }}
         .doc-header {{ text-align: center; border-bottom: 2.5px solid {accent}; padding: 6px 10px 10px 10px; margin-bottom: 11px; background: {sub_bg}; border-radius: 4px 4px 0 0; break-after: avoid; page-break-after: avoid; }}
         .doc-title {{ font-size: clamp(17px, 1.8vw, 22px); font-weight: 800; color: {accent}; margin: 0; letter-spacing: -0.5px; white-space: nowrap; text-align: center; }}
@@ -2629,6 +2746,8 @@ def render_a4_report(
             table {{ display: block !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; width: 100% !important; font-size: 12px !important; }}
             th, td {{ min-width: 68px; }}
             .profit-box {{ flex-direction: column !important; align-items: flex-start !important; gap: 4px !important; }}
+            .consult-memo-box {{ width: 100% !important; max-width: 100% !important; padding: 12px !important; }}
+            .cm-item, .cm-sub {{ font-size: 12px !important; line-height: 1.5 !important; }}
         }}
         @media print {{
             html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .block-container {{ overflow: visible !important; height: auto !important; max-height: none !important; padding-top: 0 !important; margin-top: 0 !important; }}
@@ -2651,13 +2770,21 @@ def render_a4_report(
                 display: flex !important;
                 flex-direction: column !important;
                 justify-content: space-between !important;
-                min-height: 271mm !important;
+                min-height: 266mm !important;
                 margin-top: 0 !important;
-                padding-top: 4mm !important;
+                padding-top: 2mm !important;
                 border-top: none !important;
             }}
+            .report-page-2 .page2-header {{ padding-bottom: 5px !important; margin-bottom: 7px !important; }}
+            .report-page-2 .page2-title {{ font-size: 12.5pt !important; }}
+            .consult-memo-box {{ padding: 9px 12px !important; margin-top: 8px !important; min-height: auto !important; break-inside: avoid !important; page-break-inside: avoid !important; }}
+            .cm-box-title {{ font-size: 9.6pt !important; padding-bottom: 4px !important; margin-bottom: 5px !important; }}
+            .cm-sec-title {{ font-size: 9.2pt !important; margin: 5px 0 2px 0 !important; }}
+            .cm-item {{ font-size: 8.8pt !important; line-height: 1.42 !important; margin-bottom: 2.5px !important; }}
+            .cm-sub {{ font-size: 8.4pt !important; line-height: 1.38 !important; margin: 0 0 2px 8px !important; }}
+            .consult-memo-box code {{ font-size: 8.2pt !important; }}
             .page2-bottom {{ margin-top: auto !important; break-inside: avoid !important; page-break-inside: avoid !important; }}
-            .page2-bottom .official-footer {{ margin-top: 0 !important; }}
+            .page2-bottom .official-footer {{ margin-top: 6px !important; }}
         }}
     </style></head><body>
         {A4_MOBILE_ZOOM_BAR_HTML}
@@ -2695,14 +2822,12 @@ def render_a4_report(
                         <h2 class="page2-title">{facility_name} — 대표자 수익 회계처리 가이드 및 컨설팅 확인서</h2>
                     </div>
                     {accounting_guide_html}
-                    <div class="page2-memo-box">
-                        <div class="page2-memo-title">📋 컨설팅 검토 의견 및 특이사항 (상담 메모)</div>
-                        <div class="page2-memo-line"></div>
-                        <div class="page2-memo-line"></div>
-                        <div class="page2-memo-line"></div>
-                        <div class="page2-memo-line"></div>
-                        <div class="page2-memo-line"></div>
-                    </div>
+                    {_build_consult_memo_html(
+                        facility_type, current_n, total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
+                        fixed_rent, fixed_util, total_var_cost, actual_staff, salaries, rates,
+                        total_labor_cost, labor_ratio, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
+                        net_profit, owner_concurrent, director_gross_pay, custom_memo=custom_memo, accent=accent
+                    )}
                     <div class="footer-note">※ 본 리포트는 입력된 수급자 현원 및 2026년 기준정보를 바탕으로 산출된 결과입니다.</div>
                 </div>
                 <div class="page2-bottom">
@@ -6207,7 +6332,7 @@ def render_feasibility_proposal_a4(
     bonus_revenue, penalty_amount, total_revenue, total_labor_cost, fixed_rent, fixed_util,
     total_var_cost, total_expense, net_profit, labor_ratio, bonus_info,
     owner_concurrent, director_gross_pay, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
-    variable_caregiver_cost=0, agency_info=None
+    variable_caregiver_cost=0, agency_info=None, actual_staff=None, salaries=None, rates=None, custom_memo=""
 ):
     today_str = date.today().strftime("%Y년 %m월 %d일")
     rev_per_n = (total_revenue / current_n) if current_n > 0 else 0.0
@@ -6227,18 +6352,31 @@ def render_feasibility_proposal_a4(
     owner_desc = f"기관 순수익 {net_profit:,}원 + 시설장 급여 {director_gross_pay:,}원" if owner_concurrent else f"기관 순수익 {net_profit:,}원 (대표자 겸직 미적용)"
 
     footer_html = build_official_footer_html(agency_info, override_name=facility_name)
+    consult_memo_html = _build_consult_memo_html(
+        facility_type, current_n, total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
+        fixed_rent, fixed_util, total_var_cost, actual_staff, salaries, rates,
+        total_labor_cost, labor_ratio, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
+        net_profit, owner_concurrent, director_gross_pay, custom_memo=custom_memo, accent="#1F4E78"
+    )
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5.0, user-scalable=yes"><style>{A4_BASE_CSS}
-        @page {{ size: A4 portrait; margin: 10mm 12mm 10mm 12mm; }}
+        @page {{ size: A4 portrait; margin: 10mm 12mm; }}
         .proposal-page-1 {{ width: 100%; }}
-        .proposal-page-2 {{ width: 100%; margin-top: 24px; padding-top: 18px; border-top: 2px dashed #CBD5E1; display: flex; flex-direction: column; justify-content: space-between; }}
-        .page2-header {{ border-bottom: 2px solid #1F4E78; padding-bottom: 8px; margin-bottom: 12px; break-after: avoid; page-break-after: avoid; }}
+        .proposal-page-2 {{ width: 100%; margin-top: 22px; padding-top: 16px; border-top: 2px dashed #CBD5E1; display: flex; flex-direction: column; justify-content: space-between; }}
+        .page2-header {{ border-bottom: 2px solid #1F4E78; padding-bottom: 7px; margin-bottom: 10px; break-after: avoid; page-break-after: avoid; }}
         .page2-kicker {{ font-size: 9px; font-weight: 700; color: #64748B; letter-spacing: 0.6px; margin-bottom: 3px; }}
         .page2-title {{ font-size: 16px; font-weight: 800; color: #0F2942; margin: 0; letter-spacing: -0.3px; }}
-        .page2-guide-box {{ margin-top: 10px; padding: 12px 14px; border: 1.2px solid #94A3B8; border-left: 4px solid #1F4E78; border-radius: 6px; background: #F1F6FB; font-size: 11.5px; line-height: 1.68; break-inside: avoid; page-break-inside: avoid; }}
-        .page2-memo-box {{ margin-top: 14px; border: 1px solid #94A3B8; border-radius: 6px; padding: 10px 14px; background: #FFFFFF; min-height: 54mm; break-inside: avoid; page-break-inside: avoid; }}
-        .page2-memo-title {{ font-size: 11.5px; font-weight: 800; color: #0F2942; padding-bottom: 6px; border-bottom: 1px solid #CBD5E1; margin-bottom: 8px; }}
-        .page2-memo-line {{ border-bottom: 1px dashed #CBD5E1; height: 26px; }}
-        .footer-note {{ margin-top: 10px; font-size: 10.5px; color: #475569; line-height: 1.5; }}
+        .page2-guide-box {{ margin-top: 8px; padding: 11px 14px; border: 1.2px solid #94A3B8; border-left: 4px solid #1F4E78; border-radius: 6px; background: #F1F6FB; font-size: 11.5px; line-height: 1.62; break-inside: avoid !important; page-break-inside: avoid !important; }}
+        .consult-memo-box {{ height: auto !important; min-height: 110px; margin-top: 12px; padding: 14px 16px; border: 1.2px solid #94A3B8; border-radius: 6px; background: #FFFFFF; box-sizing: border-box; word-break: keep-all; overflow-wrap: break-word; break-inside: avoid !important; page-break-inside: avoid !important; }}
+        .cm-box-title {{ font-size: 13px; font-weight: 800; padding-bottom: 6px; border-bottom: 1.5px solid #CBD5E1; margin-bottom: 8px; }}
+        .cm-sec-title {{ font-size: 12.5px; font-weight: 800; color: #0F2942; margin: 8px 0 3px 0; }}
+        .cm-item {{ font-size: 13px; color: #1E293B; line-height: 1.55; margin-bottom: 5px; }}
+        .cm-sub {{ font-size: 12.2px; color: #334155; line-height: 1.5; margin: 0 0 3px 10px; }}
+        .consult-memo-box code {{ background: #F1F5F9; padding: 1px 4px; border-radius: 3px; font-size: 11.5px; color: #0F2942; }}
+        .footer-note {{ margin-top: 8px; font-size: 10px; color: #475569; line-height: 1.45; }}
+        @media screen and (max-width: 768px) {{
+            .consult-memo-box {{ width: 100% !important; max-width: 100% !important; padding: 12px !important; }}
+            .cm-item, .cm-sub {{ font-size: 12px !important; line-height: 1.5 !important; }}
+        }}
         @media print {{
             .a4-sheet {{ padding: 0 !important; }}
             .proposal-page-1 .doc-header {{ padding: 4px 6px 6px 6px !important; margin-bottom: 6px !important; }}
@@ -6251,7 +6389,7 @@ def render_feasibility_proposal_a4(
             .proposal-page-1 .kpi-box .kv {{ font-size: 11.5pt !important; margin-top: 1px !important; }}
             .proposal-page-1 h3 {{ font-size: 9.6pt !important; margin: 6px 0 3px 0 !important; padding: 2px 0 2px 8px !important; }}
             .proposal-page-1 table {{ font-size: 8.5pt !important; margin-bottom: 5px !important; }}
-            .proposal-page-1 th, .proposal-page-1 td {{ padding: 2.8px 6px !important; line-height: 1.24 !important; }}
+            .proposal-page-1 th, .proposal-page-1 td {{ padding: 3px 6px !important; line-height: 1.24 !important; }}
             .proposal-page-1 .clause-box {{ padding: 6px 9px !important; font-size: 8.5pt !important; line-height: 1.38 !important; margin-bottom: 5px !important; }}
             .proposal-page-2 {{
                 break-before: page !important;
@@ -6259,13 +6397,22 @@ def render_feasibility_proposal_a4(
                 display: flex !important;
                 flex-direction: column !important;
                 justify-content: space-between !important;
-                min-height: 271mm !important;
+                min-height: 266mm !important;
                 margin-top: 0 !important;
-                padding-top: 4mm !important;
+                padding-top: 2mm !important;
                 border-top: none !important;
             }}
+            .proposal-page-2 .page2-header {{ padding-bottom: 5px !important; margin-bottom: 6px !important; }}
+            .proposal-page-2 .page2-title {{ font-size: 12.5pt !important; }}
+            .page2-guide-box {{ padding: 8px 11px !important; margin-top: 5px !important; font-size: 8.6pt !important; line-height: 1.44 !important; break-inside: avoid !important; page-break-inside: avoid !important; }}
+            .consult-memo-box {{ padding: 9px 12px !important; margin-top: 8px !important; min-height: auto !important; break-inside: avoid !important; page-break-inside: avoid !important; }}
+            .cm-box-title {{ font-size: 9.6pt !important; padding-bottom: 4px !important; margin-bottom: 5px !important; }}
+            .cm-sec-title {{ font-size: 9.1pt !important; margin: 5px 0 2px 0 !important; }}
+            .cm-item {{ font-size: 8.7pt !important; line-height: 1.4 !important; margin-bottom: 2.5px !important; }}
+            .cm-sub {{ font-size: 8.3pt !important; line-height: 1.36 !important; margin: 0 0 2px 8px !important; }}
+            .consult-memo-box code {{ font-size: 8.1pt !important; }}
             .page2-bottom {{ margin-top: auto !important; break-inside: avoid !important; page-break-inside: avoid !important; }}
-            .page2-bottom .official-footer {{ margin-top: 0 !important; }}
+            .page2-bottom .official-footer {{ margin-top: 6px !important; }}
         }}
     </style></head><body>
     {A4_MOBILE_ZOOM_BAR_HTML}
@@ -6340,14 +6487,7 @@ def render_feasibility_proposal_a4(
                     • <strong>[2단계] 대표자 수익 적법 회계 설계</strong>: 시설장 급여는 본예산 '임직원 보수 일람표'에 등재하고, 순수익 전출은 '기타전출금' 예산 편성 → 운영위원회 보고 → 지자체 승인 → 지출결의서 절차를 준수하십시오.<br>
                     • <strong>[3단계] 개원·양수도 행정·감사 대비</strong>: 장기요양기관 지정(갱신) 요건, 시설·인력 배치기준, 운영·퇴직적립금·후원금 통장 분리 및 사회복지시설정보시스템(희망이음) 월별 마감 체계를 사전 구축하십시오.
                 </div>
-                <div class="page2-memo-box">
-                    <div class="page2-memo-title">📋 컨설팅 종합 검토 의견 및 특이사항 (상담 메모)</div>
-                    <div class="page2-memo-line"></div>
-                    <div class="page2-memo-line"></div>
-                    <div class="page2-memo-line"></div>
-                    <div class="page2-memo-line"></div>
-                    <div class="page2-memo-line"></div>
-                </div>
+                {consult_memo_html}
                 <div class="footer-note">※ 본 제안서는 2026년 장기요양급여 고시 및 입력된 시뮬레이션 조건을 바탕으로 산출된 컨설팅 검토 자료입니다.</div>
             </div>
             <div class="page2-bottom">
@@ -8144,6 +8284,14 @@ with tab2:
         st.success(st.session_state.pop("tab2_org_sync_flash"))
     with c2:
         bw_mode = st.checkbox("흑백 인쇄 모드", value=False, disabled=(report_type != "📊 기본 수지분석 리포트"))
+    with st.expander("📝 현장 추가 상담 메모 입력 (선택 — 2페이지 상담 메모란 하단에 자동 병기)", expanded=False):
+        tab2_custom_memo = st.text_area(
+            "현장 추가 상담 메모",
+            placeholder="예: 건물주 임대료 6개월 유예 협의 완료 / 간호조무사 1명 추가 채용 검토 중...",
+            height=76,
+            key=f"tab2_custom_memo_{facility_type}",
+            label_visibility="collapsed",
+        )
     report_agency_info = {**agency_info, "name": facility_name.strip() or agency_info["name"]}
     report_rates = {**rates, "hourly_caregiver_ratio": effective_hourly_ratio} if (app_mode == "시뮬레이션 모드" and facility_type == "방문요양") else rates
     if report_type == "📊 기본 수지분석 리포트":
@@ -8158,6 +8306,8 @@ with tab2:
             direct_ratio=direct_ratio_val,
             mandatory_ratio_pct=mandatory_ratio_pct,
             agency_info=report_agency_info,
+            direct_labor_cost=direct_labor_cost,
+            custom_memo=tab2_custom_memo,
         )
         rep_form_name = "기본 수지분석 리포트"
     else:
@@ -8166,7 +8316,9 @@ with tab2:
             bonus_revenue, penalty_amount, total_revenue, total_labor_cost, fixed_rent, fixed_util,
             total_var_cost, total_expense, net_profit, labor_ratio, bonus_info,
             owner_concurrent, director_gross_pay,
-            direct_labor_cost, direct_ratio_val, mandatory_ratio_pct, variable_caregiver_cost=variable_caregiver_cost, agency_info=report_agency_info,
+            direct_labor_cost, direct_ratio_val, mandatory_ratio_pct, variable_caregiver_cost=variable_caregiver_cost,
+            agency_info=report_agency_info, actual_staff=actual_staff, salaries=active_salaries, rates=report_rates,
+            custom_memo=tab2_custom_memo,
         )
         rep_form_name = "창업·인수 타당성 검토 제안서"
     with c3:
