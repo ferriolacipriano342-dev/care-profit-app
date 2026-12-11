@@ -2566,14 +2566,14 @@ def render_a4_report(
     if owner_concurrent:
         owner_total = net_profit + director_gross_pay
         owner_box_html = (
-            f"<div class='profit-box' style='margin-top:8px; border-style:dashed;'>"
+            f"<div class='profit-box owner-profit-box' style='margin-top:6px; border-style:dashed;'>"
             f"<div class='profit-label'>💼 대표자 월 총수령액 (기관 순수익 + 시설장 급여 {director_gross_pay:,}원)</div>"
             f"<div class='profit-val' style='font-size:16px;'>{owner_total:,}원</div></div>"
         )
     ratio_ok_txt = f"충족 ({direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}%)" if direct_ratio >= mandatory_ratio_pct else f"미달 주의 ({direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}%)"
     accounting_guide_html = (
-        f"<div style='margin-top:12px; padding:9px 12px; border:1px solid #CCC; border-radius:6px; background:{sub_bg}; font-size:10.5px; line-height:1.55;'>"
-        f"<strong>🏛️ 기관 순수익의 대표자 적법 회계처리 가이드 (기타전출금)</strong><br>"
+        f"<div style='margin-top:10px; padding:12px 14px; border:1.2px solid #94A3B8; border-left:4px solid {accent}; border-radius:6px; background:{sub_bg}; font-size:11.5px; line-height:1.68;'>"
+        f"<div style='font-size:12.5px; font-weight:800; color:{accent}; margin-bottom:6px;'>🏛️ 기관 순수익의 대표자 적법 회계처리 가이드 (기타전출금)</div>"
         f"• <strong>[1단계] 정규 급여</strong>: 대표자 겸직 시설장 급여({f'월 {director_gross_pay:,}원' if owner_concurrent else '해당 시'})는 예산서 '임직원 보수 일람표' 등재 후 매월 정규 급여 처리.<br>"
         f"• <strong>[2단계] 기관 순수익(월 {net_profit:,}원) 전출</strong>: 임의 이체 금지(횡령·환수 위험). 세출예산(추경) '기타전출금' 편성 → 운영위원회 보고 → 관할 지자체 승인 → 지출결의서 작성 후 이체.<br>"
         f"• <strong>[3단계] 필수 점검</strong>: ① 법정 인건비 의무비율 {ratio_ok_txt}, ② 비급여 식재료비·후원금·퇴직적립금 전출 절대 금지, ③ 개인사업자 종합소득세 신고 반영."
@@ -2583,29 +2583,37 @@ def render_a4_report(
     return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5.0, user-scalable=yes"><style>
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
         @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;800&display=swap');
-        @page {{ size: A4 portrait; margin: 14mm 14mm 15mm 14mm; }}
+        @page {{ size: A4 portrait; margin: 10mm 12mm 10mm 12mm; }}
         * {{ box-sizing: border-box; }}
         body {{ font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; margin: 0; padding: 12px 14px; background: #E2E8F0; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
         .no-print {{ display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 210mm; margin: 0 auto 12px auto; padding: 10px 14px; background: linear-gradient(135deg, #0F172A 0%, #162033 100%); border: 1px solid #2A3A54; border-radius: 10px; }}
         .print-meta-chip {{ color: #CBD5E1; font-size: 12px; font-weight: 600; }}
         .print-meta-chip b {{ color: #6EE7B7; }}
         .print-btn {{ background: {accent}; color: #fff; border: none; padding: 9px 20px; font-size: 13.5px; font-weight: bold; border-radius: 7px; cursor: pointer; }}
-        .a4-sheet {{ width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 13mm 13mm; border: 1.5px solid #CBD5E1; border-top: 6px solid {accent}; box-shadow: 0 6px 22px rgba(15,23,42,0.16); border-radius: 4px; display: flex; flex-direction: column; }}
+        .a4-sheet {{ width: 100%; max-width: 210mm; min-height: 277mm; margin: 0 auto; background: #fff; padding: 12mm 12mm; border: 1.5px solid #CBD5E1; border-top: 6px solid {accent}; box-shadow: 0 6px 22px rgba(15,23,42,0.16); border-radius: 4px; display: flex; flex-direction: column; }}
+        .report-page-1 {{ width: 100%; }}
+        .report-page-2 {{ width: 100%; margin-top: 24px; padding-top: 18px; border-top: 2px dashed #CBD5E1; display: flex; flex-direction: column; justify-content: space-between; }}
+        .page2-header {{ border-bottom: 2px solid {accent}; padding-bottom: 8px; margin-bottom: 12px; break-after: avoid; page-break-after: avoid; }}
+        .page2-kicker {{ font-size: 9px; font-weight: 700; color: #64748B; letter-spacing: 0.6px; margin-bottom: 3px; }}
+        .page2-title {{ font-size: 16px; font-weight: 800; color: {accent}; margin: 0; letter-spacing: -0.3px; }}
+        .page2-memo-box {{ margin-top: 14px; border: 1px solid #94A3B8; border-radius: 6px; padding: 10px 14px; background: #FFFFFF; min-height: 52mm; break-inside: avoid; page-break-inside: avoid; }}
+        .page2-memo-title {{ font-size: 11.5px; font-weight: 800; color: {accent}; padding-bottom: 6px; border-bottom: 1px solid #CBD5E1; margin-bottom: 8px; }}
+        .page2-memo-line {{ border-bottom: 1px dashed #CBD5E1; height: 26px; }}
         .official-footer {{ margin-top: 18px !important; break-inside: avoid !important; page-break-inside: avoid !important; }}
-        .doc-header {{ text-align: center; border-bottom: 2.5px solid {accent}; padding: 6px 10px 12px 10px; margin-bottom: 14px; background: {sub_bg}; border-radius: 4px 4px 0 0; break-after: avoid; page-break-after: avoid; }}
+        .doc-header {{ text-align: center; border-bottom: 2.5px solid {accent}; padding: 6px 10px 10px 10px; margin-bottom: 11px; background: {sub_bg}; border-radius: 4px 4px 0 0; break-after: avoid; page-break-after: avoid; }}
         .doc-title {{ font-size: clamp(17px, 1.8vw, 22px); font-weight: 800; color: {accent}; margin: 0; letter-spacing: -0.5px; white-space: nowrap; text-align: center; }}
-        .doc-meta {{ display: flex; justify-content: space-between; font-size: 12px; color: #334155; font-weight: 600; margin-top: 8px; padding-top: 6px; border-top: 1px solid #CBD5E1; }}
+        .doc-meta {{ display: flex; justify-content: space-between; font-size: 11.5px; color: #334155; font-weight: 600; margin-top: 7px; padding-top: 5px; border-top: 1px solid #CBD5E1; }}
         h1, h2, h3, .section-header {{ break-after: avoid; page-break-after: avoid; }}
-        h3 {{ font-size: 14.5px; color: {accent}; margin: 14px 0 6px 0; border-left: 5px solid {accent}; padding: 3px 0 3px 10px; background: {sub_bg}; }}
-        table {{ width: 100%; border-collapse: collapse; border: 1.5px solid #334155 !important; font-size: 12.5px; margin-bottom: 10px; }}
+        h3 {{ font-size: 13.5px; color: {accent}; margin: 10px 0 5px 0; border-left: 5px solid {accent}; padding: 3px 0 3px 9px; background: {sub_bg}; }}
+        table {{ width: 100%; border-collapse: collapse; border: 1.5px solid #334155 !important; font-size: 12px; margin-bottom: 8px; }}
         thead {{ display: table-header-group; }}
         tr, .print-box, .profit-box, .footer-note, .official-footer {{ break-inside: avoid; page-break-inside: avoid; }}
-        th, td {{ border: 1px solid #475569 !important; padding: 6px 9px; line-height: 1.4; }}
+        th, td {{ border: 1px solid #475569 !important; padding: 5px 8px; line-height: 1.36; }}
         th {{ background: {sub_bg}; font-weight: bold; text-align: center; }}
         .num {{ text-align: right; }} .center {{ text-align: center; }} .total-row {{ background: {sub_bg}; font-weight: bold; }}
-        .profit-box {{ margin-top: 10px; border: 2px solid {accent}; border-radius: 6px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; background: {sub_bg}; }}
-        .profit-label {{ font-size: 14.5px; font-weight: bold; }} .profit-val {{ font-size: 20px; font-weight: 800; color: {profit_color}; }}
-        .footer-note {{ margin-top: 10px; font-size: 11px; color: #475569; line-height: 1.55; }}
+        .profit-box {{ margin-top: 8px; border: 2px solid {accent}; border-radius: 6px; padding: 8px 14px; display: flex; justify-content: space-between; align-items: center; background: {sub_bg}; }}
+        .profit-label {{ font-size: 13.5px; font-weight: bold; }} .profit-val {{ font-size: 18.5px; font-weight: 800; color: {profit_color}; }}
+        .footer-note {{ margin-top: 10px; font-size: 10.5px; color: #475569; line-height: 1.5; }}
         .mobile-zoom-hint, .mobile-zoom-bar {{ display: none; }}
         html, body, .a4-preview-wrapper, .a4-sheet, .print-container {{ touch-action: pan-x pan-y pinch-zoom !important; }}
         @media screen and (max-width: 768px) {{
@@ -2624,44 +2632,83 @@ def render_a4_report(
         }}
         @media print {{
             html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .block-container {{ overflow: visible !important; height: auto !important; max-height: none !important; padding-top: 0 !important; margin-top: 0 !important; }}
-            html, body {{ width: 100% !important; background: #fff !important; margin: 0 !important; padding: 0 !important; font-size: 10pt !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+            html, body {{ width: 100% !important; background: #fff !important; margin: 0 !important; padding: 0 !important; font-size: 9.5pt !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
             .no-print, .mobile-zoom-hint, .mobile-zoom-bar {{ display: none !important; }}
             .a4-sheet {{ display: block !important; width: 100% !important; max-width: none !important; min-height: auto !important; height: auto !important; padding: 0 !important; margin: 0 !important; border: none !important; border-top: 4px solid {accent} !important; box-shadow: none !important; border-radius: 0 !important; overflow: visible !important; }}
-            table {{ font-size: 9.5pt !important; margin-bottom: 10px !important; }}
-            th, td {{ padding: 5px 8px !important; line-height: 1.38 !important; }}
-            .profit-box {{ padding: 8px 12px !important; margin-bottom: 10px !important; }}
-            h3 {{ font-size: 11pt !important; margin: 10px 0 6px 0 !important; }}
+            .report-page-1 {{ width: 100% !important; }}
+            .report-page-1 .doc-header {{ padding: 4px 8px 6px 8px !important; margin-bottom: 6px !important; }}
+            .report-page-1 .doc-title {{ font-size: 16pt !important; }}
+            .report-page-1 .doc-meta {{ font-size: 8.5pt !important; margin-top: 4px !important; padding-top: 4px !important; }}
+            .report-page-1 h3 {{ font-size: 9.8pt !important; margin: 6px 0 3px 0 !important; padding: 2px 0 2px 8px !important; }}
+            .report-page-1 table {{ font-size: 8.6pt !important; margin-bottom: 5px !important; }}
+            .report-page-1 th, .report-page-1 td {{ padding: 3px 6px !important; line-height: 1.26 !important; }}
+            .report-page-1 .profit-box {{ padding: 5.5px 12px !important; margin-top: 5px !important; margin-bottom: 4px !important; }}
+            .report-page-1 .profit-label {{ font-size: 10pt !important; }}
+            .report-page-1 .profit-val {{ font-size: 13pt !important; }}
+            .report-page-2 {{
+                break-before: page !important;
+                page-break-before: always !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
+                min-height: 271mm !important;
+                margin-top: 0 !important;
+                padding-top: 4mm !important;
+                border-top: none !important;
+            }}
+            .page2-bottom {{ margin-top: auto !important; break-inside: avoid !important; page-break-inside: avoid !important; }}
+            .page2-bottom .official-footer {{ margin-top: 0 !important; }}
         }}
     </style></head><body>
         {A4_MOBILE_ZOOM_BAR_HTML}
-        <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>문서번호·기관정보·공식 푸터</b> 자동 반영 (A4 관공서 제출 규격)</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
+        <div class="no-print"><span class="print-meta-chip"><span style="color:#F5D08A;">✦</span> <b>1페이지 핵심 수지분석(대표자 월 수령액 포함) · 2페이지 회계 가이드 및 공식 하단 서명</b> 자동 구성</span><button class="print-btn" onclick="window.print()">A4 공식 문서 즉시 인쇄 (관공서·보관용)</button></div>
         <div class="a4-preview-wrapper"><div class="a4-zoom-stage"><div class="a4-sheet">
-            <div class="doc-header"><h1 class="doc-title">{facility_name} 월간 수지분석 리포트</h1><div class="doc-meta"><span>적용기준: 2026년 장기요양급여 고시</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>작성일: {today_str}</span></div></div>
-            <h3>1. 기관 개요 및 운영 기준</h3>
-            <table><tr><th style="width:20%;">기관 유형</th><td class="center" style="width:30%;">{facility_type}</td><th style="width:20%;">기준 수급자(현원)</th><td class="center" style="width:30%;"><strong>{current_n}명</strong></td></tr>
-            <tr><th>월 평균 이용일수</th><td class="center">{avg_days}일</td><th>인건비 비중</th><td class="center"><strong>{labor_ratio:.1f}%</strong> (총매출 대비)</td></tr></table>
-            {grade_section_html}
-            <h3>{sec_staff_no}. 종사자 배치 및 인건비 산출표</h3>
-            <table><thead><tr><th>직종</th><th>법정 최소</th><th>실제 배치</th><th>충족 여부</th><th>월 예상 인건비</th></tr></thead>
-            <tbody>{staff_rows}<tr class="total-row"><td colspan="4" class="center">종사자 총 인건비 합계</td><td class="num">{total_labor_cost:,}원</td></tr></tbody></table>
-            <h3>{sec_pnl_no}. 월간 예상 손익계산서 (P&amp;L)</h3>
-            <table><thead><tr><th style="width:18%;">구분</th><th style="width:42%;">세부 항목</th><th style="width:25%;">금액 (원)</th><th style="width:15%;">비중 (%)</th></tr></thead><tbody>
-                <tr><td rowspan="4" class="center"><strong>매출</strong></td><td>장기요양 급여매출</td><td class="num">{total_care_revenue:,}</td><td class="num">{(total_care_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
-                <tr><td>비급여 매출</td><td class="num">{non_covered_revenue:,}</td><td class="num">{(non_covered_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
-                <tr><td>인력 추가배치 가산금</td><td class="num">+{bonus_revenue:,}</td><td class="num">{(bonus_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
-                <tr><td>인력 미달 감산액</td><td class="num">-{penalty_amount:,}</td><td class="num">-{(penalty_amount/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
-                <tr class="total-row"><td colspan="2" class="center">월 총매출 합계 (A)</td><td class="num">{total_revenue:,}</td><td class="num">100.0%</td></tr>
-                <tr><td rowspan="4" class="center"><strong>지출</strong></td><td>종사자 총 인건비</td><td class="num">{total_labor_cost:,}</td><td class="num">{(total_labor_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
-                <tr><td>임대료 및 금융비용</td><td class="num">{fixed_rent:,}</td><td class="num">{(fixed_rent/total_expense*100) if total_expense else 0:.1f}%</td></tr>
-                <tr><td>공과금·차량·기타 고정비</td><td class="num">{fixed_util:,}</td><td class="num">{(fixed_util/total_expense*100) if total_expense else 0:.1f}%</td></tr>
-                <tr><td>변동운영비 (식자재 등)</td><td class="num">{total_var_cost:,}</td><td class="num">{(total_var_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
-                <tr class="total-row"><td colspan="2" class="center">월 총지출 합계 (B)</td><td class="num">{total_expense:,}</td><td class="num">100.0%</td></tr>
-            </tbody></table>
-            <div class="profit-box"><div class="profit-label">월 예상 순수익 (A - B)</div><div class="profit-val">{net_profit:,}원 <span style="font-size:13px;">(수익률 {profit_rate:.1f}%)</span></div></div>
-            {owner_box_html}
-            {accounting_guide_html}
-            <div class="footer-note">※ 본 리포트는 입력된 수급자 현원 및 2026년 기준정보를 바탕으로 산출된 결과입니다.</div>
-            {build_official_footer_html(agency_info, override_name=facility_name)}
+            <div class="report-page-1">
+                <div class="doc-header"><h1 class="doc-title">{facility_name} 월간 수지분석 리포트</h1><div class="doc-meta"><span>적용기준: 2026년 장기요양급여 고시</span><span>자문: 케어인사이트(Care Insight) 컨설팅 대표 신동근</span><span>작성일: {today_str}</span></div></div>
+                <h3>1. 기관 개요 및 운영 기준</h3>
+                <table><tr><th style="width:20%;">기관 유형</th><td class="center" style="width:30%;">{facility_type}</td><th style="width:20%;">기준 수급자(현원)</th><td class="center" style="width:30%;"><strong>{current_n}명</strong></td></tr>
+                <tr><th>월 평균 이용일수</th><td class="center">{avg_days}일</td><th>인건비 비중</th><td class="center"><strong>{labor_ratio:.1f}%</strong> (총매출 대비)</td></tr></table>
+                {grade_section_html}
+                <h3>{sec_staff_no}. 종사자 배치 및 인건비 산출표</h3>
+                <table><thead><tr><th>직종</th><th>법정 최소</th><th>실제 배치</th><th>충족 여부</th><th>월 예상 인건비</th></tr></thead>
+                <tbody>{staff_rows}<tr class="total-row"><td colspan="4" class="center">종사자 총 인건비 합계</td><td class="num">{total_labor_cost:,}원</td></tr></tbody></table>
+                <h3>{sec_pnl_no}. 월간 예상 손익계산서 (P&amp;L)</h3>
+                <table><thead><tr><th style="width:18%;">구분</th><th style="width:42%;">세부 항목</th><th style="width:25%;">금액 (원)</th><th style="width:15%;">비중 (%)</th></tr></thead><tbody>
+                    <tr><td rowspan="4" class="center"><strong>매출</strong></td><td>장기요양 급여매출</td><td class="num">{total_care_revenue:,}</td><td class="num">{(total_care_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+                    <tr><td>비급여 매출</td><td class="num">{non_covered_revenue:,}</td><td class="num">{(non_covered_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+                    <tr><td>인력 추가배치 가산금</td><td class="num">+{bonus_revenue:,}</td><td class="num">{(bonus_revenue/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+                    <tr><td>인력 미달 감산액</td><td class="num">-{penalty_amount:,}</td><td class="num">-{(penalty_amount/total_revenue*100) if total_revenue else 0:.1f}%</td></tr>
+                    <tr class="total-row"><td colspan="2" class="center">월 총매출 합계 (A)</td><td class="num">{total_revenue:,}</td><td class="num">100.0%</td></tr>
+                    <tr><td rowspan="4" class="center"><strong>지출</strong></td><td>종사자 총 인건비</td><td class="num">{total_labor_cost:,}</td><td class="num">{(total_labor_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td>임대료 및 금융비용</td><td class="num">{fixed_rent:,}</td><td class="num">{(fixed_rent/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td>공과금·차량·기타 고정비</td><td class="num">{fixed_util:,}</td><td class="num">{(fixed_util/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr><td>변동운영비 (식자재 등)</td><td class="num">{total_var_cost:,}</td><td class="num">{(total_var_cost/total_expense*100) if total_expense else 0:.1f}%</td></tr>
+                    <tr class="total-row"><td colspan="2" class="center">월 총지출 합계 (B)</td><td class="num">{total_expense:,}</td><td class="num">100.0%</td></tr>
+                </tbody></table>
+                <div class="profit-box"><div class="profit-label">월 예상 순수익 (A - B)</div><div class="profit-val">{net_profit:,}원 <span style="font-size:13px;">(수익률 {profit_rate:.1f}%)</span></div></div>
+                {owner_box_html}
+            </div>
+            <div class="report-page-2">
+                <div class="page2-top">
+                    <div class="page2-header">
+                        <div class="page2-kicker">CARE INSIGHT CONSULTING · 수지분석 부속서류</div>
+                        <h2 class="page2-title">{facility_name} — 대표자 수익 회계처리 가이드 및 컨설팅 확인서</h2>
+                    </div>
+                    {accounting_guide_html}
+                    <div class="page2-memo-box">
+                        <div class="page2-memo-title">📋 컨설팅 검토 의견 및 특이사항 (상담 메모)</div>
+                        <div class="page2-memo-line"></div>
+                        <div class="page2-memo-line"></div>
+                        <div class="page2-memo-line"></div>
+                        <div class="page2-memo-line"></div>
+                        <div class="page2-memo-line"></div>
+                    </div>
+                    <div class="footer-note">※ 본 리포트는 입력된 수급자 현원 및 2026년 기준정보를 바탕으로 산출된 결과입니다.</div>
+                </div>
+                <div class="page2-bottom">
+                    {build_official_footer_html(agency_info, override_name=facility_name)}
+                </div>
+            </div>
         </div></div></div>{A4_MOBILE_ZOOM_SCRIPT}</body></html>"""
 
 BASIC_LAWS = ["노인장기요양보험법", "노인장기요양보험법 시행규칙", "노인복지법", "노인복지법 시행규칙", "사회복지사업법"]
