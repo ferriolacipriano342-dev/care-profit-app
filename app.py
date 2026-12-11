@@ -6018,54 +6018,64 @@ def build_official_footer_html(agency_info=None, override_name=None, doc_no=None
 
     org_disp = html.escape(name)
     if code:
-        org_disp = f"{org_disp} <span style='font-weight:500; color:#475569;'>(기호: {html.escape(code)})</span>"
+        org_disp = f"{org_disp} <span style='font-weight:500; color:#475569; white-space:nowrap;'>(기호: {html.escape(code)})</span>"
 
-    contact_parts = []
-    if addr:
-        contact_parts.append(html.escape(addr))
+    addr_disp = html.escape(addr) if addr else "-"
+    phone_parts = []
     if tel:
-        contact_parts.append(f"TEL {html.escape(tel)}")
+        phone_parts.append(f"<span style='white-space:nowrap; font-weight:600; color:#0F172A;'>TEL {html.escape(tel)}</span>")
     if fax:
-        contact_parts.append(f"FAX {html.escape(fax)}")
-    contact_disp = " · ".join(contact_parts) if contact_parts else "-"
+        phone_parts.append(f"<span style='white-space:nowrap; font-weight:600; color:#0F172A;'>FAX {html.escape(fax)}</span>")
+    phone_disp = " <span style='color:#94A3B8; margin:0 4px;'>·</span> ".join(phone_parts) if phone_parts else "-"
 
     right_bottom_cell = (
-        f"<span style='color:#475569; font-weight:600;'>문서관리번호:</span> <strong style='color:#0F2942;'>{html.escape(str(doc_no))}</strong>"
+        f"<div style='font-size:8pt; color:#64748B; font-weight:600; margin-bottom:2px;'>문서관리번호</div>"
+        f"<div style='font-size:9pt; font-weight:800; color:#0F2942; white-space:nowrap;'>{html.escape(str(doc_no))}</div>"
         if doc_no else
-        "<span style='color:#475569; font-weight:600;'>확인 필:</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <strong style='color:#0F2942;'>(서명 또는 인)</strong>"
+        "<div style='display:flex; justify-content:space-between; align-items:center; gap:8px; white-space:nowrap;'>"
+        "<span style='color:#475569; font-weight:600; font-size:8.8pt;'>확인 필</span>"
+        "<strong style='color:#0F2942; font-size:9pt; letter-spacing:0.3px;'>(서명 또는 인)</strong>"
+        "</div>"
     )
 
     disclaimer_text = "※ 본 서식 및 산출 자료는 노인장기요양보험법 및 재무·회계 규칙에 근거한 경영·행정 참고용이며, 최종 법령 해석 및 관할 지자체·공단 신고 책임은 해당 기관에 있습니다."
 
-    return f"""
-    <div class="official-footer" style="margin-top:18px; break-inside:avoid; page-break-inside:avoid;">
-        <table style="width:100%; border-collapse:collapse; background:#FFFFFF; border:1px solid #1E293B !important; margin-bottom:6px; font-size:9.2pt;">
-            <tbody>
-                <tr>
-                    <td style="border:1px solid #1E293B !important; background:#F8FAFC; padding:6px 10px; text-align:left; line-height:1.5; width:64%;">
-                        <span style="color:#475569; font-weight:600;">기관명:</span> <strong style="color:#0F2942;">{org_disp}</strong>
-                        &nbsp;<span style="color:#94A3B8;">|</span>&nbsp;
-                        <span style="color:#475569; font-weight:600;">대표자(시설장):</span> <strong style="color:#0F172A;">{html.escape(rep)}</strong><br>
-                        <span style="color:#475569; font-weight:600;">소재지 / 연락처:</span> <span style="color:#1E293B;">{contact_disp}</span>
-                    </td>
-                    <td style="border:1px solid #1E293B !important; background:#FFFFFF; padding:6px 10px; text-align:left; vertical-align:middle; width:36%;">
-                        <span style="color:#475569; font-weight:600;">출력일:</span> <strong style="color:#0F172A;">{today_kor}</strong>
-                    </td>
-                </tr>
-                <tr>
-                    <td style="border:1px solid #1E293B !important; background:#FFFFFF; padding:6px 10px; text-align:left; vertical-align:middle;">
-                        <strong style="color:#0F2942;">✦ 케어인사이트(Care Insight) 컨설팅 · 대표 신동근</strong>
-                        <span style="color:#475569; font-size:8.5pt;"> (장기요양기관 경영·회계·인사·감사 자문)</span>
-                    </td>
-                    <td style="border:1px solid #1E293B !important; background:#FFFFFF; padding:6px 10px; text-align:left; vertical-align:middle;">
-                        {right_bottom_cell}
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-        <div style="font-size:8.5pt; color:#475569; line-height:1.45; text-align:left; padding:0 2px;">{disclaimer_text}</div>
-    </div>
-    """
+    return (
+        "<div class='official-footer' style='margin-top:18px; break-inside:avoid; page-break-inside:avoid;'>"
+        "<table style='width:100%; border-collapse:collapse; background:#FFFFFF; border:1.2px solid #1E293B !important; margin-bottom:6px; font-size:9pt;'>"
+        "<tbody>"
+        "<tr>"
+        "<td style='border:1px solid #1E293B !important; background:#F8FAFC; padding:7px 11px; text-align:left; line-height:1.55; width:68%;'>"
+        f"<div><span style='color:#475569; font-weight:600;'>기관명:</span> <strong style='color:#0F2942;'>{org_disp}</strong>"
+        f"&nbsp;<span style='color:#CBD5E1;'>|</span>&nbsp;"
+        f"<span style='white-space:nowrap;'><span style='color:#475569; font-weight:600;'>대표자(시설장):</span> <strong style='color:#0F172A;'>{html.escape(rep)}</strong></span></div>"
+        f"<div><span style='color:#475569; font-weight:600;'>소재지:</span> <span style='color:#1E293B;'>{addr_disp}</span></div>"
+        f"<div><span style='color:#475569; font-weight:600;'>연락처:</span> {phone_disp}</div>"
+        "</td>"
+        "<td style='border:1px solid #1E293B !important; background:#FFFFFF; padding:7px 11px; text-align:left; vertical-align:middle; width:32%;'>"
+        "<div style='font-size:7.8pt; color:#64748B; font-weight:700; letter-spacing:0.5px; margin-bottom:2px;'>출력일 (ISSUED)</div>"
+        f"<div style='font-size:9.6pt; font-weight:800; color:#0F172A; white-space:nowrap;'>{today_kor}</div>"
+        "</td>"
+        "</tr>"
+        "<tr>"
+        "<td style='border:1px solid #1E293B !important; border-left:4px solid #0F2942 !important; background:linear-gradient(90deg,#F8FAFC 0%,#FFFFFF 100%); padding:8px 12px; text-align:left; vertical-align:middle;'>"
+        "<div style='display:flex; align-items:baseline; flex-wrap:nowrap; gap:4px; white-space:nowrap;'>"
+        "<span style='color:#B4882E; font-size:10.5pt; line-height:1;'>✦</span>"
+        "<strong style='font-size:10.2pt; font-weight:800; color:#0F2942; letter-spacing:-0.3px;'>케어인사이트 컨설팅</strong>"
+        "<span style='font-size:7.6pt; font-weight:700; color:#64748B; letter-spacing:0.6px;'>CARE INSIGHT</span>"
+        "<span style='color:#CBD5E1; margin:0 3px;'>|</span>"
+        "<strong style='font-size:9.8pt; font-weight:800; color:#0F172A;'>대표 신동근</strong>"
+        "</div>"
+        "<div style='font-size:8.2pt; font-weight:500; color:#475569; letter-spacing:0.15px; margin-top:3px; white-space:nowrap;'>"
+        "장기요양기관 경영 · 회계 · 인사 · 감사 전문 자문"
+        "</div>"
+        "</td>"
+        f"<td style='border:1px solid #1E293B !important; background:#FFFFFF; padding:8px 11px; text-align:left; vertical-align:middle;'>{right_bottom_cell}</td>"
+        "</tr>"
+        "</tbody></table>"
+        f"<div style='font-size:8.2pt; color:#64748B; line-height:1.45; text-align:left; padding:0 2px;'>{disclaimer_text}</div>"
+        "</div>"
+    )
 
 def wrap_a4_html(inner_html, agency_info=None, override_name=None, doc_no=None):
     footer_html = build_official_footer_html(agency_info, override_name=override_name, doc_no=doc_no)
