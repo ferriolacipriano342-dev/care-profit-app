@@ -2629,7 +2629,12 @@ def _build_consult_memo_html(
 
     dir_cnt = float(staff_map.get("시설장", 0) or 0)
     dir_base = int(sal_map.get("시설장", DEFAULT_SALARIES["시설장"]))
-    dir_total = int(round(dir_cnt * dir_base * burden_mult))
+    dir_total = int(round(dir_cnt * dir_base * burden_mult)) if owner_concurrent else 0
+    dir_memo_note = (
+        "(유급 배치 · 고시 제11조의2 법정 인건비 의무비율 산정 시 제외)"
+        if owner_concurrent else
+        "(대표자 겸직 · 별도 급여 미지급 0원 처리)"
+    )
 
     sw_cnt = float(staff_map.get("사회복지사", 0) or 0)
     sw_base = int(sal_map.get("사회복지사", DEFAULT_SALARIES["사회복지사"]))
@@ -2712,9 +2717,9 @@ def _build_consult_memo_html(
 
     pen_part = f" - 인력 미달 감산액 {int(penalty_amount):,}원" if int(penalty_amount or 0) > 0 else ""
     owner_sal_part = (
-        f"시설장 급여 {int(director_gross_pay):,}원 (겸직 포함)"
+        f"시설장 월 기본급 {int(director_gross_pay):,}원 (유급 반영)"
         if owner_concurrent else
-        "시설장 급여 0원 (겸직 미적용)"
+        "시설장 급여 0원 (대표자 겸직 · 별도 급여 미지급)"
     )
 
     custom_block = ""
@@ -2740,7 +2745,7 @@ def _build_consult_memo_html(
         f"<div class='cm-sub'>· <strong>월 고정비</strong> = 임대료 {int(fixed_rent):,}원 + 공과금·세탁·차량 {int(fixed_util):,}원 + 촉탁의·배상보험·법정점검비 {doc_safety_total:,}원 = <strong>{total_fixed:,}원</strong> &nbsp;|&nbsp; <strong>월 변동비</strong> = {var_per_n:,}원 × {int(current_n)}명 = <strong>{int(total_var_cost):,}원</strong></div>"
         f"<div class='cm-sec-title'>② 직종별 인건비 및 법정부담금({burden_pct:.2f}%) 산출 수식</div>"
         f"<div class='cm-item'>• 적용 산식: <code>직종별 월 기본급 × 인원 × {burden_mult:.4f}</code> <span style='color:#475569;'>(4대보험 기관부담금 + 퇴직적립금 {burden_pct:.2f}% 자동 가산 · 촉탁의사 제외)</span></div>"
-        f"<div class='cm-sub'>· 시설장: {dir_base:,}원 × {_fmt_cnt(dir_cnt)}명 × {burden_mult:.4f} = <strong>{dir_total:,}원</strong> <span style='color:#64748B;'>(고시 제11조의2 법정 인건비 의무비율 산정 시 제외)</span></div>"
+        f"<div class='cm-sub'>· 시설장: {dir_base:,}원 × {_fmt_cnt(dir_cnt)}명 × {burden_mult:.4f} = <strong>{dir_total:,}원</strong> <span style='color:#64748B;'>{dir_memo_note}</span></div>"
         f"<div class='cm-sub'>· 사회복지사: {sw_base:,}원 × {_fmt_cnt(sw_cnt)}명 × {burden_mult:.4f} = <strong>{sw_total:,}원</strong> &nbsp;|&nbsp; 간호(조무)·물리치료사: {nurse_base:,}원 × {_fmt_cnt(nurse_cnt)}명 × {burden_mult:.4f} = <strong>{nurse_total:,}원</strong></div>"
         f"<div class='cm-sub'>· 요양보호사: {cg_base:,}원 × {_fmt_cnt(cg_cnt)}명 × {burden_mult:.4f} = <strong>{cg_total:,}원</strong>{(' (방문요양 시급제 포함 전체 인건비 반영)' if facility_type == '방문요양' else '')}</div>"
         f"{extra_role_li}"
@@ -2790,8 +2795,12 @@ def render_a4_report(
             role_total = int(round(act_cnt * salaries.get(role, 1000000)))
             staff_rows += f"<tr><td>{role} <span style='font-size:10px; color:#64748B;'>(계약)</span></td><td class='num'>{req_cnt}명</td><td class='num'>{act_cnt:g}명</td><td class='center'>{status_txt}</td><td class='num'>{role_total:,}원*</td></tr>"
         else:
-            status_txt = f"결원 (-{round(req_cnt - act_cnt, 1):g})" if act_cnt < req_cnt else (f"추가 (+{round(act_cnt - req_cnt, 1):g})" if act_cnt > req_cnt else "적정")
-            role_total = 0 if (role == "시설장" and not owner_concurrent) else int(round(act_cnt * salaries.get(role, 2550000) * (1 + ins_rate + sev_rate)))
+            if role == "시설장":
+                status_txt = "유급 배치 (급여 반영)" if owner_concurrent else "대표자 겸직 (미지급)"
+                role_total = int(round(act_cnt * salaries.get(role, DEFAULT_SALARIES["시설장"]) * (1 + ins_rate + sev_rate))) if owner_concurrent else 0
+            else:
+                status_txt = f"결원 (-{round(req_cnt - act_cnt, 1):g})" if act_cnt < req_cnt else (f"추가 (+{round(act_cnt - req_cnt, 1):g})" if act_cnt > req_cnt else "적정")
+                role_total = int(round(act_cnt * salaries.get(role, 2550000) * (1 + ins_rate + sev_rate)))
             staff_rows += f"<tr><td>{role}</td><td class='num'>{req_cnt}명</td><td class='num'>{act_cnt:g}명</td><td class='center'>{status_txt}</td><td class='num'>{role_total:,}원</td></tr>"
     if facility_type == "방문요양":
         hourly_cost = int(total_care_revenue * float(rates.get("hourly_caregiver_ratio", 0.75)))
@@ -8423,12 +8432,15 @@ with tab1:
         with s1_h1:
             st.markdown('<div class="section-title-flat"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
         with s1_h2:
-            owner_concurrent = st.toggle(
-                "대표자 시설장 겸직 · 시설장 급여 포함 (해제 시 급여 제외)",
-                value=(facility_type in ["방문요양", "노인요양공동생활가정"]),
-                key=f"sim_owner_concurrent_{facility_type}",
+            director_unpaid = st.toggle(
+                "대표자 시설장 겸직 (별도 급여 미지급 · 0원 처리)",
+                value=False,
+                key=f"sim_director_unpaid_{facility_type}",
             )
+            owner_concurrent = not director_unpaid
         st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
+        director_base_pay = int(active_salaries.get("시설장", FACILITY_DIRECTOR_SALARIES.get(facility_type, DEFAULT_SALARIES["시설장"])))
+        active_salaries["시설장"] = director_base_pay
         if app_mode == "시뮬레이션 모드":
             ins_rate = float(rates.get("employer_ins_rate", 0.105))
             sev_rate = float(rates.get("severance_rate", 0.0833))
@@ -8458,13 +8470,13 @@ with tab1:
                         st.markdown(f'<div class="staff-status status-extra">+{round(act_cnt - req_cnt, 1):g}명 추가</div>', unsafe_allow_html=True)
                     else:
                         if role == "시설장":
-                            badge_txt = "법정 적정 · 겸직(급여 포함)" if owner_concurrent else "법정 적정 · 겸직(급여 제외)"
+                            badge_txt = f"유급 배치 ({director_base_pay:,}원 반영)" if owner_concurrent else "대표자 겸직 · 급여 미지급 (0원)"
                         elif role == "촉탁의사":
                             badge_txt = "계약의사 · 4대보험 미적용"
                         else:
                             badge_txt = "법정 적정"
                         st.markdown(f'<div class="staff-status status-ok">{badge_txt}</div>', unsafe_allow_html=True)
-                    role_sal = active_salaries.get(role, 2550000)
+                    role_sal = director_base_pay if role == "시설장" else active_salaries.get(role, 2550000)
                     if role == "촉탁의사":
                         # 계약의사는 4대보험·퇴직금(1.1883) 미적용, 직접인건비 의무비율 제외, 촉탁의·보험·점검비 항목에 합산
                         doctor_contract_cost += int(round(act_cnt * role_sal))
