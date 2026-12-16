@@ -1797,6 +1797,8 @@ def render_mandatory_labor_alert(
     total_labor_cost=None,
     director_gross_pay=0,
     facility_type="노인요양공동생활가정",
+    actual_staff=None,
+    burden_mult=1.1883,
 ):
     if total_care_revenue <= 0:
         st.markdown(
@@ -1815,6 +1817,9 @@ def render_mandatory_labor_alert(
     tot_lab = int(total_labor_cost) if total_labor_cost is not None else int(direct_labor_cost)
     excluded_lab = max(0, tot_lab - int(direct_labor_cost))
     dir_pay = int(director_gross_pay or 0)
+    b_mult = float(burden_mult or 1.1883)
+    staff_map = actual_staff or {}
+    direct_staff_cnt = sum(float(staff_map.get(r, 0) or 0) for r in DIRECT_SERVICE_ROLES)
 
     if direct_ratio >= mandatory_ratio_pct:
         st.markdown(
@@ -1827,7 +1832,41 @@ def render_mandatory_labor_alert(
             unsafe_allow_html=True,
         )
 
-    with st.expander("ℹ️ 법정 인건비 의무비율 산출 근거 및 미달 해결 방법", expanded=False):
+    with st.expander("📘 법정 인건비 의무비율 산출 근거 및 미달 해결 방법", expanded=False):
+        # [0] 최상단: 산출 근거 명세 + 실시간 처방/충족 배너
+        if shortfall > 0:
+            base_pay_needed = int(round_half_up(shortfall / b_mult))
+            per_person_needed = int(round_half_up(base_pay_needed / direct_staff_cnt)) if direct_staff_cnt > 0 else base_pay_needed
+            rx_banner_html = (
+                f"<div style='background:rgba(245,158,11,0.14); border:1.5px solid rgba(245,158,11,0.55); border-radius:10px; padding:12px 15px; margin-bottom:12px; color:#FEF3C7; font-size:13px; line-height:1.65;'>"
+                f"<b>💡 해결 처방:</b> 직접인건비 인정 직종(요양보호사·간호조무사·사회복지사)의 월 기본급 합계를 "
+                f"총 <b style='color:#FDE047;'>{base_pay_needed:,}원</b>"
+                f"(인당 월 평균 <b style='color:#FDE047;'>{per_person_needed:,}원</b>"
+                f"{f' · 인정 {direct_staff_cnt:g}명 기준' if direct_staff_cnt > 0 else ''}) 상향하거나, "
+                f"조리원 단시간(0.5명) 전환 후 절감액을 요양보호사 수당·추가배치로 전환하면 환수 기준(64.9%/62.6%)을 충족합니다."
+                f"<div style='font-size:11.8px; color:#FCD34D; margin-top:4px;'>※ 산식: 부족액 {shortfall:,}원 ÷ {b_mult:.4f}(4대보험·퇴직적립금 포함) = 기본급 증액 필요분 {base_pay_needed:,}원</div>"
+                f"</div>"
+            )
+        else:
+            rx_banner_html = (
+                f"<div style='background:rgba(16,185,129,0.14); border:1.5px solid rgba(52,211,153,0.55); border-radius:10px; padding:12px 15px; margin-bottom:12px; color:#D1FAE5; font-size:13px; line-height:1.6;'>"
+                f"<b>✅ 현재 법정 직접인건비 의무비율을 안정적으로 충족하고 있습니다. (여유액: 월 {surplus:,}원)</b>"
+                f"</div>"
+            )
+
+        st.markdown(
+            f"""
+            <div style="background:linear-gradient(145deg,#0f172a,#162033); border:1px solid rgba(148,163,184,0.35); border-radius:10px; padding:11px 15px; margin-bottom:10px; font-size:12.6px; color:#E2E8F0; line-height:1.68;">
+                <div style="font-size:13px; font-weight:800; color:#93C5FD; margin-bottom:4px;">📌 산출 근거 명세 (고시 제11조의2 실시간 반영)</div>
+                • <b>분모(장기요양 급여매출):</b> <span style="color:#F8FAFC; font-weight:700;">{int(total_care_revenue):,}원</span> &nbsp;|&nbsp;
+                <b>분자(직접인건비 인정 4직종 합계 · {b_mult:.4f} 포함):</b> <span style="color:#6EE7B7; font-weight:700;">{int(direct_labor_cost):,}원</span><br>
+                • <b>제외 직종:</b> <span style="color:#FCA5A5; font-weight:700;">시설장·조리원·촉탁의사</span> <span style="color:#94A3B8;">(총지출에는 포함되나 법정 의무비율 분자에서는 제외)</span>
+            </div>
+            {rx_banner_html}
+            """,
+            unsafe_allow_html=True,
+        )
+
         # [1] 상단: 좌우 2단 비교 브리핑 카드
         status_color = "#34D399" if direct_ratio >= mandatory_ratio_pct else "#F87171"
         judge_html = (
@@ -1858,7 +1897,7 @@ def render_mandatory_labor_alert(
                             <b>① 비급여(식대·간식비) 제외:</b> 보호자 실비 성격인 비급여 수입(<b>{non_cov:,}원</b>)은 분모에서 제외.
                         </div>
                         <div style="background:rgba(248,113,113,0.12); border:1px solid rgba(248,113,113,0.35); border-radius:7px; padding:6px 9px; color:#FECACA;">
-                            <b>② 시설장(대표자·자녀 포함) 급여 제외:</b> 「장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시」 제11조의2에 따라 <b>기관장(시설장) 급여({dir_pay:,}원)</b>는 대표자 본인이든 자녀·외부채용이든 상관없이 법정 인건비 실적에서 제외되며, 현장 돌봄·필수 종사자(요양보호사·간호(조무)사·사회복지사·물리치료사·조리원 등) 인건비만 인정.
+                            <b>② 시설장·조리원·촉탁의사 급여 제외:</b> 「장기요양급여 제공기준 및 급여비용 산정방법 등에 관한 고시」 제11조의2에 따라 <b>기관장(시설장) 급여({dir_pay:,}원)</b> 및 조리원·촉탁의사는 법정 인건비 실적에서 제외되며, 직접인건비 인정 4개 직종(요양보호사·간호(조무)사·사회복지사·물리치료사) 인건비만 인정.
                         </div>
                     </div>
                 </div>
@@ -9032,6 +9071,8 @@ with tab1:
             total_labor_cost=total_labor_cost,
             director_gross_pay=director_gross_pay,
             facility_type=facility_type,
+            actual_staff=actual_staff,
+            burden_mult=(1.0 + float(rates.get("employer_ins_rate", 0.105)) + float(rates.get("severance_rate", 0.0833))),
         )
         if facility_type == "방문요양" and home_grade_sim and home_grade_sim["rows"]:
             cap_summary = f" · 한도 상한 적용: {', '.join(home_grade_sim['capped_grades'])}" if home_grade_sim["capped_grades"] else " · 전 등급 월 한도액 이내"
