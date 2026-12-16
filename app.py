@@ -8,10 +8,16 @@ import re
 import html
 import requests
 import uuid
+import os
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP, ROUND_DOWN
 
-st.set_page_config(page_title="장기요양 기관 수익·인력 통합 관리", page_icon="🏥", layout="wide")
+_DESKTOP_ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "care_insight_desktop.ico")
+st.set_page_config(
+    page_title="장기요양 기관 수익·인력 통합 관리",
+    page_icon=_DESKTOP_ICON_PATH if os.path.exists(_DESKTOP_ICON_PATH) else "🏥",
+    layout="wide",
+)
 
 # 전 양식 미리보기 공통 확대·축소(Zoom) 컨트롤 바 (60%~160%, 10% 단위, PC+모바일 공통 · 인쇄 시 100% 고정)
 A4_MOBILE_ZOOM_BAR_HTML = (
