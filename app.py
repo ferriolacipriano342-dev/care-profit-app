@@ -1653,12 +1653,31 @@ def calc_facility_grade_simulation(facility_type, grade_counts, avg_days, fac_fe
 ENTITY_TYPE_OPTIONS = ["개인사업자 운영", "영리법인 운영", "사회복지법인·비영리법인 운영"]
 
 
+DIRECTOR_MODES = [
+    "별도 시설장 채용 (가족·전문인력 유급)",
+    "대표자 본인 유급 겸직",
+    "대표자 본인 무급 겸직 (순수익 전액 귀속)",
+]
+
+def _resolve_director_mode(director_mode, owner_concurrent):
+    if director_mode in DIRECTOR_MODES:
+        return director_mode
+    return DIRECTOR_MODES[1] if owner_concurrent else DIRECTOR_MODES[2]
+
 def _build_entity_accounting_guide_html(
     entity_type, net_profit, director_gross_pay, owner_concurrent, direct_ratio, mandatory_ratio_pct,
-    sub_bg="#EDF4FA", accent="#1F4E78"
+    sub_bg="#EDF4FA", accent="#1F4E78", director_mode=None
 ):
-    """운영주체(개인사업자 / 영리법인 / 사회복지·비영리법인) 및 흑자·적자 상태에 따른 회계처리 가이드 HTML 자동 분기."""
+    """운영주체(개인사업자 / 영리법인 / 사회복지·비영리법인), 시설장 배치 3단계 및 흑자·적자 상태에 따른 회계처리 가이드 HTML 자동 분기."""
     ent = str(entity_type or "개인사업자 운영").strip()
+    d_mode = _resolve_director_mode(director_mode, owner_concurrent)
+    is_hired_dir = (d_mode == DIRECTOR_MODES[0])
+    is_paid_dir = (d_mode != DIRECTOR_MODES[2])
+    hired_caution_html = (
+        "<br>• <strong>[특수관계인·가족 시설장 채용 유의]</strong> 주 40시간 상근 근무 입증(출퇴근 기록·업무일지), "
+        "보수일람표 등재 및 지자체 예산 보고 필수, 법정 직접인건비 의무비율(64.9%/62.6%) 분자 제외."
+        if is_hired_dir else ""
+    )
     ratio_ok_txt = (
         f"충족 ({direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}%)"
         if direct_ratio >= mandatory_ratio_pct else
@@ -1672,17 +1691,24 @@ def _build_entity_accounting_guide_html(
             f"<div style='font-size:12.2px; font-weight:800; color:#991B1B; margin-bottom:4px;'>⚠️ 운영주체({html.escape(ent)}) 회계처리 안내 — 월 순손실 발생</div>"
             f"• <strong>현재 시뮬레이션 조건에서는 월 순손실({int(net_profit):,}원)이 발생하므로 전출·배당 대상 이익이 없습니다.</strong><br>"
             f"• 가동률 제고(손익분기 재원 확보) 및 인력·고정비 구조 조정이 우선이며, 법정 인건비 의무비율({ratio_ok_txt}) 및 퇴직적립금 전용계좌 적립 의무를 우선 점검하십시오."
+            f"{hired_caution_html}"
             f"</div>"
         )
 
     # 2. 개인사업자 + 흑자
     if ent == "개인사업자 운영":
+        dir_tax_line = (
+            f"• <strong>[별도 시설장 급여 처리]</strong> 별도 채용 시설장(가족·전문인력) 급여(월 {int(director_gross_pay):,}원)는 근로계약서·4대보험·원천징수 이행 및 실제 상근 근무 입증 시 인건비 경비 처리되며, 대표자 몫은 기관 순수익(월 {int(net_profit):,}원) 기준 종합소득세로 신고·납부합니다."
+            if is_hired_dir else
+            f"• <strong>[세무 원칙] 대표자 본인 시설장 급여</strong>: 소득세법상 개인사업자 대표 본인의 급여({f'월 {int(director_gross_pay):,}원' if is_paid_dir else '무급 겸직 · 별도 미지급'})는 필요경비로 인정되지 않으며, 기관 순수익(월 {int(net_profit):,}원)과 합산하여 대표자 <strong>종합소득세</strong>로 신고·납부합니다."
+        )
         return (
             f"<div class='page2-guide-box' style='margin-top:8px; padding:11px 14px; border:1.2px solid #94A3B8; border-left:4px solid {accent}; border-radius:6px; background:{sub_bg}; font-size:11.2px; line-height:1.62;'>"
-            f"<div style='font-size:12.2px; font-weight:800; color:{accent}; margin-bottom:5px;'>🏛️ 대표자 수익 회계처리 가이드 (개인사업자 운영 기준)</div>"
-            f"• <strong>[세무 원칙] 대표자 본인 시설장 급여</strong>: 소득세법상 개인사업자 대표 본인의 급여({f'월 {int(director_gross_pay):,}원' if owner_concurrent else '별도 미지급'})는 필요경비로 인정되지 않으며, 기관 순수익(월 {int(net_profit):,}원)과 합산하여 대표자 <strong>종합소득세</strong>로 신고·납부합니다.<br>"
+            f"<div style='font-size:12.2px; font-weight:800; color:{accent}; margin-bottom:5px;'>🏛️ 대표자 수익 회계처리 가이드 (개인사업자 운영 · {html.escape(d_mode)})</div>"
+            f"{dir_tax_line}<br>"
             f"• <strong>[자금 관리 원칙]</strong>: 별도 지자체 전출 승인 절차가 아닌 <strong>사업용 계좌 완전 분리 · 가사경비 혼용 금지</strong>를 준수하고, <strong>비급여 식재료비 · 퇴직적립금 · 법정 인건비 의무비율({ratio_ok_txt}) 충족분</strong>은 어떠한 경우에도 인출·유용할 수 없습니다.<br>"
             f"• <strong>[결산·보관]</strong>: 희망이음(W4C) 현금출납부와 실제 운영통장 잔액을 매월 1원 단위까지 일치시키고, 세출예산 잉여 범위 내에서만 적법하게 정산하십시오."
+            f"{hired_caution_html}"
             f"</div>"
         )
 
@@ -1690,30 +1716,32 @@ def _build_entity_accounting_guide_html(
     if ent == "사회복지법인·비영리법인 운영":
         return (
             f"<div class='page2-guide-box' style='margin-top:8px; padding:11px 14px; border:1.2px solid #94A3B8; border-left:4px solid {accent}; border-radius:6px; background:{sub_bg}; font-size:11.2px; line-height:1.62;'>"
-            f"<div style='font-size:12.2px; font-weight:800; color:{accent}; margin-bottom:5px;'>🏛️ 기관 잉여금 회계처리 가이드 (사회복지법인·비영리법인 운영 기준)</div>"
-            f"• <strong>[개인 귀속 절대 불가]</strong>: 사회복지법인·비영리법인은 기관 순수익(월 {int(net_profit):,}원)을 대표자 개인에게 귀속·배당할 수 없으며, 시설장 보수({f'월 {int(director_gross_pay):,}원' if owner_concurrent else '무보수'})만 임직원 보수일람표에 따라 정규 지급합니다.<br>"
+            f"<div style='font-size:12.2px; font-weight:800; color:{accent}; margin-bottom:5px;'>🏛️ 기관 잉여금 회계처리 가이드 (사회복지법인·비영리법인 운영 · {html.escape(d_mode)})</div>"
+            f"• <strong>[개인 귀속 절대 불가]</strong>: 사회복지법인·비영리법인은 기관 순수익(월 {int(net_profit):,}원)을 대표자 개인에게 귀속·배당할 수 없으며, 시설장 보수({f'월 {int(director_gross_pay):,}원' if is_paid_dir else '무보수'})만 임직원 보수일람표에 따라 정규 지급합니다.<br>"
             f"• <strong>[법인회계 전출 4단계 절차]</strong>: 법인 고유목적사업을 위한 법인전출금은 반드시 <strong>① 세출예산(또는 추경) 편성 → ② 운영위원회 보고 및 회의록 비치 → ③ 관할 지자체 승인 → ④ 지출결의서 작성</strong> 절차를 거쳐야 합니다.<br>"
             f"• <strong>[필수 점검]</strong>: 법정 인건비 의무비율 {ratio_ok_txt} 선(先)충족 및 후원금·보조금·비급여 식재료비·퇴직적립금 전출 절대 금지."
+            f"{hired_caution_html}"
             f"</div>"
         )
 
     # 4. 영리법인 + 흑자
     return (
         f"<div class='page2-guide-box' style='margin-top:8px; padding:11px 14px; border:1.2px solid #94A3B8; border-left:4px solid {accent}; border-radius:6px; background:{sub_bg}; font-size:11.2px; line-height:1.62;'>"
-        f"<div style='font-size:12.2px; font-weight:800; color:{accent}; margin-bottom:5px;'>🏛️ 대표자 수익 회계처리 가이드 (영리법인 운영 기준)</div>"
-        f"• <strong>[임원 보수]</strong>: 대표이사(시설장 겸직) 보수({f'월 {int(director_gross_pay):,}원' if owner_concurrent else '별도 미지급'})는 정관 및 주주총회 결의로 정한 임원 보수 한도 내에서 매월 정규 급여(원천징수)로 지급합니다.<br>"
+        f"<div style='font-size:12.2px; font-weight:800; color:{accent}; margin-bottom:5px;'>🏛️ 대표자 수익 회계처리 가이드 (영리법인 운영 · {html.escape(d_mode)})</div>"
+        f"• <strong>[임원·시설장 보수]</strong>: {'별도 채용 시설장' if is_hired_dir else '대표이사(시설장 겸직)'} 보수({f'월 {int(director_gross_pay):,}원' if is_paid_dir else '무급 겸직 · 별도 미지급'})는 정관·주주총회 결의 또는 임직원 보수일람표 범위 내에서 매월 정규 급여(원천징수)로 지급합니다.<br>"
         f"• <strong>[이익배당 절차]</strong>: 기관 순수익(월 {int(net_profit):,}원)은 법인 회계 결산 및 <strong>법인세 납부 후 상법상 주주총회 결의를 통한 이익배당</strong> 절차로만 배분하며, 가지급금·임의 인출을 금지합니다.<br>"
         f"• <strong>[필수 점검]</strong>: 법정 인건비 의무비율 {ratio_ok_txt} 충족 및 비급여 식재료비·퇴직적립금·후원금의 타 용도 전용 금지."
+        f"{hired_caution_html}"
         f"</div>"
     )
 
 
-def render_legal_accounting_guide(net_profit, director_gross_pay, owner_concurrent, direct_ratio, mandatory_ratio_pct, entity_type="개인사업자 운영"):
+def render_legal_accounting_guide(net_profit, director_gross_pay, owner_concurrent, direct_ratio, mandatory_ratio_pct, entity_type="개인사업자 운영", director_mode=None):
     with st.expander(f"🏛️ 대표자 수익 회계처리 가이드 ({entity_type})", expanded=False):
         st.markdown(
             _build_entity_accounting_guide_html(
                 entity_type, net_profit, director_gross_pay, owner_concurrent, direct_ratio, mandatory_ratio_pct,
-                sub_bg="rgba(15,23,42,0.72)", accent="#10B981"
+                sub_bg="rgba(15,23,42,0.72)", accent="#10B981", director_mode=director_mode
             ).replace("color:#0F172A;", "color:#E2E8F0;").replace("background:#FEF2F2;", "background:rgba(127,29,29,0.28);").replace("color:#991B1B;", "color:#FCA5A5;"),
             unsafe_allow_html=True,
         )
@@ -2602,9 +2630,13 @@ def _build_consult_memo_html(
     total_labor_cost, labor_ratio, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
     net_profit, owner_concurrent, director_gross_pay, custom_memo="", accent="#1F4E78",
     avg_days=30, facility_grade_summary=None, home_grade_summary=None,
-    doctor_contract_cost=0, fixed_safety_cost=0, variable_caregiver_cost=0, property_info=None
+    doctor_contract_cost=0, fixed_safety_cost=0, variable_caregiver_cost=0, property_info=None, director_mode=None
 ):
     """사이드바 수급자 등급·수가·비급여·비용·급여 단가 및 법정 인건비 산출근거·수식을 실시간 대입한 4단 구조화 상담 메모 HTML 생성."""
+    d_mode = _resolve_director_mode(director_mode, owner_concurrent)
+    is_hired_dir = (d_mode == DIRECTOR_MODES[0])
+    is_owner_paid = (d_mode == DIRECTOR_MODES[1])
+    is_paid_dir = (d_mode != DIRECTOR_MODES[2])
     ins_rate = float((rates or {}).get("employer_ins_rate", 0.105))
     sev_rate = float((rates or {}).get("severance_rate", 0.0833))
     burden_mult = 1.0 + ins_rate + sev_rate
@@ -2617,7 +2649,7 @@ def _build_consult_memo_html(
     doc_safety_total = int(doctor_contract_cost or 0) + int(fixed_safety_cost or 0)
     total_fixed = int(fixed_rent) + int(fixed_util) + doc_safety_total
     profit_rate = (net_profit / total_revenue * 100.0) if total_revenue > 0 else 0.0
-    owner_total = (int(net_profit) + int(director_gross_pay)) if owner_concurrent else int(net_profit)
+    owner_total = (int(net_profit) + int(director_gross_pay)) if is_owner_paid else int(net_profit)
 
     # 손익분기(BEP) 수급자 수 및 정원 대비 가동률 산출
     _rev_p = (total_revenue / current_n) if current_n > 0 else 0.0
@@ -2691,12 +2723,13 @@ def _build_consult_memo_html(
 
     dir_cnt = float(staff_map.get("시설장", 0) or 0)
     dir_base = int(sal_map.get("시설장", DEFAULT_SALARIES["시설장"]))
-    dir_total = int(round(dir_cnt * dir_base * burden_mult)) if owner_concurrent else 0
-    dir_memo_note = (
-        "(유급 배치 · 고시 제11조의2 법정 인건비 의무비율 산정 시 제외)"
-        if owner_concurrent else
-        "(대표자 겸직 · 별도 급여 미지급 0원 처리)"
-    )
+    dir_total = int(round(dir_cnt * dir_base * burden_mult)) if is_paid_dir else 0
+    if is_hired_dir:
+        dir_memo_note = "(별도 시설장 채용 유급 · 고시 제11조의2 법정 인건비 의무비율 산정 시 제외)"
+    elif is_owner_paid:
+        dir_memo_note = "(대표자 본인 유급 겸직 · 고시 제11조의2 법정 인건비 의무비율 산정 시 제외)"
+    else:
+        dir_memo_note = "(대표자 본인 무급 겸직 · 별도 급여 미지급 0원 처리)"
 
     sw_cnt = float(staff_map.get("사회복지사", 0) or 0)
     sw_base = int(sal_map.get("사회복지사", DEFAULT_SALARIES["사회복지사"]))
@@ -2814,11 +2847,28 @@ def _build_consult_memo_html(
             )
 
     pen_part = f" - 인력 미달 감산액 {int(penalty_amount):,}원" if int(penalty_amount or 0) > 0 else ""
-    owner_sal_part = (
-        f"시설장 월 기본급 {int(director_gross_pay):,}원 (유급 반영)"
-        if owner_concurrent else
-        "시설장 급여 0원 (대표자 겸직 · 별도 급여 미지급)"
-    )
+    if is_hired_dir:
+        owner_summary_html = (
+            f"<strong>시설장(별도 채용) 월 기본급</strong> {int(director_gross_pay):,}원 &nbsp;|&nbsp; "
+            f"<strong>기관 순수익(대표자 몫)</strong>: <strong>{int(net_profit):,}원</strong> (수익률 {profit_rate:.1f}%)"
+        )
+        hired_memo_caution = (
+            "<div class='cm-item' style='color:#92400E;'>• <strong>[특수관계인·가족 시설장 채용 유의]</strong> "
+            "주 40시간 상근 근무 입증(출퇴근 기록·업무일지), 보수일람표 등재 및 지자체 예산 보고 필수, "
+            "법정 직접인건비 의무비율(64.9%/62.6%) 분자 제외.</div>"
+        )
+    elif is_owner_paid:
+        owner_summary_html = (
+            f"<strong>대표자 월 총수령액</strong> = 순수익 {int(net_profit):,}원 + 대표자 시설장 급여 {int(director_gross_pay):,}원 "
+            f"= <strong>{owner_total:,}원</strong> (수익률 {profit_rate:.1f}%)"
+        )
+        hired_memo_caution = ""
+    else:
+        owner_summary_html = (
+            f"<strong>대표자 본인 무급 겸직</strong> = 기관 순수익 전액 귀속 <strong>{int(net_profit):,}원</strong> "
+            f"(시설장 급여 0원 · 수익률 {profit_rate:.1f}%)"
+        )
+        hired_memo_caution = ""
 
     custom_block = ""
     if str(custom_memo or "").strip():
@@ -2853,8 +2903,9 @@ def _build_consult_memo_html(
         "<div class='cm-sec-title'>③ 법정 직접인건비 의무비율 판정 수식 (보건복지부 고시 제11조의2 · 4개 직종 한정)</div>"
         "<div class='cm-item'>• 산출 공식: <code>직접인건비 인정액(사회복지사·간호(조무)사·물리치료사·요양보호사 합계) ÷ 장기요양 급여매출(비급여 제외) × 100</code></div>"
         f"<div class='cm-item'>• 적용 계산: <strong>{int(direct_labor_cost):,}원 ÷ {int(total_care_revenue):,}원 × 100 = {direct_ratio:.1f}%</strong> (법정 의무기준 {mandatory_ratio_pct:.1f}% 대비 {judge_html})</div>"
-        "<div class='cm-sec-title'>④ 손익분기(BEP) 가동률 · 대표자 월 총수령액 및 종합 검토 의견</div>"
-        f"<div class='cm-item'>• <strong>손익분기(BEP) 재원</strong>: {bep_summary_txt}{roi_memo_part} &nbsp;|&nbsp; <strong>대표자 월 총수령액</strong> = 순수익 {int(net_profit):,}원 + {owner_sal_part} = <strong>{owner_total:,}원</strong> (수익률 {profit_rate:.1f}%)</div>"
+        "<div class='cm-sec-title'>④ 손익분기(BEP) 가동률 · 대표자 수령액 및 종합 검토 의견</div>"
+        f"<div class='cm-item'>• <strong>손익분기(BEP) 재원</strong>: {bep_summary_txt}{roi_memo_part} &nbsp;|&nbsp; {owner_summary_html}</div>"
+        f"{hired_memo_caution}"
         f"<div class='cm-item'>• <strong>검토 소견</strong>: {opinion_txt}</div>"
         f"{custom_block}"
         "</div>"
@@ -2927,8 +2978,12 @@ def render_a4_report(
     total_care_revenue, non_covered_revenue, bonus_revenue, penalty_amount, total_revenue,
     total_labor_cost, fixed_rent, fixed_util, total_var_cost, total_expense, net_profit, labor_ratio, bw_mode=False,
     home_grade_summary=None, facility_grade_summary=None, owner_concurrent=False, director_gross_pay=0, direct_ratio=0.0, mandatory_ratio_pct=60.0, agency_info=None,
-    direct_labor_cost=0, custom_memo="", doctor_contract_cost=0, fixed_safety_cost=0, variable_caregiver_cost=0, property_info=None
+    direct_labor_cost=0, custom_memo="", doctor_contract_cost=0, fixed_safety_cost=0, variable_caregiver_cost=0, property_info=None, director_mode=None
 ):
+    d_mode = _resolve_director_mode(director_mode, owner_concurrent)
+    is_hired_dir = (d_mode == DIRECTOR_MODES[0])
+    is_owner_paid = (d_mode == DIRECTOR_MODES[1])
+    is_paid_dir = (d_mode != DIRECTOR_MODES[2])
     today_str = date.today().strftime("%Y년 %m월 %d일")
     accent = "#222222" if bw_mode else "#1F4E78"
     sub_bg = "#F2F2F2" if bw_mode else "#EDF4FA"
@@ -2972,8 +3027,13 @@ def render_a4_report(
             staff_rows += f"<tr><td>{role} <span style='font-size:10px; color:#64748B;'>(계약 · 4대보험 미적용)</span></td><td class='num'>{req_cnt}명</td><td class='num'>{act_cnt:g}명</td><td class='center'>{status_txt}</td><td class='num' style='color:#64748B;'>{role_total:,}원 (별도 계상)</td></tr>"
         else:
             if role == "시설장":
-                status_txt = "유급 배치 (급여 반영)" if owner_concurrent else "대표자 겸직 (미지급)"
-                role_total = int(round(act_cnt * salaries.get(role, DEFAULT_SALARIES["시설장"]) * (1 + ins_rate + sev_rate))) if owner_concurrent else 0
+                if is_hired_dir:
+                    status_txt = "별도 채용 (유급 반영)"
+                elif is_owner_paid:
+                    status_txt = "대표자 유급 겸직"
+                else:
+                    status_txt = "대표자 무급 겸직 (0원)"
+                role_total = int(round(act_cnt * salaries.get(role, DEFAULT_SALARIES["시설장"]) * (1 + ins_rate + sev_rate))) if is_paid_dir else 0
             elif role == "조리원" and req_cnt == 0:
                 status_txt = f"선택 배치 (+{round(act_cnt, 1):g}명)" if act_cnt > 0 else "선택 배치 (미배치)"
                 role_total = int(round(act_cnt * salaries.get(role, DEFAULT_SALARIES["조리원"]) * (1 + ins_rate + sev_rate)))
@@ -3040,19 +3100,31 @@ def render_a4_report(
     if entity_type == "사회복지법인·비영리법인 운영":
         owner_box_html = (
             f"<div class='profit-box owner-profit-box' style='margin-top:6px; border-style:dashed;'>"
-            f"<div class='profit-label'>💼 시설장 정규 보수 ({'유급 반영' if owner_concurrent else '무보수'} · 비영리법인 순수익 개인 귀속 불가)</div>"
+            f"<div class='profit-label'>💼 시설장 정규 보수 ({html.escape(d_mode)} · 비영리법인 순수익 개인 귀속 불가)</div>"
             f"<div class='profit-val' style='font-size:15px;'>{director_gross_pay:,}원</div></div>"
         )
-    elif owner_concurrent:
+    elif is_hired_dir:
+        owner_box_html = (
+            f"<div class='profit-box owner-profit-box' style='margin-top:6px; border-style:dashed;'>"
+            f"<div class='profit-label'>👨‍💼 시설장(별도 채용) 월 기본급: {director_gross_pay:,}원 &nbsp;|&nbsp; 기관 순수익(대표자 몫)</div>"
+            f"<div class='profit-val' style='font-size:16px;'>{net_profit:,}원</div></div>"
+        )
+    elif is_owner_paid:
         owner_total = net_profit + director_gross_pay
         owner_box_html = (
             f"<div class='profit-box owner-profit-box' style='margin-top:6px; border-style:dashed;'>"
-            f"<div class='profit-label'>💼 대표자 월 총수령액 (기관 순수익 + 시설장 급여 {director_gross_pay:,}원 · {html.escape(entity_type)})</div>"
+            f"<div class='profit-label'>👑 대표자 월 총수령액 (기관 순수익 + 대표자 시설장 급여 {director_gross_pay:,}원 · {html.escape(entity_type)})</div>"
             f"<div class='profit-val' style='font-size:16px;'>{owner_total:,}원</div></div>"
+        )
+    else:
+        owner_box_html = (
+            f"<div class='profit-box owner-profit-box' style='margin-top:6px; border-style:dashed;'>"
+            f"<div class='profit-label'>💼 대표자 본인 무급 겸직 — 시설장 급여 0원 · 기관 순수익 전액 귀속 ({html.escape(entity_type)})</div>"
+            f"<div class='profit-val' style='font-size:16px;'>{net_profit:,}원</div></div>"
         )
     accounting_guide_html = _build_entity_accounting_guide_html(
         entity_type, net_profit, director_gross_pay, owner_concurrent, direct_ratio, mandatory_ratio_pct,
-        sub_bg=sub_bg, accent=accent
+        sub_bg=sub_bg, accent=accent, director_mode=d_mode
     )
     scenario_cmp_html = _build_scenario_comparison_html(
         facility_type, current_n, total_revenue, bonus_revenue, total_expense, total_var_cost,
@@ -3197,7 +3269,7 @@ def render_a4_report(
                         net_profit, owner_concurrent, director_gross_pay, custom_memo=custom_memo, accent=accent,
                         avg_days=avg_days, facility_grade_summary=facility_grade_summary, home_grade_summary=home_grade_summary,
                         doctor_contract_cost=doctor_contract_cost, fixed_safety_cost=fixed_safety_cost, variable_caregiver_cost=variable_caregiver_cost,
-                        property_info=property_info
+                        property_info=property_info, director_mode=d_mode
                     )}
                     <div class="footer-note">※ 본 리포트는 입력된 수급자 현원 및 2026년 기준정보를 바탕으로 산출된 결과입니다.</div>
                 </div>
@@ -6704,8 +6776,11 @@ def render_feasibility_proposal_a4(
     total_var_cost, total_expense, net_profit, labor_ratio, bonus_info,
     owner_concurrent, director_gross_pay, direct_labor_cost, direct_ratio, mandatory_ratio_pct,
     variable_caregiver_cost=0, agency_info=None, actual_staff=None, salaries=None, rates=None, custom_memo="",
-    facility_grade_summary=None, home_grade_summary=None, doctor_contract_cost=0, fixed_safety_cost=0, property_info=None
+    facility_grade_summary=None, home_grade_summary=None, doctor_contract_cost=0, fixed_safety_cost=0, property_info=None, director_mode=None
 ):
+    d_mode = _resolve_director_mode(director_mode, owner_concurrent)
+    is_hired_dir = (d_mode == DIRECTOR_MODES[0])
+    is_owner_paid = (d_mode == DIRECTOR_MODES[1])
     today_str = date.today().strftime("%Y년 %m월 %d일")
     doc_safety_cost = int(doctor_contract_cost or 0) + int(fixed_safety_cost or 0)
     rev_per_n = (total_revenue / current_n) if current_n > 0 else 0.0
@@ -6725,17 +6800,22 @@ def render_feasibility_proposal_a4(
         bep_txt = "산출 불가"
         margin_txt = "-"
     profit_rate = (net_profit / total_revenue * 100.0) if total_revenue > 0 else 0.0
-    owner_total = (net_profit + director_gross_pay) if owner_concurrent else net_profit
+    owner_total = (net_profit + director_gross_pay) if is_owner_paid else net_profit
     required_labor_amt = int(round_half_up(total_care_revenue * (mandatory_ratio_pct / 100.0)))
     shortfall = max(0, required_labor_amt - direct_labor_cost)
     ratio_badge = f"<span class='badge-ok'>충족 ({direct_ratio:.1f}% ≥ {mandatory_ratio_pct:.1f}%)</span>" if direct_ratio >= mandatory_ratio_pct else f"<span class='badge-warn'>미달 경고 ({direct_ratio:.1f}% / 기준 {mandatory_ratio_pct:.1f}% · 부족액 {shortfall:,}원)</span>"
     bonus_txt = f"+{bonus_revenue:,}원 (인정 인원 {bonus_info.get('extra_headcount', 0)}명 · {bonus_info.get('points', 0):.1f}점 · 가산율 {bonus_info.get('rate_pct', 0):.1f}%)" if bonus_revenue > 0 else "0원 (추가배치 가산 미적용)"
-    owner_desc = f"기관 순수익 {net_profit:,}원 + 시설장 급여 {director_gross_pay:,}원" if owner_concurrent else f"기관 순수익 {net_profit:,}원 (대표자 겸직 미적용)"
+    if is_hired_dir:
+        owner_desc = f"기관 순수익(대표자 몫) {net_profit:,}원 | 별도 채용 시설장 월 기본급 {director_gross_pay:,}원"
+    elif is_owner_paid:
+        owner_desc = f"기관 순수익 {net_profit:,}원 + 대표자 시설장 급여 {director_gross_pay:,}원"
+    else:
+        owner_desc = f"기관 순수익 {net_profit:,}원 전액 대표자 귀속 (대표자 무급 겸직 · 시설장 급여 0원)"
 
     entity_type_p = str((agency_info or {}).get("entity_type") or "개인사업자 운영")
     entity_guide_p_html = _build_entity_accounting_guide_html(
         entity_type_p, net_profit, director_gross_pay, owner_concurrent, direct_ratio, mandatory_ratio_pct,
-        sub_bg="#F1F6FB", accent="#1F4E78"
+        sub_bg="#F1F6FB", accent="#1F4E78", director_mode=d_mode
     )
     scenario_cmp_p_html = _build_scenario_comparison_html(
         facility_type, current_n, total_revenue, bonus_revenue, total_expense, total_var_cost,
@@ -6749,7 +6829,7 @@ def render_feasibility_proposal_a4(
         net_profit, owner_concurrent, director_gross_pay, custom_memo=custom_memo, accent="#1F4E78",
         avg_days=avg_days, facility_grade_summary=facility_grade_summary, home_grade_summary=home_grade_summary,
         doctor_contract_cost=doctor_contract_cost, fixed_safety_cost=fixed_safety_cost, variable_caregiver_cost=variable_caregiver_cost,
-        property_info=property_info
+        property_info=property_info, director_mode=d_mode
     )
     pinfo_p = property_info or {}
     is_owned_p = bool(pinfo_p.get("is_owned", False))
@@ -8725,16 +8805,20 @@ else:
 
 with tab1:
     with st.container(border=True):
-        s1_h1, s1_h2 = st.columns([0.52, 0.48], vertical_alignment="center")
+        s1_h1, s1_h2 = st.columns([0.46, 0.54], vertical_alignment="center")
         with s1_h1:
             st.markdown('<div class="section-title-flat"><span class="section-num">1</span> 규모 연동 종사자 배치 및 인건비</div>', unsafe_allow_html=True)
         with s1_h2:
-            director_unpaid = st.toggle(
-                "대표자 시설장 겸직 (별도 급여 미지급 · 0원 처리)",
-                value=False,
-                key=f"sim_director_unpaid_{facility_type}",
+            director_mode = st.selectbox(
+                "시설장 배치 구분",
+                DIRECTOR_MODES,
+                index=0,
+                key=f"sim_director_mode_{facility_type}",
             )
-            owner_concurrent = not director_unpaid
+            director_is_hired = (director_mode == DIRECTOR_MODES[0])
+            director_is_owner_paid = (director_mode == DIRECTOR_MODES[1])
+            director_is_owner_unpaid = (director_mode == DIRECTOR_MODES[2])
+            owner_concurrent = not director_is_owner_unpaid
         st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
         director_base_pay = int(active_salaries.get("시설장", FACILITY_DIRECTOR_SALARIES.get(facility_type, DEFAULT_SALARIES["시설장"])))
         active_salaries["시설장"] = director_base_pay
@@ -8773,7 +8857,12 @@ with tab1:
                         st.markdown(f'<div class="staff-status status-extra">+{round(act_cnt - req_cnt, 1):g}명 추가</div>', unsafe_allow_html=True)
                     else:
                         if role == "시설장":
-                            badge_txt = f"유급 배치 ({director_base_pay:,}원 반영)" if owner_concurrent else "대표자 겸직 · 급여 미지급 (0원)"
+                            if director_is_hired:
+                                badge_txt = f"별도 채용 유급 ({director_base_pay:,}원 반영)"
+                            elif director_is_owner_paid:
+                                badge_txt = f"대표자 유급 겸직 ({director_base_pay:,}원 반영)"
+                            else:
+                                badge_txt = "대표자 무급 겸직 · 급여 0원"
                         elif role == "촉탁의사":
                             badge_txt = "계약의사 · 4대보험 미적용"
                         else:
@@ -8850,7 +8939,7 @@ with tab1:
                     else:
                         director_gross_pay = 0
                         total_labor_cost = max(0, total_labor_cost - _dir_total)
-            st.caption(f"구글 시트 연동 현원 **{current_n}명** | 공단부담금 **{res['total_nhis_rev']:,}원** + 본인부담금 **{res['total_copay_rev']:,}원** | 시설장 급여: **{'포함' if owner_concurrent else '제외'}**")
+            st.caption(f"구글 시트 연동 현원 **{current_n}명** | 공단부담금 **{res['total_nhis_rev']:,}원** + 본인부담금 **{res['total_copay_rev']:,}원** | 시설장 배치: **{director_mode}**")
             for idx, (role, req_cnt) in enumerate(legal_staff.items()):
                 if idx % 4 == 0:
                     cols = st.columns(4)
@@ -8907,15 +8996,20 @@ with tab1:
             """,
             unsafe_allow_html=True,
         )
-        if owner_concurrent:
+        if director_is_hired:
+            st.markdown(
+                f'<div class="bonus-bar bonus-ok">👨‍💼 시설장(별도 채용) 월 기본급: <b>{director_gross_pay:,}원</b> &nbsp;|&nbsp; 기관 순수익(대표자 몫): <b>{net_profit:,}원</b></div>',
+                unsafe_allow_html=True,
+            )
+        elif director_is_owner_paid:
             owner_total_income = net_profit + director_gross_pay
             st.markdown(
-                f'<div class="bonus-bar bonus-ok">💼 대표자 월 총수령액 — 시설장 급여 포함 (기관 순수익 {net_profit:,}원 + 시설장 급여 {director_gross_pay:,}원): <b>{owner_total_income:,}원</b></div>',
+                f'<div class="bonus-bar bonus-ok">👑 대표자 월 총수령액 (기관 순수익 + 대표자 시설장 급여): <b>{owner_total_income:,}원</b> <span style="font-size:12px; opacity:0.85;">(순수익 {net_profit:,}원 + 시설장 급여 {director_gross_pay:,}원)</span></div>',
                 unsafe_allow_html=True,
             )
         else:
             st.markdown(
-                f'<div class="bonus-bar bonus-none">💼 대표자 월 총수령액 — 시설장 급여 제외 (기관 순수익 전액 반영): <b>{net_profit:,}원</b></div>',
+                f'<div class="bonus-bar bonus-none">💼 대표자 본인 무급 겸직 — 시설장 급여 0원 · 기관 순수익 전액 대표자 귀속: <b>{net_profit:,}원</b></div>',
                 unsafe_allow_html=True,
             )
         if property_info.get("is_owned") and int(property_info.get("equity", 0)) > 0:
@@ -9030,6 +9124,7 @@ with tab1:
         render_legal_accounting_guide(
             net_profit, director_gross_pay, owner_concurrent, direct_ratio_val, mandatory_ratio_pct,
             entity_type=agency_info.get("entity_type", "개인사업자 운영"),
+            director_mode=director_mode,
         )
 
 with tab2:
@@ -9092,6 +9187,7 @@ with tab2:
             fixed_safety_cost=fixed_safety_cost,
             variable_caregiver_cost=variable_caregiver_cost,
             property_info=property_info,
+            director_mode=director_mode,
         )
         rep_form_name = "기본 수지분석 리포트"
     else:
@@ -9104,6 +9200,7 @@ with tab2:
             agency_info=report_agency_info, actual_staff=actual_staff, salaries=active_salaries, rates=report_rates,
             custom_memo=tab2_custom_memo, facility_grade_summary=facility_grade_sim, home_grade_summary=home_grade_sim,
             doctor_contract_cost=doctor_contract_cost, fixed_safety_cost=fixed_safety_cost, property_info=property_info,
+            director_mode=director_mode,
         )
         rep_form_name = "창업·인수 타당성 검토 제안서"
     with c3:
@@ -9482,6 +9579,7 @@ _live_ai_ctx = {
     "diff_amt": int(direct_labor_cost) - _req_labor_amt,
     "net_profit": int(net_profit),
     "owner_concurrent": bool(owner_concurrent),
+    "director_mode": director_mode,
     "director_gross_pay": int(director_gross_pay),
 }
 st.session_state["live_ai_context"] = _live_ai_ctx
