@@ -1557,6 +1557,7 @@ def calc_legal_staff(facility_type, n):
         staff["시설장"] = 1
         staff["간호/물리치료사"] = 1
         staff["요양보호사"] = max(1, int(round_half_up(n / 3))) if n > 0 else 0
+        staff["조리원"] = 0
         staff["촉탁의사"] = 0
     elif facility_type == "요양원":
         cap_n = 29 if (10 <= n <= 29) else n
@@ -2718,8 +2719,18 @@ def _build_consult_memo_html(
         if doc_cnt > 0 else ""
     )
 
+    cook_cnt = float(staff_map.get("조리원", 0) or 0)
+    cook_base = int(sal_map.get("조리원", DEFAULT_SALARIES.get("조리원", 2400000)))
+    cook_total = int(round(cook_cnt * cook_base * burden_mult))
+    cook_line_html = (
+        f"<div class='cm-sub'>· 조리원{(' (선택 배치)' if facility_type == '노인요양공동생활가정' else '')}: "
+        f"{cook_base:,}원 × {_fmt_cnt(cook_cnt)}명 × {burden_mult:.4f} = <strong>{cook_total:,}원</strong> "
+        "<span style='color:#64748B;'>(총지출 합산 · 고시 제11조의2 직접인건비 의무비율 분자 제외)</span></div>"
+        if cook_cnt > 0 else ""
+    )
+
     extra_role_parts = []
-    for r_nm in ("사무국장", "영양사", "조리원", "기타 실무 인력"):
+    for r_nm in ("사무국장", "영양사", "기타 실무 인력"):
         rc = float(staff_map.get(r_nm, 0) or 0)
         if rc > 0:
             rb = int(sal_map.get(r_nm, DEFAULT_SALARIES.get(r_nm, 2400000)))
@@ -2831,6 +2842,7 @@ def _build_consult_memo_html(
         f"<div class='cm-sub'>· 시설장: {dir_base:,}원 × {_fmt_cnt(dir_cnt)}명 × {burden_mult:.4f} = <strong>{dir_total:,}원</strong> <span style='color:#64748B;'>{dir_memo_note}</span></div>"
         f"<div class='cm-sub'>· 사회복지사: {sw_base:,}원 × {_fmt_cnt(sw_cnt)}명 × {burden_mult:.4f} = <strong>{sw_total:,}원</strong> &nbsp;|&nbsp; 간호(조무)·물리치료사: {nurse_base:,}원 × {_fmt_cnt(nurse_cnt)}명 × {burden_mult:.4f} = <strong>{nurse_total:,}원</strong></div>"
         f"<div class='cm-sub'>· 요양보호사: {cg_base:,}원 × {_fmt_cnt(cg_cnt)}명 × {burden_mult:.4f} = <strong>{cg_total:,}원</strong>{(' (방문요양 시급제 포함 전체 인건비 반영)' if facility_type == '방문요양' else '')}</div>"
+        f"{cook_line_html}"
         f"{extra_role_li}"
         f"{doc_line_html}"
         f"<div class='cm-item'>• 기관 전체 종사자 인건비: <strong>{int(total_labor_cost):,}원</strong> <span style='color:#475569;'>(월 총매출 대비 {labor_ratio:.1f}%)</span></div>"
@@ -2958,6 +2970,9 @@ def render_a4_report(
             if role == "시설장":
                 status_txt = "유급 배치 (급여 반영)" if owner_concurrent else "대표자 겸직 (미지급)"
                 role_total = int(round(act_cnt * salaries.get(role, DEFAULT_SALARIES["시설장"]) * (1 + ins_rate + sev_rate))) if owner_concurrent else 0
+            elif role == "조리원" and req_cnt == 0:
+                status_txt = f"선택 배치 (+{round(act_cnt, 1):g}명)" if act_cnt > 0 else "선택 배치 (미배치)"
+                role_total = int(round(act_cnt * salaries.get(role, DEFAULT_SALARIES["조리원"]) * (1 + ins_rate + sev_rate)))
             else:
                 status_txt = f"결원 (-{round(req_cnt - act_cnt, 1):g})" if act_cnt < req_cnt else (f"추가 (+{round(act_cnt - req_cnt, 1):g})" if act_cnt > req_cnt else "적정")
                 role_total = int(round(act_cnt * salaries.get(role, 2450000) * (1 + ins_rate + sev_rate)))
@@ -8726,9 +8741,10 @@ with tab1:
                 if idx % 4 == 0:
                     cols = st.columns(4)
                 with cols[idx % 4]:
-                    if role == "조리원" and facility_type == "요양원":
+                    if role == "조리원" and facility_type in ("요양원", "노인요양공동생활가정"):
+                        _cook_lbl = f"{role}\n(법정 0명 · 선택 배치)" if facility_type == "노인요양공동생활가정" else f"{role}\n(법정 {req_cnt}명)"
                         act_cnt = st.number_input(
-                            f"{role}\n(법정 {req_cnt}명)",
+                            _cook_lbl,
                             min_value=0.0, max_value=20.0, value=float(req_cnt), step=0.5, format="%.1f",
                             key=f"sim_{facility_type}_{role}",
                         )
@@ -8741,7 +8757,13 @@ with tab1:
                     else:
                         act_cnt = st.number_input(f"{role}\n(법정 {req_cnt}명)", 0, 50, req_cnt, key=f"sim_{facility_type}_{role}")
                     actual_staff[role] = act_cnt
-                    if act_cnt < req_cnt:
+                    if role == "조리원" and facility_type == "노인요양공동생활가정":
+                        if act_cnt > 0:
+                            st.markdown(f'<div class="staff-status status-extra">선택 배치 (+{round(act_cnt, 1):g}명)</div>', unsafe_allow_html=True)
+                        else:
+                            st.markdown('<div class="staff-status status-opt">선택 배치 (미배치 · 0명)</div>', unsafe_allow_html=True)
+                        st.caption("※ 법정 최소 0명(선택 배치) — 실제 채용 시 총지출에 반영되며 법정 직접인건비 의무비율(64.9%) 분자에서는 제외됩니다.")
+                    elif act_cnt < req_cnt:
                         st.markdown(f'<div class="staff-status status-short">결원 {round(req_cnt - act_cnt, 1):g}명</div>', unsafe_allow_html=True)
                     elif act_cnt > req_cnt:
                         st.markdown(f'<div class="staff-status status-extra">+{round(act_cnt - req_cnt, 1):g}명 추가</div>', unsafe_allow_html=True)
