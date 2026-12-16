@@ -2454,18 +2454,16 @@ def calc_staffing_bonus(facility_type, current_n, legal_staff, actual_staff, tot
             else:
                 rows.append({"직종": "요양보호사", "법정": cg_legal, "실제": cg_actual, "추가": cg_extra, "인정 인원": 0, "점수": 0.0, "비고": "사용자 선택: 요양보호사 추가배치 가산 미적용"})
 
-    cook_legal = legal_staff.get("조리원", 0)
-    cook_actual = actual_staff.get("조리원", 0)
-    cook_extra = int(math.floor(round(cook_actual - cook_legal, 2) + 1e-9)) if cook_actual > cook_legal else 0
-    if cook_extra >= 1:
-        extra_total += cook_extra
-        cook_pt = 1.0 if facility_type == "요양원" else 1.2
-        recognized_heads += cook_extra
-        if facility_type == "노인요양공동생활가정":
-            in_cap_points += cook_pt
-        else:
+    if facility_type != "노인요양공동생활가정":
+        cook_legal = legal_staff.get("조리원", 0)
+        cook_actual = actual_staff.get("조리원", 0)
+        cook_extra = int(math.floor(round(cook_actual - cook_legal, 2) + 1e-9)) if cook_actual > cook_legal else 0
+        if cook_extra >= 1:
+            extra_total += cook_extra
+            cook_pt = 1.0 if facility_type == "요양원" else 1.2
+            recognized_heads += cook_extra
             out_cap_points += cook_pt
-        rows.append({"직종": "조리원", "법정": cook_legal, "실제": cook_actual, "추가": cook_extra, "인정 인원": cook_extra, "점수": cook_pt, "비고": "인원수와 관계없이 정액 점수"})
+            rows.append({"직종": "조리원", "법정": cook_legal, "실제": cook_actual, "추가": cook_extra, "인정 인원": cook_extra, "점수": cook_pt, "비고": "상근 1.0명 단위 초과 시 정액 점수 (0.5명 단시간 제외)"})
 
     cap = get_bonus_cap(facility_type, current_n)
     applied_in_cap = min(in_cap_points, cap)
